@@ -1,0 +1,32 @@
+# Producto
+
+Aplicación web de finanzas personales para mí y algunas personas cercanas.
+
+## Funciones
+1. Registrar **gastos** e **ingresos**: importe, fecha, categoría, **método de pago** (efectivo, tarjeta, Bizum, transferencia), **fijo o variable**, **etiquetas libres** (`#viaje-lisboa`) y nota.
+2. **Registro en 5 segundos**: plantillas de movimientos frecuentes que se registran con un toque, y valores por defecto inteligentes (fecha de hoy, último método de pago usado).
+3. **Tasa de ahorro mensual**: `(ingresos − gastos) / ingresos`, con su evolución.
+4. **Fijos frente a variables**: cuánto es gasto comprometido y cuánto dinero es realmente "libre".
+5. **Proyección a fin de mes** y, derivado de ella, **cuánto puedo gastar hoy**.
+6. **Comparativa** con el mes anterior y con la media de los últimos 3 meses, por categoría.
+7. **Totales por etiqueta** y **por método de pago** (para no perder de vista el efectivo).
+8. **Importación de CSV** (extractos del banco) para tener historia desde el primer día.
+9. **Presupuestos** por categoría con aviso por email.
+10. **Movimientos recurrentes** que se crean solos.
+11. **Foto de ticket** procesada con IA, que yo confirmo antes de guardar.
+12. **Resumen mensual por email generado con IA** el día 1 de cada mes.
+
+## Contexto
+Proyecto **temporal**: vive mientras dure mi cuenta de AWS del **plan gratuito**. Lo importante es aprender, mantener el coste bajo y que todo sea **replicable**. Estrategia: se monta con la **AWS CLI**, registrando cada recurso, y al final se **codifica en Terraform** con bloques `import`.
+
+## Limitaciones conocidas
+- **Duplicados entre lo manual y lo importado.** Un gasto apuntado a mano y luego importado desde el CSV del banco tiene IDs distintos (UUID frente a hash de fila), así que queda dos veces. La importación no lo bloquea: el informe de importación marca como **"posible duplicado"** las filas con la misma fecha e importe que un movimiento manual, para que yo decida.
+- **Recurrentes con día 29, 30 o 31**: en los meses más cortos se crean el último día del mes (ver `docs/etapas.md`, etapa 7).
+
+## Privacidad
+Son datos financieros de personas cercanas, no solo míos.
+- **Logs**: nunca tokens, emails ni importes asociados a una persona.
+- **Tickets (etapa 8)**: a Bedrock solo se le envía la imagen del ticket, sin identificador ni datos del usuario. La imagen se borra a los 30 días (ciclo de vida del bucket).
+- **Resumen con IA (etapa 9)**: el prompt recibe solo números agregados de los `SUMMARY`, nunca transacciones individuales ni el nombre o el email.
+- **Derecho a borrar**: `scripts/borrar-usuario.sh <sub>` elimina todos los ítems `PK = USER#<sub>`, los objetos del usuario en los buckets y el usuario de Cognito (etapa 9).
+- Cada persona sabe, antes de darle acceso, qué datos se guardan y que las fotos pasan por un servicio de IA de AWS.

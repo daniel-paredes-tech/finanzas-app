@@ -1,0 +1,31 @@
+# Secretos
+.env
+.env.*
+!.env.example
+*.tfvars
+!*.tfvars.example
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+infra/generado.tf
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node y empaquetado
+node_modules/
+dist/
+coverage/
+*.zip
+
+# Sistema y Claude Code
+.DS_Store
+.claude/settings.local.json

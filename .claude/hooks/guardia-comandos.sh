@@ -1,0 +1,101 @@
+#!/bin/bash
+# Se ejecuta antes de cada comando Bash de Claude Code.
+# Lee la llamada en JSON por stdin. exit 2 = bloquear y explicar el motivo a Claude.
+# Falla cerrado: si no puede leer el comando, lo bloquea.
+
+bloquear() {
+  echo "BLOQUEADO por el harness: $1" >&2
+  exit 2
+}
+
+command -v jq >/dev/null 2>&1 || bloquear "falta 'jq', así que no puedo revisar el comando. Pide al usuario que lo instale (brew install jq)."
+
+ENTRADA=$(cat)
+CMD=$(printf '%s' "$ENTRADA" | jq -r '.tool_input.command // empty' 2>/dev/null) \
+  || bloquear "la entrada del hook no es JSON válido."
+[ -n "$CMD" ] || bloquear "no he podido leer el comando."
+
+# Dónde puede empezar un comando: inicio de línea, separadores, subshells $( ), `, { y comillas (bash -c "...").
+INICIO="(^|[;&|({\`\"'[:space:]])"
+# Hasta dónde llega una invocación: el siguiente separador.
+FIN_INVOCACION="[^;&|)\`]*"
+
+# 1. Servicios que pasan la cuenta del plan gratuito a pago o disparan el coste.
+PROHIBIDOS=(
+  "aws organizations"
+  "aws controltower"
+  "aws sso-admin"
+  "create-nat-gateway"
+  "aws kms create-key"
+  "aws secretsmanager create-secret"
+  "aws wafv2"
+  "aws route53 create-hosted-zone"
+  "aws route53domains"
+  "aws ec2 run-instances"
+  "aws rds create"
+)
+for patron in "${PROHIBIDOS[@]}"; do
+  if [[ "$CMD" == *"$patron"* ]]; then
+    bloquear "'$patron' está prohibido en este proyecto (sección 4 de CLAUDE.md). Si de verdad hace falta, pregunta al usuario y que lo ejecute él."
+  fi
+done
+
+# 2. Cada invocación de 'aws' debe usar exactamente el perfil del proyecto.
+while IFS= read -r INVOC; do
+  [ -n "$INVOC" ] || continue
+  if ! [[ "$INVOC" =~ --profile[[:space:]=]finanzas([[:space:]]|$) ]]; then
+    bloquear "cada comando 'aws' debe llevar --profile finanzas (también dentro de \$(...), tuberías o bash -c). Invocación: ${INVOC}"
+  fi
+done < <(printf '%s\n' "$CMD" | grep -oE "${INICIO}aws[[:space:]]${FIN_INVOCACION}")
+
+# 3. Secretos: ni leerlos ni tocarlos desde Bash (los 'deny' de Read no cubren Bash).
+if [[ "$CMD" =~ (^|[[:space:]/\'\"=\<\>])\.env(\.[[:alnum:]_-]+)?([[:space:]\'\";|\&\)\>]|$) ]]; then
+  bloquear "los archivos .env no se leen ni se tocan desde Claude (sección 4 de CLAUDE.md). Si necesitas un valor, pídeselo al usuario."
+fi
+if ! [[ "$CMD" =~ ^[[:space:]]*terraform[[:space:]] ]]; then
+  if [[ "$CMD" == *".tfstate"* ]] || [[ "$CMD" =~ \.tfvars([^.]|$) ]]; then
+    bloquear "el estado de Terraform y los .tfvars reales pueden contener secretos: no se leen desde Bash. Usa 'terraform output' o 'terraform state show'."
+  fi
+fi
+
+# 4. El harness no se modifica desde Bash (los 'deny' de Edit no cubren Bash).
+if [[ "$CMD" == *".claude/settings"* || "$CMD" == *".claude/hooks"* ]]; then
+  if [[ "$CMD" =~ (\>|sed[[:space:]]+-i|perl[[:space:]]+-[a-z]*i|(^|[[:space:];&|])(rm|mv|cp|tee|chmod|chown|truncate|ln|install|dd|python3?|node)[[:space:]]) ]]; then
+    bloquear "el harness (.claude/settings*, .claude/hooks) solo lo modifica el usuario. Propón el cambio y que lo haga él."
+  fi
+fi
+
+# 5. Git: Claude solo puede leer. Cada invocación se revisa por separado.
+while IFS= read -r INVOC; do
+  [ -n "$INVOC" ] || continue
+  RESTO=${INVOC#*git}
+  RESTO=${RESTO%[;&|)\`]}
+  # Opciones globales inofensivas: -C <ruta>, --no-pager, -P.
+  RESTO=$(printf '%s' "$RESTO" | sed -E 's/^([[:space:]]+(-C[[:space:]]+[^[:space:]]+|--no-pager|-P))*[[:space:]]*//')
+  SUB=${RESTO%%[[:space:]]*}
+  ARGS=$(printf '%s' "${RESTO#"$SUB"}" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+  case "$SUB" in
+    status|diff|log|show|blame|rev-parse|ls-files|shortlog|describe|grep) ;;
+    branch)
+      [[ -z "$ARGS" || "$ARGS" =~ ^(--show-current|-a|-r|-v|-vv|--list|--all|--merged|--no-merged)([[:space:]]|$) ]] \
+        || bloquear "'git branch $ARGS' modifica ramas; lo ejecuta el usuario. Solo puedes listar ramas."
+      ;;
+    remote)
+      [[ -z "$ARGS" || "$ARGS" =~ ^(-v|show|get-url)([[:space:]]|$) ]] \
+        || bloquear "'git remote $ARGS' modifica remotos; lo ejecuta el usuario."
+      ;;
+    *)
+      bloquear "'git $SUB' lo ejecuta el usuario, no Claude (sección 4 de CLAUDE.md). Explícale qué comando ejecutar y por qué, y espera a que lo haga."
+      ;;
+  esac
+done < <(printf '%s\n' "$CMD" | grep -oE "${INICIO}git([[:space:]]${FIN_INVOCACION})?([;&|)\`]|$)")
+
+# 6. GitHub CLI: solo lectura de pull requests. Cada invocación se revisa por separado.
+while IFS= read -r INVOC; do
+  [ -n "$INVOC" ] || continue
+  if ! [[ "$INVOC" =~ gh[[:space:]]+pr[[:space:]]+(view|list|diff)([[:space:]]|$) ]]; then
+    bloquear "las acciones en GitHub las hace el usuario. Solo puedes usar 'gh pr view', 'gh pr list' y 'gh pr diff'."
+  fi
+done < <(printf '%s\n' "$CMD" | grep -oE "${INICIO}gh[[:space:]]${FIN_INVOCACION}")
+
+exit 0

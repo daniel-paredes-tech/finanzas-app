@@ -1,0 +1,58 @@
+# Arquitectura
+
+```
+Navegador ─► CloudFront ─► S3 privado (web, vía OAC)
+    ├─► Cognito (login → JWT)
+    └─► API Gateway HTTP API (authorizer JWT) ─► Lambdas de API ─► DynamoDB finanzas-datos
+                                                                         │ Streams (con filtro)
+                                                                         ▼
+                                                            Lambda publicador-eventos
+                                                                         │
+                                                                         ▼
+                                                        EventBridge bus finanzas-eventos
+          ┌───────────────────┬───────────────────┬───────────────┴────┐
+          ▼                   ▼                   ▼                    ▼
+ proyector-resumen   proyector-etiquetas   alertas-presupuesto     (futuros)
+          │                                       │
+          ▼                                       ▼
+   ítems SUMMARY                          SNS finanzas-avisos (email)
+
+Fotos:      Navegador ─(presigned URL)─► S3 tickets ─► procesador-tickets ─► Bedrock
+Importar:   Navegador ─(presigned URL)─► S3 importaciones ─► procesador-importacion
+Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generador-resumen-ia (día 1)
+```
+
+| Pieza | Elección |
+|---|---|
+| Región | `AWS_REGION`. La decisión está pendiente en el ADR 0003 y se cierra en la etapa 0 |
+| Lambdas | Python 3.13, arm64 (Graviton, más barato), Powertools (capa gestionada por AWS) |
+| API | API Gateway **HTTP API** con authorizer JWT |
+| Datos | DynamoDB bajo demanda: `finanzas-datos` (tabla única con Streams) y `finanzas-idempotencia` |
+| Eventos | EventBridge, bus propio `finanzas-eventos` |
+| Frontend | React + Vite + TypeScript, `aws-amplify` (solo Auth). Sin Amplify Hosting |
+| IA | Bedrock, modelo pequeño con visión. ID por variable de entorno |
+| IaC | Terraform al final, estado **local** |
+
+## Contextos y Lambdas
+
+| Contexto | Lambda | Disparador | Responsabilidad única |
+|---|---|---|---|
+| transacciones | `finanzas-transacciones-api` | HTTP | Alta, edición, baja y listado de movimientos |
+| plantillas | `finanzas-plantillas-api` | HTTP | Gestionar plantillas y registrar desde una plantilla |
+| informes | `finanzas-informes-api` | HTTP | Leer resúmenes, proyección, comparativas, etiquetas |
+| informes | `finanzas-proyector-resumen` | Evento | Recalcular el resumen mensual afectado |
+| informes | `finanzas-proyector-etiquetas` | Evento | Mantener los índices por etiqueta |
+| presupuestos | `finanzas-presupuestos-api` | HTTP | Definir presupuestos |
+| presupuestos | `finanzas-alertas-presupuesto` | Evento | Avisar al superar un presupuesto |
+| recurrentes | `finanzas-recurrentes-api` | HTTP | Definir recurrentes |
+| recurrentes | `finanzas-ejecutor-recurrentes` | Programado | Crear los movimientos recurrentes del día |
+| tickets | `finanzas-tickets-api` | HTTP | URL de subida, listar y confirmar tickets |
+| tickets | `finanzas-procesador-tickets` | S3 | Extraer datos de una foto con IA |
+| importacion | `finanzas-importacion-api` | HTTP | URL de subida y estado de la importación |
+| importacion | `finanzas-procesador-importacion` | S3 | Convertir un CSV en transacciones |
+| resumen-ia | `finanzas-generador-resumen-ia` | Programado | Redactar y enviar el resumen del mes |
+| plataforma | `finanzas-publicador-eventos` | Streams | Traducir cambios de la tabla a eventos de dominio |
+
+Cada Lambda tiene **su propio rol IAM** con mínimo privilegio y **su propio grupo de logs** (retención 7 días).
+
+El mapeo de Streams de `publicador-eventos` lleva **criterios de filtro** (`FilterCriteria`) para que solo le lleguen cambios de los ítems que producen eventos (transacciones y resúmenes). Los ítems `TAG#`, `EVENTO#`, `RECEIPTQUOTA#`, etc. no generan invocaciones. Ver `docs/etapas.md`, etapa 5.
