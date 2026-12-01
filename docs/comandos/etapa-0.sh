@@ -89,6 +89,40 @@ aws budgets create-budget \
   --resource-tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=0 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli \
   --profile finanzas
 
-# Comprobación.
+# Comprobación del presupuesto.
 aws budgets describe-budget --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --profile finanzas
 aws budgets describe-notifications-for-budget --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --profile finanzas
+
+# ---------------------------------------------------------------------------
+# 4. Verificación del harness: comandos que el guardián debe BLOQUEAR (no llegan a ejecutarse)
+# ---------------------------------------------------------------------------
+#   - "aws s3 ls" sin perfil, dentro de $(...) o tras un && válido
+#   - --profile finanzas-admin (nombre parecido)
+#   - bash -c con un servicio prohibido (Organizations)
+#   - cat .env · git add · escribir en .claude/hooks/
+# Y el hook de calidad rechaza boto3 en dominio/ y los imports entre contextos.
+
+# ---------------------------------------------------------------------------
+# 5. Esqueleto del repositorio
+# ---------------------------------------------------------------------------
+make instalar
+make lint test contratos
+
+# ---------------------------------------------------------------------------
+# 6. ADR 0003 (región): datos recogidos, todo de solo lectura
+# ---------------------------------------------------------------------------
+# Modelos con entrada de imagen por región.
+for r in eu-south-2 eu-west-1 eu-central-1 eu-west-3 us-east-1; do aws bedrock list-foundation-models --region "$r" --by-output-modality TEXT --profile finanzas --query "modelSummaries[?contains(inputModalities, 'IMAGE')].[modelId, join(',', inferenceTypesSupported)]" --output text; done
+
+# Perfiles de inferencia y a qué regiones enrutan (eu. = solo UE; global. = cualquier región).
+aws bedrock list-inference-profiles --region eu-south-2 --profile finanzas --query "inferenceProfileSummaries[?contains(inferenceProfileId, 'haiku-5-5') || contains(inferenceProfileId, 'nova-2-lite')].[inferenceProfileId, status]" --output text
+aws bedrock get-inference-profile --region eu-south-2 --inference-profile-identifier eu.anthropic.claude-haiku-5-5 --profile finanzas --query 'models[].modelArn'
+
+# Servicios disponibles en la región (parámetros públicos de SSM).
+aws ssm get-parameters-by-path --path /aws/service/global-infrastructure/regions/eu-south-2/services --region eu-west-1 --profile finanzas --query 'Parameters[].Value' --output text
+
+# Capa gestionada de Powertools para Python 3.13 arm64.
+aws ssm get-parameter --region eu-south-2 --name /aws/service/powertools/python/arm64/python3.13/latest --profile finanzas --query Parameter.Value --output text
+
+# Decisión: eu-south-2. Región del perfil de CLI (antes, provisional eu-west-1).
+aws configure set region eu-south-2 --profile finanzas

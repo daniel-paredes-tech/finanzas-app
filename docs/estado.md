@@ -10,7 +10,7 @@
 - [x] 3. AWS Budgets `finanzas-presupuesto-mensual` ($3, sin créditos), alertas a $1 y $3 (reales) y $3 (previsto).
 - [x] 4. Verificar el harness: el guardián bloquea 8 casos (sin perfil, en `$(...)`, `bash -c`, perfil parecido, `cat .env`, `git add`, escribir en hooks) y deja pasar el válido; el de calidad rechaza `boto3` en `dominio/` e imports entre contextos. `/hooks` y el ajuste del guardián: omitidos por decisión del usuario.
 - [x] 5. Esqueleto del repositorio, `pyproject.toml`, `Makefile` (`make lint test` en verde sin tests).
-- [ ] 6. ADRs: 0001 (hexagonal + eventos), 0003 (región, cerrar con datos de Bedrock), 0004 (acceso a la CLI).
+- [x] 6. ADRs: 0001 (hexagonal + eventos), 0003 (**región `eu-south-2`**, Bedrock vía perfiles `eu.`), 0004 (acceso a la CLI con `aws login`). Perfil `finanzas` con `region = eu-south-2`.
 - [ ] 7. Primer commit en `main` y repositorio en GitHub (lo hace el usuario).
 
 ## Notas

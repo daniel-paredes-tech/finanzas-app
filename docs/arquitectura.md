@@ -24,13 +24,13 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 
 | Pieza | Elección |
 |---|---|
-| Región | `AWS_REGION`. La decisión está pendiente en el ADR 0003 y se cierra en la etapa 0 |
+| Región | `eu-south-2` (España), ADR 0003. En el código, siempre `AWS_REGION` (nunca escrita a mano) |
 | Lambdas | Python 3.13, arm64 (Graviton, más barato), Powertools (capa gestionada por AWS) |
 | API | API Gateway **HTTP API** con authorizer JWT |
 | Datos | DynamoDB bajo demanda: `finanzas-datos` (tabla única con Streams) y `finanzas-idempotencia` |
 | Eventos | EventBridge, bus propio `finanzas-eventos` |
 | Frontend | React + Vite + TypeScript, `aws-amplify` (solo Auth). Sin Amplify Hosting |
-| IA | Bedrock, modelo pequeño con visión. ID por variable de entorno |
+| IA | Bedrock, modelo pequeño con visión mediante perfil de inferencia `eu.` (la inferencia no sale de la UE). ID por variable de entorno |
 | IaC | Terraform al final, estado **local** |
 
 ## Contextos y Lambdas
