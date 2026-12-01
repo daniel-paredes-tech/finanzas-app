@@ -7,17 +7,19 @@
 La app tiene varias áreas de negocio que cambian a ritmos distintos: transacciones, plantillas, informes, presupuestos, recurrentes, tickets, importación y resumen con IA. Va a vivir en Lambdas, DynamoDB y EventBridge, pero el proyecto también es un ejercicio de aprendizaje: debe poder cambiar de base de datos o de proveedor de IA sin reescribir las reglas de negocio, y cada pieza debe poder probarse sola. Al mismo tiempo, varias áreas necesitan reaccionar a lo que pasa en otras (el resumen mensual cuando cambia una transacción, las alertas cuando cambia el resumen).
 
 ## Decisión
-1. **Contextos delimitados.** El backend se divide en contextos (`backend/contextos/<contexto>/`). Cada uno es dueño de sus ítems en DynamoDB (`docs/modelo-datos.md`) y nadie más los lee ni los escribe.
+1. **Contextos delimitados.** El backend se divide en contextos (`backend/contextos/<contexto>/`). Cada uno es dueño de sus ítems en DynamoDB (`docs/modelo-datos.md`) y nadie más los lee ni los escribe. Hay dos casos que esta regla todavía no resuelve:
+   - **Transacciones creadas por otros contextos** (recurrentes, importacion, plantillas, tickets): CLAUDE.md 3.5 hace que recurrentes escriba un `TX#` en su propia `TransactWriteItems`, en contra de esta regla. **Pendiente del ADR 0005**, que se decide antes de la etapa 4.
+   - **`publicador-eventos` (plataforma)** lee las imágenes del stream de `TX#` y `SUMMARY#`: es el único acoplamiento aceptado con el formato de los ítems de otro contexto, porque es la pieza que traduce ese formato a eventos de dominio (outbox).
 2. **Arquitectura hexagonal (puertos y adaptadores) dentro de cada contexto:**
    - `dominio/`: entidades y reglas puras. Sin AWS. Se prueban sin mocks.
    - `aplicacion/`: un caso de uso por archivo. Dependen de **puertos** (`typing.Protocol`), no de implementaciones. Sin AWS.
    - `infraestructura/`: adaptadores que implementan los puertos (DynamoDB, Bedrock, EventBridge).
    - `entrada/`: un handler por Lambda. Solo traduce la entrada a una llamada al caso de uso y construye e inyecta los adaptadores.
-3. **Los contextos solo se comunican con eventos de dominio** en el bus propio `finanzas-eventos`. No hay llamadas directas (ni de código ni HTTP) entre contextos. Los contratos de eventos son JSON Schema versionados en `contratos/eventos/`.
+3. **Los contextos solo se comunican con eventos de dominio** en el bus propio `finanzas-eventos`. No hay llamadas directas (ni de código ni HTTP) entre contextos. Los contratos de eventos son JSON Schema versionados en `contratos/eventos/`. Cada evento lleva `detail.version` y los consumidores aceptan la versión actual y la anterior (CLAUDE.md 3.4).
 4. **Outbox mediante DynamoDB Streams.** Los casos de uso solo escriben en su tabla. La Lambda `publicador-eventos` lee el stream y publica los eventos, así que nunca hay un "guardé pero no publiqué".
-5. **Una Lambda = un contexto y un tipo de disparador** (HTTP, evento, S3 o programado).
+5. **Una Lambda = un contexto y un tipo de disparador** (HTTP, evento de EventBridge, Streams, S3 o programado).
 
-Las reglas 2 y 3 las vigila automáticamente el hook `calidad-tras-editar.sh`: rechaza `boto3`, `botocore` o Powertools en `dominio/` y `aplicacion/`, y los imports entre contextos.
+El hook `calidad-tras-editar.sh` vigila **parte** de las reglas 2 y 3, y solo en los archivos que edita Claude: rechaza los imports absolutos de `boto3`, `botocore` o Powertools en `dominio/` y `aplicacion/`, y los imports absolutos entre contextos. **No** detecta imports relativos ni dependencias transitivas (p. ej. `dominio/` → `compartido` → Powertools), ni accesos a ítems de otro contexto en DynamoDB, ni llamadas HTTP entre contextos. Eso lo cubren la revisión (subagente `revisor-arquitectura`) y, más adelante, reglas de `ruff` en `make lint`.
 
 ## Alternativas descartadas
 - **Una Lambda monolítica con un router** ("lambdalith"): menos piezas y menos arranques en frío, pero un único rol IAM con todos los permisos (contra el mínimo privilegio), despliegues que lo tocan todo y responsabilidades mezcladas.

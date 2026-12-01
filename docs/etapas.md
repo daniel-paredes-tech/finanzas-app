@@ -4,7 +4,7 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 
 ### Etapa 0 — Preparación y harness
 1. Homebrew: `awscli`, `terraform` (tap `hashicorp/tap`), `node`, `python@3.13`, `jq`, `git`.
-2. MFA en root. Usuario IAM de trabajo con MFA y perfil `aws configure --profile finanzas`. Comprobar con `aws sts get-caller-identity --profile finanzas`.
+2. MFA en root. Usuario IAM de trabajo con MFA y perfil `aws login --profile finanzas` (credenciales temporales, sin claves de acceso; ADR 0004). Comprobar con `aws sts get-caller-identity --profile finanzas`.
 3. **AWS Budgets** con alertas por email a $1 y $3.
 4. Comprobar que los hooks tienen permiso de ejecución (`ls -l .claude/hooks`). Si no, los das tú con `! chmod +x .claude/hooks/*.sh`: el guardián no deja a Claude tocar `.claude/`. Después, comprobar que aparecen con `/hooks`.
 5. Esqueleto del repositorio (CLAUDE.md, sección 5), `pyproject.toml`, `Makefile`, `.gitignore`, `docs/estado.md`. ADR 0001: arquitectura hexagonal + eventos.
@@ -36,6 +36,7 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 3. Crear mi usuario, obtener token desde la CLI y probar: sin token, 401; con token, solo mis datos. La contraseña temporal **no** va a `docs/comandos/` (usa `<CONTRASEÑA_TEMPORAL>`).
 
 ### Etapa 4 — Frontend y registro en 5 segundos
+0. **Antes de empezar: decidir el ADR 0005** (creación de transacciones desde otros contextos). Plantillas es el primer contexto que crea transacciones.
 1. React + Vite + TypeScript. Cliente de API generado o tipado a partir de `openapi.yaml`. El cliente genera `Idempotency-Key` y los IDs, y gestiona `ETag`/`If-Match`.
 2. Contexto **plantillas** completo (dominio, API y Lambda).
 3. Pantalla principal: botones de plantillas (un toque = movimiento registrado), formulario rápido con valores por defecto, lista del mes con filtros por etiqueta y método de pago.
@@ -74,6 +75,7 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 2. Bucket con ciclo de vida de 30 días y CORS. Compresión de imagen en el navegador.
 3. `tickets-api` (cupo diario con el ítem `RECEIPTQUOTA#`) y `procesador-tickets` (salida JSON validada contra un esquema, transición condicional de estado, concurrencia 2). A Bedrock solo llega la imagen (`docs/producto.md`, "Privacidad").
 4. Pantalla de revisión y confirmación.
+5. **Privacidad** (ADR 0003): actualizar "Privacidad" en `docs/producto.md` y el texto de consentimiento. La foto de un ticket es un dato personal (puede llevar nombre, NIF o dígitos de tarjeta) y se procesa en alguna región de la UE del perfil `eu.`, no necesariamente en España. Comprobar que el registro de invocaciones de Bedrock está **desactivado** (`aws bedrock get-model-invocation-logging-configuration --profile finanzas`).
 
 ### Etapa 9 — Resumen mensual con IA y borrado de datos
 1. Puerto `RedactorDeResumen` y adaptador Bedrock. El prompt recibe **solo números agregados** de los `SUMMARY`, nunca transacciones individuales.
