@@ -23,7 +23,7 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 
 ## Reglas
 - Importes **en céntimos y enteros**, siempre.
-- **Solo el contexto dueño escribe sus ítems** (columna "Dueño"). El revisor de arquitectura lo comprueba.
+- **Solo el contexto dueño escribe sus ítems** (columna "Dueño"). El revisor de arquitectura lo comprueba. **Excepción pendiente:** varios contextos crean transacciones (recurrentes, importacion, plantillas, tickets) y la regla de recurrentes de más abajo escribe un `TX#`. Se resuelve en el ADR 0005 antes de la etapa 4.
 - `metodoPago` y `categoria` son valores de listas definidas en el dominio, no texto libre.
 - **Cambio de fecha de una transacción** (ADR 0002): la fecha forma parte de la SK, así que cambiarla no es un `UpdateItem`, sino borrar el ítem viejo y crear el nuevo en una sola `TransactWriteItems`: `Delete` con `version = :esperada` y `Put` con `attribute_not_exists(PK)`. El stream emite un `REMOVE` y un `INSERT`, que se publican como `TransaccionEliminada` y `TransaccionRegistrada`.
 - **Cupo de fotos**: un ítem por usuario y día. Se incrementa con `ADD fotos :uno` y la condición `attribute_not_exists(fotos) OR fotos < :limite`. Es un límite de uso, no una proyección, así que aquí el `ADD` es correcto. El TTL limpia los días pasados.

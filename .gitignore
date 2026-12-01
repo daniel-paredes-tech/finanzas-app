@@ -5,11 +5,27 @@
 *.tfvars
 !*.tfvars.example
 
-# Terraform
+# Terraform (el plan guardado con -out contiene los valores sensibles en claro)
 *.tfstate
 *.tfstate.*
 .terraform/
 infra/generado.tf
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Claves y certificados
+*.pem
+*.key
+
+# JSON temporales de AWS Budgets (avisos.json lleva el email)
+avisos.json
+presupuesto.json
 
 # Python
 .venv/

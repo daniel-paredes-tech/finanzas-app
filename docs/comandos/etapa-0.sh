@@ -46,6 +46,9 @@ aws login --profile finanzas
 # Comprobación: el ARN debe terminar en :user/finanzas-admin, nunca en :root.
 aws sts get-caller-identity --profile finanzas
 
+# Comprobación de root: MFA activado (1) y sin claves de acceso (0).
+aws iam get-account-summary --profile finanzas --query 'SummaryMap.[AccountMFAEnabled,AccountAccessKeysPresent]'
+
 # Etiquetas obligatorias que faltaban en el usuario (Proyecto ya estaba desde la consola).
 aws iam tag-user --user-name finanzas-admin \
   --tags Key=Etapa,Value=0 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli \
@@ -54,8 +57,12 @@ aws iam tag-user --user-name finanzas-admin \
 # ---------------------------------------------------------------------------
 # 3. AWS Budgets
 # ---------------------------------------------------------------------------
+# Los JSON se generan en un directorio temporal, nunca en el repositorio (avisos.json lleva el email).
+TMP=$(mktemp -d)
+ID_CUENTA=$(aws sts get-caller-identity --query Account --output text --profile finanzas)
+
 # presupuesto.json: $3/mes, COST, IncludeCredit=false e IncludeRefund=false (gasto bruto).
-cat > presupuesto.json <<'JSON'
+cat > "$TMP/presupuesto.json" <<'JSON'
 {
   "BudgetName": "finanzas-presupuesto-mensual",
   "BudgetType": "COST",
@@ -79,19 +86,21 @@ jq -n --arg email "$EMAIL_AVISOS" '
     Subscribers: [ { SubscriptionType: "EMAIL", Address: $email } ]
   };
   [ aviso("ACTUAL"; 1), aviso("ACTUAL"; 3), aviso("FORECASTED"; 3) ]
-' > avisos.json
+' > "$TMP/avisos.json"
 
 # Crea el presupuesto con sus avisos y etiquetas (no imprime nada si va bien).
 aws budgets create-budget \
-  --account-id 211107604348 \
-  --budget file://presupuesto.json \
-  --notifications-with-subscribers file://avisos.json \
+  --account-id "$ID_CUENTA" \
+  --budget "file://$TMP/presupuesto.json" \
+  --notifications-with-subscribers "file://$TMP/avisos.json" \
   --resource-tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=0 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli \
   --profile finanzas
 
+rm -r "$TMP"
+
 # Comprobación del presupuesto.
-aws budgets describe-budget --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --profile finanzas
-aws budgets describe-notifications-for-budget --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --profile finanzas
+aws budgets describe-budget --account-id "$ID_CUENTA" --budget-name finanzas-presupuesto-mensual --profile finanzas
+aws budgets describe-notifications-for-budget --account-id "$ID_CUENTA" --budget-name finanzas-presupuesto-mensual --profile finanzas
 
 # ---------------------------------------------------------------------------
 # 4. Verificación del harness: comandos que el guardián debe BLOQUEAR (no llegan a ejecutarse)
@@ -126,3 +135,18 @@ aws ssm get-parameter --region eu-south-2 --name /aws/service/powertools/python/
 
 # Decisión: eu-south-2. Región del perfil de CLI (antes, provisional eu-west-1).
 aws configure set region eu-south-2 --profile finanzas
+
+# ---------------------------------------------------------------------------
+# Cierre: limpieza de un usuario IAM "Admin" anterior al proyecto (decisión del usuario)
+# ---------------------------------------------------------------------------
+# Tenía AdministratorAccess (vía el grupo Administrators) y una clave de acceso activa sin usar
+# desde el 2026-10-03. Un usuario IAM no se borra mientras tenga algo colgando: de dentro afuera.
+CLAVE=$(aws iam list-access-keys --user-name Admin --profile finanzas --query 'AccessKeyMetadata[0].AccessKeyId' --output text)
+MFA=$(aws iam list-mfa-devices --user-name Admin --profile finanzas --query 'MFADevices[0].SerialNumber' --output text)
+aws iam delete-access-key --user-name Admin --access-key-id "$CLAVE" --profile finanzas
+aws iam deactivate-mfa-device --user-name Admin --serial-number "$MFA" --profile finanzas
+aws iam delete-virtual-mfa-device --serial-number "$MFA" --profile finanzas
+aws iam delete-login-profile --user-name Admin --profile finanzas
+aws iam remove-user-from-group --user-name Admin --group-name Administrators --profile finanzas
+aws iam detach-user-policy --user-name Admin --policy-arn arn:aws:iam::aws:policy/IAMUserChangePassword --profile finanzas
+aws iam delete-user --user-name Admin --profile finanzas
