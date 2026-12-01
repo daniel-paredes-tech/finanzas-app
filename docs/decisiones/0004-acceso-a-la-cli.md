@@ -18,6 +18,8 @@ Toda la infraestructura se crea con la AWS CLI desde el portátil del desarrolla
 - **Usar root**: prohibido. Ninguna política IAM puede limitarlo.
 
 ## Consecuencias
+- **Excepción a "nada se crea desde la consola web"** (CLAUDE.md, sección 4): la MFA de root, el acceso de IAM a la facturación y el usuario `finanzas-admin` (con su MFA y sus políticas) se crearon en la consola, como root. Es el arranque de la cuenta: aún no existía ninguna identidad con la que usar la CLI, y crear claves para root está prohibido. Queda documentado en `docs/comandos/etapa-0.sh`, con el equivalente por CLI para replicarlo.
+- Al cerrar la etapa 0 se borró un usuario IAM `Admin` anterior al proyecto (con `AdministratorAccess` y una clave de acceso activa sin usar desde el 3 de octubre de 2026): `finanzas-admin` es la única identidad humana.
 - Hay que repetir `aws login --profile finanzas` cuando caduca la sesión (los comandos fallan con un error de credenciales caducadas).
 - Requiere AWS CLI 2.32 o posterior (se usa la 2.42).
 - La política `AdministratorAccess` del usuario humano no cumple el mínimo privilegio a propósito: el mínimo privilegio se aplica a los roles de las Lambdas, que son el código que se ejecuta solo.
