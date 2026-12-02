@@ -1,14 +1,19 @@
 """Adaptador: el registro de migraciones en `finanzas-datos` (PK = SISTEMA, SK = MIGRACION#NNNN)."""
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
 
 from compartido.upcasters import CadenaDeUpcasters
+
+if TYPE_CHECKING:
+    # Solo para mypy: boto3-stubs es de desarrollo y no existe en el runtime de Lambda.
+    from mypy_boto3_dynamodb.service_resource import Table
 
 _PK = "SISTEMA"
 _PREFIJO_SK = "MIGRACION#"

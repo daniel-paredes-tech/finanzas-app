@@ -4,10 +4,16 @@ Idempotente por sí sola: escribe con attribute_not_exists(PK), así que repetir
 duplica ni sobrescribe (ni siquiera cambia creadoEn).
 """
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
+
+if TYPE_CHECKING:
+    # Solo para mypy: boto3-stubs es de desarrollo y no existe en el runtime de Lambda.
+    from mypy_boto3_dynamodb.service_resource import Table
 
 DESCRIPCION = "Crea el ítem SISTEMA/CONFIG (migración de prueba de la etapa 1)"
 

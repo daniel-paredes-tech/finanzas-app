@@ -65,7 +65,11 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "contextos/*/infraestructura/**" = ["TID251"]
 "contextos/*/entrada/**" = ["TID251"]
-"migraciones/**" = ["TID251"]
+# En migraciones/, solo la entrada, los archivos NNNN_*.py y el adaptador. El caso de uso,
+# el puerto, el modelo y descubrir.py quedan sin AWS, como en un contexto.
+"migraciones/__main__.py" = ["TID251"]
+"migraciones/[0-9]*.py" = ["TID251"]
+"migraciones/motor/registro_dynamodb.py" = ["TID251"]
 "tests/**" = ["TID251"]
 
 # ---------------------------------------------------------------------------
