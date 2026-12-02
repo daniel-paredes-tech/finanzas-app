@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-- **Etapa actual:** 1 — Datos y versionado (**sin empezar**)
+- **Etapa actual:** 1 — Datos y versionado (**en curso**, rama `etapa/01-datos`, empezada el 2026-12-02)
 - **Última etapa cerrada:** 0 — Preparación y harness (2026-12-01)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -23,12 +23,8 @@
 ## Pendiente (no bloquea la etapa 1)
 - **ADR 0005** (transacciones creadas por otros contextos): decidir **antes de la etapa 4**.
 - Recomendaciones diferidas de los revisores:
-  - **Etapa 1, al llegar el primer código:**
-    - Reglas de capas en `make lint` con ruff (`banned-api` y TID252).
-    - `--import-mode=importlib` en pytest.
-    - Fijar versiones o usar un archivo de bloqueo.
-    - Dependencias que espejan el runtime: boto3-stubs, moto y Powertools 44.
-    - Que el truco "sin tests" del Makefile caduque por carpeta (`PERMITIR_SIN_TESTS`).
+  - Las recomendaciones "al llegar el primer código" están en el paso 0 del plan de la etapa 1. Powertools se aplaza a la etapa 2, cuando se use por primera vez.
+  - **Etapa 2, con la primera Lambda:** imprimir `boto3.__version__` y `botocore.__version__` en el runtime `python3.13` de `eu-south-2` (AWS no publica una versión fija: depende del runtime y la región) y alinear el `==` de `pyproject.toml` si difiere mucho de 1.44.16.
   - **Harness (lo edita el usuario):**
     - Añadir a `PROHIBIDOS` en el guardián: `delete-user-policy`, `put-user-policy`, `detach-user-policy`, `create-access-key`, el paso del plan gratuito a pago (verificar el nombre del comando) y `CreateProvisionedModelThroughput` de Bedrock.
     - Valorar que `aws logs filter-log-events` y `aws logs tail` pidan confirmación.
@@ -38,5 +34,16 @@
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 - El guardián da falsos positivos con `aws`/`git` como palabras sueltas y con comandos `aws` partidos con `\` en varias líneas.
 
-## Siguiente: etapa 1 — Datos y versionado
-Tablas `finanzas-datos` (GSI1, TTL, Streams) y `finanzas-idempotencia`. En `compartido/`: `Dinero`, IDs y upcasters. Migraciones idempotentes. Empezar con `/empezar-etapa 1` en la rama `etapa/01-datos`.
+## Etapa 1 en curso: plan aprobado (2026-12-02)
+Decisiones por defecto aprobadas: Powertools en la etapa 2, **sin PITR**, migración de prueba `0001` = ítem `SISTEMA`/`CONFIG`.
+
+- [x] **0. Puesta a punto:** `banned-api` de ruff (boto3, botocore, Powertools) con `per-file-ignores` en `infraestructura/`, `entrada/`, `migraciones/`, `tests/`; TID252; pytest `--import-mode=importlib`; `PERMITIR_SIN_TESTS` por carpeta; `migraciones` en `CODIGO`; versiones fijadas con `==` (boto3 como el runtime 3.13); `boto3`, `boto3-stubs[dynamodb]`, `moto[dynamodb]`.
+- [ ] **1. Contrato:** `docs/modelo-datos.md` con las reglas de `schemaVersion`, el ítem `MIGRACION#` y el ítem `SISTEMA`/`CONFIG`.
+- [ ] **2. Tests que fallan:** `Dinero`, IDs, upcasters, motor de migraciones (unit) y registro DynamoDB (integración con moto).
+- [ ] **3. Código:** `compartido/{dinero,ids,upcasters}.py`; `migraciones/motor/` (descubrir, puerto de registro, adaptador DynamoDB, aplicar pendientes), `migraciones/__main__.py`, `migraciones/0001_crear_config_sistema.py`; `scripts/migrar.sh [--simular]`, que fuerza `AWS_PROFILE=finanzas`.
+- [ ] **4.** `make lint test`.
+- [ ] **5. Recursos AWS** (con confirmación y `/registrar-recurso`): `finanzas-datos` (PK/SK, GSI1 `ALL`, bajo demanda, stream `NEW_AND_OLD_IMAGES`, protección contra borrado, TTL `expiraEn`) y `finanzas-idempotencia` (`id`, bajo demanda, protección contra borrado, TTL `expiration`). Etiquetas `Etapa=1`, `Contexto=plataforma`. Sin roles IAM: el migrador corre en local.
+- [ ] **6. Extremo a extremo:** boto3 lee las credenciales de `aws login` (si no, `export-credentials`); `migrar.sh` dos veces (la segunda, 0 pendientes); un solo `MIGRACION#0001`; TTL y stream comprobados con `describe-*`.
+- [ ] **7. Commits** (los hace el usuario): herramientas · `compartido/` · migraciones · docs y ADRs.
+- [ ] **ADRs:** 0006 versionado de datos, 0007 diseño de las tablas; retocar 0001 (reglas de ruff).
+- [ ] **Práctica para el usuario:** test de `Dinero` para `"0,1"` → 10 céntimos y el comando `describe-time-to-live`.
