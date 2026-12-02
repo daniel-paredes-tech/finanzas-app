@@ -46,7 +46,7 @@ Dos números distintos, que no se deben confundir:
 ### `schemaVersion` y upcasters
 - Entero desde 1, **por `tipoEntidad`**. Cada contexto dueño define la versión actual de sus entidades y siempre escribe en esa versión.
 - Al **leer**, el adaptador aplica la cadena de upcasters `vN → vN+1` hasta la versión actual, **en memoria**. Leer nunca reescribe el ítem: queda actualizado la próxima vez que se guarde. El dominio solo ve la versión actual.
-- Un upcaster es una función pura `dict → dict`: un paso por versión, sin E/S y sin modificar el ítem que recibe.
+- Un upcaster es una función pura `dict → dict`: un paso por versión y sin E/S. Puede modificar el diccionario que recibe, porque la cadena le pasa una **copia profunda**: el ítem leído de DynamoDB nunca cambia. Tampoco pone `schemaVersion`: lo hace la cadena tras cada paso.
 - Ítem **sin** `schemaVersion` → **error**, no se supone v1: todo escritor debe ponerlo, y si falta es un fallo que hay que ver.
 - Ítem con `schemaVersion` **mayor** que la actual → **error**: lo escribió un código más nuevo (p. ej. tras volver a una versión anterior de la Lambda). Ni se rebaja ni se sobrescribe, porque se perderían atributos.
 - **¿Upcaster o migración?**
