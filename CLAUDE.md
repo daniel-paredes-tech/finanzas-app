@@ -79,7 +79,7 @@ Todo se diseña asumiendo que **cualquier mensaje puede llegar dos veces** (los 
 - **Proyecciones recalculadas, nunca incrementadas**: el resumen mensual se **recalcula** desde las transacciones del mes, no con `ADD importe`. Recalcular dos veces da el mismo resultado; sumar dos veces, no.
 - **Recurrentes**: el ID de la transacción generada es determinista (`REC-<idRecurrente>-<YYYY-MM>`) y, en la misma `TransactWriteItems`, se marca `ultimoMesGenerado` en el recurrente con una condición. Así el cron puede ejecutarse dos veces sin duplicar, aunque cambie `diaDelMes` a mitad de mes.
 - **Avisos y emails**: escritura condicional de una marca (`ultimoAvisoMes`, `RESUMENIA#YYYY-MM`) **antes** de enviar.
-- **Importación CSV**: el ID de cada fila es el hash SHA-256 de `fecha|importe|concepto|ocurrencia`. Reimportar el mismo archivo no duplica nada.
+- **Importación CSV**: el ID de cada fila es el SHA-256 de la lista JSON `[fecha, importe, concepto, ocurrencia]` (`compartido.ids.id_por_hash`), no de un texto unido con `|`, que colisiona si el concepto contiene `|`. Reimportar el mismo archivo no duplica nada.
 - **Tickets**: la transición `PROCESANDO → PENDIENTE` es condicional al estado actual.
 
 ### 3.6 Observabilidad

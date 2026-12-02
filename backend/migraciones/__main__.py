@@ -1,0 +1,87 @@
+"""Entrada: `python -m migraciones [--simular]`. Se usa a través de scripts/migrar.sh.
+
+Solo traduce: lee la configuración, construye el adaptador, ata la tabla a cada migración,
+llama al caso de uso e imprime el informe. Sin lógica propia.
+"""
+
+import argparse
+import os
+import sys
+from functools import partial
+from pathlib import Path
+
+import boto3
+
+from migraciones.motor.aplicar_pendientes import (
+    AplicarMigracionesPendientes,
+    Informe,
+    MigracionesInconsistentes,
+    MigracionFallida,
+)
+from migraciones.motor.descubrir import ArchivoDeMigracion, ArchivoDeMigracionInvalido, descubrir
+from migraciones.motor.migracion import Migracion
+from migraciones.motor.registro_dynamodb import RegistroDeMigracionesDynamoDB
+
+CARPETA = Path(__file__).parent
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="migrar", description="Aplica las migraciones pendientes de la tabla de datos."
+    )
+    parser.add_argument(
+        "--simular", action="store_true", help="lista las pendientes sin ejecutar ni registrar"
+    )
+    args = parser.parse_args(argv)
+
+    nombre_tabla = os.environ.get("TABLA_DATOS")
+    if not nombre_tabla:
+        print("Falta la variable de entorno TABLA_DATOS.", file=sys.stderr)
+        return 2
+    # La región se pasa explícitamente: boto3 la elegiría con AWS_DEFAULT_REGION o el perfil,
+    # no con AWS_REGION, y una AWS_DEFAULT_REGION olvidada desviaría las migraciones.
+    region = os.environ.get("AWS_REGION")
+    if not region:
+        print("Falta la variable de entorno AWS_REGION (la pone migrar.sh).", file=sys.stderr)
+        return 2
+
+    sesion = boto3.Session(region_name=region)
+    # Lo que se muestra sale de la sesión que va a escribir, no de la CLI.
+    cuenta = sesion.client("sts").get_caller_identity()["Account"]
+    print(f"Cuenta: {cuenta} · Región: {sesion.region_name} · Tabla: {nombre_tabla}")
+
+    tabla = sesion.resource("dynamodb").Table(nombre_tabla)
+    try:
+        archivos = descubrir(CARPETA)
+        migraciones = [
+            Migracion(a.numero, a.descripcion, partial(a.subir, tabla)) for a in archivos
+        ]
+        caso_de_uso = AplicarMigracionesPendientes(RegistroDeMigracionesDynamoDB(tabla))
+        informe = caso_de_uso.ejecutar(migraciones, simular=args.simular)
+    except (ArchivoDeMigracionInvalido, MigracionesInconsistentes) as error:
+        print(f"No se ha ejecutado nada: {error}", file=sys.stderr)
+        return 1
+    except MigracionFallida as error:
+        print(f"{error}\nCausa: {error.__cause__!r}", file=sys.stderr)
+        return 1
+
+    _imprimir(informe, archivos)
+    return 0
+
+
+def _imprimir(informe: Informe, archivos: list[ArchivoDeMigracion]) -> None:
+    descripciones = {a.numero: a.descripcion for a in archivos}
+    for numero in informe.pendientes:
+        print(f"Pendiente {numero:04d}: {descripciones[numero]}")
+    for numero in informe.aplicadas:
+        print(f"Aplicada {numero:04d}: {descripciones[numero]}")
+    for numero in informe.registradas_por_otra:
+        print(f"Ejecutada {numero:04d}, pero otra ejecución la registró antes (es inocuo).")
+    hizo_algo = informe.pendientes or informe.aplicadas or informe.registradas_por_otra
+    if not hizo_algo:
+        print("Nada que aplicar.", end=" ")
+    print(f"Ya aplicadas antes: {len(informe.ya_aplicadas)}.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

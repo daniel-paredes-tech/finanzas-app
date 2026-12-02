@@ -11,14 +11,27 @@ BACKEND := backend
 VENV    := $(BACKEND)/.venv
 # Rutas relativas a backend/ (las recetas hacen cd backend).
 BIN     := .venv/bin
-# Paquetes que revisa mypy. migraciones/ se añade en la etapa 1, cuando tenga código.
-CODIGO  := compartido contextos tests
+# Paquetes que revisa mypy.
+CODIGO  := compartido contextos migraciones tests
 
-# pytest devuelve 5 cuando no encuentra ningún test. Mientras no haya tests, eso no es un fallo.
+# Carpetas de tests que todavía pueden estar vacías. pytest devuelve 5 cuando no encuentra
+# ningún test: en estas carpetas eso es solo un aviso. Cuando una carpeta reciba su primer
+# test, se quita de aquí, y desde entonces quedarse sin tests en ella es un fallo.
+PERMITIR_SIN_TESTS ?= tests/contratos
+
+# Ejecuta pytest carpeta a carpeta para aplicar PERMITIR_SIN_TESTS a cada una por separado.
+# Sigue con las demás aunque una falle, y termina con error si alguna ha fallado.
 define pytest
-	@cd $(BACKEND) && { $(BIN)/pytest $(1); rc=$$?; \
-	  if [ $$rc -eq 5 ]; then echo "Aviso: no hay tests en $(1) todavía."; rc=0; fi; \
-	  exit $$rc; }
+	@cd $(BACKEND) && fallo=0; for carpeta in $(1); do \
+	  $(BIN)/pytest $$carpeta; rc=$$?; \
+	  if [ $$rc -eq 5 ]; then \
+	    case " $(PERMITIR_SIN_TESTS) " in \
+	      *" $$carpeta "*) echo "Aviso: no hay tests en $$carpeta todavía (PERMITIR_SIN_TESTS)."; rc=0 ;; \
+	      *) echo "Error: $$carpeta no tiene tests y ya no está en PERMITIR_SIN_TESTS." >&2 ;; \
+	    esac; \
+	  fi; \
+	  [ $$rc -eq 0 ] || fallo=1; \
+	done; exit $$fallo
 endef
 
 .DEFAULT_GOAL := ayuda

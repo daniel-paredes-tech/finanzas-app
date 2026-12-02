@@ -9,11 +9,19 @@ dependencies = []
 
 # Herramientas de desarrollo (PEP 735). No se empaquetan nunca en una Lambda.
 # Se instalan con `make instalar` (pip install --group dev).
+# Versiones fijadas con == para que lint y tests den lo mismo hoy y dentro de un mes.
+# Ojo: == fija solo las dependencias directas; las transitivas pueden variar (no hay archivo de bloqueo).
+# boto3 aquí es para las migraciones locales y los tests: en Lambda lo pone el runtime.
+# [crt] añade awscrt, que boto3 necesita para usar las credenciales de `aws login`.
+# Powertools se añade en la etapa 2, cuando se use por primera vez.
 [dependency-groups]
 dev = [
-    "ruff>=0.8",
-    "mypy>=1.13",
-    "pytest>=8.3",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "boto3[crt]==1.44.16",
+    "boto3-stubs[dynamodb]==1.44.16",
+    "moto[dynamodb]==5.2.6",
 ]
 
 # ---------------------------------------------------------------------------
@@ -33,10 +41,36 @@ select = [
     "B",   # flake8-bugbear: trampas habituales
     "UP",  # pyupgrade: sintaxis moderna de Python
     "SIM", # simplificaciones
+    "TID", # flake8-tidy-imports: reglas de capas (ver abajo)
 ]
 
 [tool.ruff.lint.isort]
 known-first-party = ["compartido", "contextos", "migraciones"]
+
+# Reglas de capas (ADR 0001). Complementan al hook calidad-tras-editar.sh, que solo mira
+# lo que edita Claude: estas se aplican a todo el código en cada `make lint`.
+# TID252: sin imports relativos. Así todo import es absoluto y las reglas no se pueden esquivar
+# con `from ..infraestructura import x`.
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+# TID251: AWS prohibido en todas partes...
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"boto3".msg = "AWS solo en infraestructura/ o entrada/ (ADR 0001): usa un puerto"
+"botocore".msg = "AWS solo en infraestructura/ o entrada/ (ADR 0001): usa un puerto"
+"aws_lambda_powertools".msg = "Powertools solo en infraestructura/ o entrada/ (ADR 0001)"
+"mypy_boto3_dynamodb".msg = "Tipos de AWS solo en infraestructura/ o entrada/ (ADR 0001)"
+
+# ...salvo en las capas que hablan con AWS. dominio/, aplicacion/ y compartido/ quedan sin AWS.
+[tool.ruff.lint.per-file-ignores]
+"contextos/*/infraestructura/**" = ["TID251"]
+"contextos/*/entrada/**" = ["TID251"]
+# En migraciones/, solo la entrada, los archivos NNNN_*.py y el adaptador. El caso de uso,
+# el puerto, el modelo y descubrir.py quedan sin AWS, como en un contexto.
+"migraciones/__main__.py" = ["TID251"]
+"migraciones/[0-9]*.py" = ["TID251"]
+"migraciones/motor/registro_dynamodb.py" = ["TID251"]
+"tests/**" = ["TID251"]
 
 # ---------------------------------------------------------------------------
 # mypy en modo estricto: tipos obligatorios en todo el código
@@ -54,4 +88,6 @@ warn_unreachable = true
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+# importlib: dos tests con el mismo nombre en carpetas distintas no chocan y no hacen falta
+# __init__.py en tests/. Los imports del código siguen funcionando gracias a pythonpath.
+addopts = "-ra --strict-markers --import-mode=importlib"

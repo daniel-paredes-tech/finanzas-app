@@ -19,7 +19,13 @@ La app tiene varias áreas de negocio que cambian a ritmos distintos: transaccio
 4. **Outbox mediante DynamoDB Streams.** Los casos de uso solo escriben en su tabla. La Lambda `publicador-eventos` lee el stream y publica los eventos, así que nunca hay un "guardé pero no publiqué".
 5. **Una Lambda = un contexto y un tipo de disparador** (HTTP, evento de EventBridge, Streams, S3 o programado).
 
-El hook `calidad-tras-editar.sh` vigila **parte** de las reglas 2 y 3, y solo en los archivos que edita Claude: rechaza los imports absolutos de `boto3`, `botocore` o Powertools en `dominio/` y `aplicacion/`, y los imports absolutos entre contextos. **No** detecta imports relativos ni dependencias transitivas (p. ej. `dominio/` → `compartido` → Powertools), ni accesos a ítems de otro contexto en DynamoDB, ni llamadas HTTP entre contextos. Eso lo cubren la revisión (subagente `revisor-arquitectura`) y, más adelante, reglas de `ruff` en `make lint`.
+El hook `calidad-tras-editar.sh` vigila **parte** de las reglas 2 y 3, y solo en los archivos que edita Claude: rechaza los imports absolutos de `boto3`, `botocore` o Powertools en `dominio/` y `aplicacion/`, y los imports absolutos entre contextos. **No** detecta imports relativos ni dependencias transitivas (p. ej. `dominio/` → `compartido` → Powertools), ni accesos a ítems de otro contexto en DynamoDB, ni llamadas HTTP entre contextos.
+
+Desde la etapa 1, `make lint` aplica a **todo** el código (no solo a lo que edita Claude) dos reglas de `ruff` (`backend/pyproject.toml`):
+- **TID251 (`banned-api`)**: `boto3`, `botocore`, Powertools y `mypy_boto3_dynamodb` están prohibidos salvo en `infraestructura/`, `entrada/`, `tests/` y, dentro de `migraciones/`, solo en la entrada (`__main__.py`), las migraciones (`NNNN_*.py`) y el adaptador del registro. El motor de migraciones (caso de uso, puerto y modelo) queda sin AWS, como un contexto. Así `dominio/`, `aplicacion/` y también `compartido/` quedan sin AWS, lo que cierra la dependencia transitiva `dominio/` → `compartido` → AWS.
+- **TID252**: sin imports relativos, para que todo import sea absoluto y las reglas no se puedan esquivar.
+
+Siguen sin cubrirse automáticamente los imports entre contextos (solo el hook, en lo que edita Claude), los accesos a ítems de otro contexto y las llamadas HTTP entre contextos: eso lo cubre la revisión (subagente `revisor-arquitectura`). Cada servicio de AWS nuevo trae su paquete de tipos (`mypy_boto3_<servicio>`), que hay que añadir a `banned-api`.
 
 ## Alternativas descartadas
 - **Una Lambda monolítica con un router** ("lambdalith"): menos piezas y menos arranques en frío, pero un único rol IAM con todos los permisos (contra el mínimo privilegio), despliegues que lo tocan todo y responsabilidades mezcladas.
