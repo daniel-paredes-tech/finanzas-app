@@ -19,6 +19,9 @@
 - Región: servicios y modelos cambian por región. Los perfiles de inferencia `eu.` mantienen la inferencia en la UE, aunque no siempre en España.
 - Un hook que falla cerrado bloquea de más (falsos positivos) antes que de menos.
 - Git: área de preparación, commits pequeños por tema, Conventional Commits, remoto `origin` por SSH, `push -u`.
+- (Etapa 1) La sesión de `aws login` caduca: `LoginRefreshRequired` en boto3 o `Your session has expired` en la CLI. Si al renovarla el navegador da un **400 "outdated link"**, es que se ha abierto un enlace o una sesión de un intento anterior: cada `aws login --profile finanzas` crea un enlace nuevo, de un solo uso, y hay que completar **ese** (el que abre la propia CLI), entrando como `finanzas-admin` (nunca root). Fue la causa real el 2026-12-02. Si aun así falla: `--remote` y la URL completa en una ventana privada.
+- (Etapa 1) Un comando `aws` sin `--profile finanzas` usa el perfil `default`, que no tiene región ni credenciales: `NoRegion`. Los comandos lanzados con `!` no pasan por el guardián.
+- (Etapa 1) La CLI muestra los números de DynamoDB como texto (`"N": "1"`) y boto3 los devuelve como `Decimal`: los upcasters aceptan `Decimal` entero.
 
 ## Pendiente (no bloquea la etapa 1)
 - **ADR 0005** (transacciones creadas por otros contextos): decidir **antes de la etapa 4**.
@@ -43,7 +46,7 @@ Decisiones por defecto aprobadas: Powertools en la etapa 2, **sin PITR**, migrac
 - [x] **3. Código:** `compartido/{dinero,ids,upcasters}.py`; `migraciones/motor/` (descubrir, puerto de registro, adaptador DynamoDB, aplicar pendientes), `migraciones/__main__.py`, `migraciones/0001_crear_config_sistema.py`; `scripts/migrar.sh [--simular]`, que fuerza `AWS_PROFILE=finanzas`.
 - [x] **4.** `make lint test`: 120 tests (107 unitarios, 13 de integración).
 - [x] **5. Recursos AWS** (creados el 2026-12-02, registrados, comandos en `docs/comandos/etapa-1.sh`) (con confirmación y `/registrar-recurso`): `finanzas-datos` (PK/SK, GSI1 `ALL`, bajo demanda, stream `NEW_AND_OLD_IMAGES`, protección contra borrado, TTL `expiraEn`) y `finanzas-idempotencia` (`id`, bajo demanda, protección contra borrado, TTL `expiration`). Etiquetas `Etapa=1`, `Contexto=plataforma`. Sin roles IAM: el migrador corre en local.
-- [ ] **6. Extremo a extremo:** boto3 lee las credenciales de `aws login` (si no, `export-credentials`); `migrar.sh` dos veces (la segunda, 0 pendientes); un solo `MIGRACION#0001`; TTL y stream comprobados con `describe-*`.
+- [x] **6. Extremo a extremo (2026-12-02):** boto3 lee `aws login` sin `export-credentials`; `migrar.sh` dos veces → `Aplicada 0001` y luego `Nada que aplicar`; en la tabla, exactamente `CONFIG` + `MIGRACION#0001` con una sola `aplicadaEn`. Stream, GSI1 y etiquetas comprobados con `describe-*`. Falta: el usuario comprueba el TTL con `describe-time-to-live` (práctica).
 - [ ] **7. Commits** (los hace el usuario): herramientas · `compartido/` · migraciones · docs y ADRs.
 - [x] **ADRs:** 0006 versionado de datos y 0007 diseño de las tablas (aceptados); 0001 actualizado con las reglas de ruff.
 - [ ] **Práctica para el usuario:** test de `Dinero` para `"0,1"` → 10 céntimos y el comando `describe-time-to-live`.

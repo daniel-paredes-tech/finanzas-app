@@ -44,3 +44,13 @@ aws dynamodb update-time-to-live --table-name finanzas-idempotencia --time-to-li
 aws dynamodb describe-table --table-name finanzas-datos --profile finanzas
 aws dynamodb describe-table --table-name finanzas-idempotencia --profile finanzas
 aws dynamodb describe-continuous-backups --table-name finanzas-datos --profile finanzas   # PITR: DISABLED
+
+# ---------------------------------------------------------------------------
+# 4. Prueba de extremo a extremo de las migraciones (criterio de "terminado")
+# ---------------------------------------------------------------------------
+# migrar.sh fuerza AWS_PROFILE=finanzas y la región del perfil; boto3 usa la sesión de login.
+scripts/migrar.sh --simular   # Pendiente 0001 · Ya aplicadas antes: 0 (no escribe)
+scripts/migrar.sh             # Aplicada 0001
+scripts/migrar.sh             # Nada que aplicar. Ya aplicadas antes: 1.
+# Resultado: exactamente CONFIG y MIGRACION#0001, con una sola aplicadaEn.
+aws dynamodb query --table-name finanzas-datos --key-condition-expression "PK = :pk" --expression-attribute-values '{":pk":{"S":"SISTEMA"}}' --consistent-read --profile finanzas
