@@ -150,3 +150,9 @@ aws iam delete-login-profile --user-name Admin --profile finanzas
 aws iam remove-user-from-group --user-name Admin --group-name Administrators --profile finanzas
 aws iam detach-user-policy --user-name Admin --policy-arn arn:aws:iam::aws:policy/IAMUserChangePassword --profile finanzas
 aws iam delete-user --user-name Admin --profile finanzas
+
+# Restos que quedaron: el grupo Administrators (vacío) y un MFA virtual que nunca se activó.
+aws iam detach-group-policy --group-name Administrators --policy-arn arn:aws:iam::aws:policy/AdministratorAccess --profile finanzas
+aws iam delete-group --group-name Administrators --profile finanzas
+MFA=$(aws iam list-virtual-mfa-devices --assignment-status Unassigned --profile finanzas --query "VirtualMFADevices[?ends_with(SerialNumber, ':mfa/miIphone')].SerialNumber | [0]" --output text)
+aws iam delete-virtual-mfa-device --serial-number "$MFA" --profile finanzas

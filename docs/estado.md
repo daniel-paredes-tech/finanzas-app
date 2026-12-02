@@ -6,7 +6,7 @@
 
 ## Etapa 0: qué quedó hecho
 - Herramientas: awscli 2.42, terraform 1.17, Python 3.13, jq, git, node, gh.
-- Identidad: root con MFA y sin claves; usuario `finanzas-admin` con MFA, `AdministratorAccess` y Deny explícito `finanzas-denegar-pago`; CLI con credenciales temporales. Se borró un usuario `Admin` anterior con una clave de acceso activa sin usar.
+- Identidad: root con MFA y sin claves; usuario `finanzas-admin` con MFA, `AdministratorAccess` y Deny explícito `finanzas-denegar-pago`; CLI con credenciales temporales. Se borraron restos anteriores al proyecto: el usuario `Admin` (con una clave de acceso activa sin usar), el grupo `Administrators` y el MFA huérfano `miIphone`.
 - Coste: presupuesto `finanzas-presupuesto-mensual` ($3, gasto bruto sin créditos) con avisos a $1 y $3 (reales) y $3 (previsto).
 - Harness verificado: el guardián bloqueó 8 intentos y dejó pasar el válido; el hook de calidad rechazó `boto3` en `dominio/` y los imports entre contextos.
 - Repositorio: esqueleto con `make instalar | lint | test | test-unit | contratos`, en GitHub (privado).
@@ -35,7 +35,6 @@
   - **Política `finanzas-denegar-pago`:** valorar ampliar el Deny a Provisioned Throughput de Bedrock, Shield Advanced, Savings Plans y compras de reservas. No incluir `aws-marketplace:Subscribe`, que hará falta en la etapa 8.
   - **Cost Anomaly Detection** (gratis): opcional, para tener un aviso además de Budgets.
   - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
-- Restos ajenos al proyecto en IAM: grupo `Administrators` (vacío) y MFA virtual sin asignar `miIphone`.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 - El guardián da falsos positivos con `aws`/`git` como palabras sueltas y con comandos `aws` partidos con `\` en varias líneas.
 
