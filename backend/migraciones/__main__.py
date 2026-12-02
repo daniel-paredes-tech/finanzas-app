@@ -38,8 +38,19 @@ def main(argv: list[str] | None = None) -> int:
     if not nombre_tabla:
         print("Falta la variable de entorno TABLA_DATOS.", file=sys.stderr)
         return 2
+    # La región se pasa explícitamente: boto3 la elegiría con AWS_DEFAULT_REGION o el perfil,
+    # no con AWS_REGION, y una AWS_DEFAULT_REGION olvidada desviaría las migraciones.
+    region = os.environ.get("AWS_REGION")
+    if not region:
+        print("Falta la variable de entorno AWS_REGION (la pone migrar.sh).", file=sys.stderr)
+        return 2
 
-    tabla = boto3.resource("dynamodb").Table(nombre_tabla)
+    sesion = boto3.Session(region_name=region)
+    # Lo que se muestra sale de la sesión que va a escribir, no de la CLI.
+    cuenta = sesion.client("sts").get_caller_identity()["Account"]
+    print(f"Cuenta: {cuenta} · Región: {sesion.region_name} · Tabla: {nombre_tabla}")
+
+    tabla = sesion.resource("dynamodb").Table(nombre_tabla)
     try:
         archivos = descubrir(CARPETA)
         migraciones = [

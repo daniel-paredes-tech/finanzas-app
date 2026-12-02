@@ -44,11 +44,16 @@ aws dynamodb update-time-to-live --table-name finanzas-idempotencia --time-to-li
 aws dynamodb describe-table --table-name finanzas-datos --profile finanzas
 aws dynamodb describe-table --table-name finanzas-idempotencia --profile finanzas
 aws dynamodb describe-continuous-backups --table-name finanzas-datos --profile finanzas   # PITR: DISABLED
+# El TTL tarda hasta una hora en pasar de ENABLING a ENABLED (comprobado: ENABLED).
+aws dynamodb describe-time-to-live --table-name finanzas-datos --profile finanzas
+aws dynamodb describe-time-to-live --table-name finanzas-idempotencia --profile finanzas
 
 # ---------------------------------------------------------------------------
 # 4. Prueba de extremo a extremo de las migraciones (criterio de "terminado")
 # ---------------------------------------------------------------------------
-# migrar.sh fuerza AWS_PROFILE=finanzas y la región del perfil; boto3 usa la sesión de login.
+# migrar.sh fija AWS_PROFILE=finanzas y pasa la región del perfil a Python, que se la da a
+# boto3 de forma explícita (boto3 no lee AWS_REGION fuera de Lambda: corregido en el
+# cierre de la etapa tras la revisión de seguridad). boto3 usa la sesión de login.
 scripts/migrar.sh --simular   # Pendiente 0001 · Ya aplicadas antes: 0 (no escribe)
 scripts/migrar.sh             # Aplicada 0001
 scripts/migrar.sh             # Nada que aplicar. Ya aplicadas antes: 1.
