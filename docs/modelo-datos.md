@@ -19,7 +19,8 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 | Importación | importacion | `USER#<sub>` | `IMPORT#<id>` | estado, filasTotales, filasImportadas, filasDuplicadas, posiblesDuplicadas, errores |
 | Resumen IA enviado | resumen-ia | `USER#<sub>` | `RESUMENIA#<YYYY-MM>` | enviadoEn |
 | Evento procesado | cada consumidor | `EVENTO#<consumidor>#<idEvento>` | `EVENTO` | expiraEn (7 días) |
-| Migración | plataforma | `SISTEMA` | `MIGRACION#<NNNN>` | aplicadaEn, descripcion |
+| Migración | plataforma (`scripts/migrar.sh`) | `SISTEMA` | `MIGRACION#<NNNN>` | aplicadaEn, descripcion · `tipoEntidad = Migracion`. No es editable (sin `version`) |
+| Configuración del sistema | plataforma (migración 0001) | `SISTEMA` | `CONFIG` | descripcion, creadoPorMigracion (`"0001"`) · `tipoEntidad = ConfiguracionSistema`. Ítem **de prueba** de la etapa 1: demuestra una migración idempotente. Nadie lo lee |
 
 ## Reglas
 - Importes **en céntimos y enteros**, siempre.
@@ -28,6 +29,35 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 - **Cambio de fecha de una transacción** (ADR 0002): la fecha forma parte de la SK, así que cambiarla no es un `UpdateItem`, sino borrar el ítem viejo y crear el nuevo en una sola `TransactWriteItems`: `Delete` con `version = :esperada` y `Put` con `attribute_not_exists(PK)`. El stream emite un `REMOVE` y un `INSERT`, que se publican como `TransaccionEliminada` y `TransaccionRegistrada`.
 - **Cupo de fotos**: un ítem por usuario y día. Se incrementa con `ADD fotos :uno` y la condición `attribute_not_exists(fotos) OR fotos < :limite`. Es un límite de uso, no una proyección, así que aquí el `ADD` es correcto. El TTL limpia los días pasados.
 - **Recurrentes**: `ultimoMesGenerado` (`YYYY-MM`) se actualiza en la misma `TransactWriteItems` que crea la transacción, con la condición `attribute_not_exists(ultimoMesGenerado) OR ultimoMesGenerado <> :mes`.
+
+## Fechas y horas
+- `creadoEn`, `actualizadoEn`, `aplicadaEn` y similares: ISO 8601 en **UTC** con `Z` (`2026-12-02T22:15:00Z`).
+- Las fechas de negocio de las claves (`TX#<YYYY-MM-DD>`, `SUMMARY#<YYYY-MM>`) son fechas **locales del usuario**, sin hora.
+- `expiraEn` y `expiration` (TTL): **segundos desde epoch**, número. DynamoDB ignora el TTL si el atributo no es un número.
+
+## Versionado de ítems (CLAUDE.md 3.4, ADR 0006)
+Dos números distintos, que no se deben confundir:
+
+| Atributo | Qué cuenta | Quién lo cambia |
+|---|---|---|
+| `schemaVersion` | La **forma** del ítem (qué atributos tiene y cómo se llaman) | El código, al cambiar el modelo de un `tipoEntidad` |
+| `version` | Las **ediciones** de ese ítem concreto (bloqueo optimista) | Cada actualización, con `version = :esperada` |
+
+### `schemaVersion` y upcasters
+- Entero desde 1, **por `tipoEntidad`**. Cada contexto dueño define la versión actual de sus entidades y siempre escribe en esa versión.
+- Al **leer**, el adaptador aplica la cadena de upcasters `vN → vN+1` hasta la versión actual, **en memoria**. Leer nunca reescribe el ítem: queda actualizado la próxima vez que se guarde. El dominio solo ve la versión actual.
+- Un upcaster es una función pura `dict → dict`: un paso por versión, sin E/S y sin modificar el ítem que recibe.
+- Ítem **sin** `schemaVersion` → **error**, no se supone v1: todo escritor debe ponerlo, y si falta es un fallo que hay que ver.
+- Ítem con `schemaVersion` **mayor** que la actual → **error**: lo escribió un código más nuevo (p. ej. tras volver a una versión anterior de la Lambda). Ni se rebaja ni se sobrescribe, porque se perderían atributos.
+- **¿Upcaster o migración?**
+  - **Upcaster** si el cambio se arregla al leer: renombrar un atributo, añadir uno con valor por defecto, cambiar un formato.
+  - **Migración** si afecta a lo que DynamoDB usa para buscar (PK, SK, `GSI1PK`/`GSI1SK`, `expiraEn`): un `Query` no ve lo que solo existe en memoria. También para rellenar datos o borrar ítems en bloque.
+
+### Migraciones (`backend/migraciones/`)
+- Archivos `NNNN_descripcion.py`, numerados de forma **contigua** desde `0001`. Una migración ya aplicada **no se edita ni se renumera**: se escribe otra.
+- Cada una expone `subir()`, que debe ser **idempotente** (escrituras condicionales o que den el mismo resultado al repetirse).
+- `scripts/migrar.sh` aplica las pendientes en orden y, **después** de que `subir()` termine bien, registra `SISTEMA`/`MIGRACION#<NNNN>` con `attribute_not_exists(PK)`. Si el proceso muere entre las dos cosas, la siguiente ejecución repite `subir()`: por eso tiene que ser idempotente. Si dos ejecuciones compiten, la segunda encuentra el registro hecho y no es un error.
+- Se ejecutan **en local** con la identidad humana (`AWS_PROFILE=finanzas`), no desde una Lambda.
 
 ## Tabla `finanzas-idempotencia`
 Gestionada por Powertools. Clave `id`, TTL en `expiration`.

@@ -38,12 +38,12 @@
 Decisiones por defecto aprobadas: Powertools en la etapa 2, **sin PITR**, migración de prueba `0001` = ítem `SISTEMA`/`CONFIG`.
 
 - [x] **0. Puesta a punto:** `banned-api` de ruff (boto3, botocore, Powertools) con `per-file-ignores` en `infraestructura/`, `entrada/`, `migraciones/`, `tests/`; TID252; pytest `--import-mode=importlib`; `PERMITIR_SIN_TESTS` por carpeta; `migraciones` en `CODIGO`; versiones fijadas con `==` (boto3 como el runtime 3.13); `boto3`, `boto3-stubs[dynamodb]`, `moto[dynamodb]`.
-- [ ] **1. Contrato:** `docs/modelo-datos.md` con las reglas de `schemaVersion`, el ítem `MIGRACION#` y el ítem `SISTEMA`/`CONFIG`.
+- [x] **1. Contrato:** `docs/modelo-datos.md` con las reglas de `schemaVersion`, el ítem `MIGRACION#` y el ítem `SISTEMA`/`CONFIG`.
 - [ ] **2. Tests que fallan:** `Dinero`, IDs, upcasters, motor de migraciones (unit) y registro DynamoDB (integración con moto).
 - [ ] **3. Código:** `compartido/{dinero,ids,upcasters}.py`; `migraciones/motor/` (descubrir, puerto de registro, adaptador DynamoDB, aplicar pendientes), `migraciones/__main__.py`, `migraciones/0001_crear_config_sistema.py`; `scripts/migrar.sh [--simular]`, que fuerza `AWS_PROFILE=finanzas`.
 - [ ] **4.** `make lint test`.
 - [ ] **5. Recursos AWS** (con confirmación y `/registrar-recurso`): `finanzas-datos` (PK/SK, GSI1 `ALL`, bajo demanda, stream `NEW_AND_OLD_IMAGES`, protección contra borrado, TTL `expiraEn`) y `finanzas-idempotencia` (`id`, bajo demanda, protección contra borrado, TTL `expiration`). Etiquetas `Etapa=1`, `Contexto=plataforma`. Sin roles IAM: el migrador corre en local.
 - [ ] **6. Extremo a extremo:** boto3 lee las credenciales de `aws login` (si no, `export-credentials`); `migrar.sh` dos veces (la segunda, 0 pendientes); un solo `MIGRACION#0001`; TTL y stream comprobados con `describe-*`.
 - [ ] **7. Commits** (los hace el usuario): herramientas · `compartido/` · migraciones · docs y ADRs.
-- [ ] **ADRs:** 0006 versionado de datos, 0007 diseño de las tablas; retocar 0001 (reglas de ruff).
+- [ ] **ADRs:** ~~0006 versionado de datos~~ (escrito, aceptado), 0007 diseño de las tablas; retocar 0001 (reglas de ruff).
 - [ ] **Práctica para el usuario:** test de `Dinero` para `"0,1"` → 10 céntimos y el comando `describe-time-to-live`.
