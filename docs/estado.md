@@ -42,8 +42,8 @@ Decisiones por defecto aprobadas: Powertools en la etapa 2, **sin PITR**, migrac
 - [x] **2 y 3. Tests y código, pieza a pieza (rojo → verde):** `Dinero`, IDs, upcasters, motor de migraciones, registro DynamoDB, migración 0001 y `main()` de principio a fin con moto.
 - [x] **3. Código:** `compartido/{dinero,ids,upcasters}.py`; `migraciones/motor/` (descubrir, puerto de registro, adaptador DynamoDB, aplicar pendientes), `migraciones/__main__.py`, `migraciones/0001_crear_config_sistema.py`; `scripts/migrar.sh [--simular]`, que fuerza `AWS_PROFILE=finanzas`.
 - [x] **4.** `make lint test`: 120 tests (107 unitarios, 13 de integración).
-- [ ] **5. Recursos AWS** (con confirmación y `/registrar-recurso`): `finanzas-datos` (PK/SK, GSI1 `ALL`, bajo demanda, stream `NEW_AND_OLD_IMAGES`, protección contra borrado, TTL `expiraEn`) y `finanzas-idempotencia` (`id`, bajo demanda, protección contra borrado, TTL `expiration`). Etiquetas `Etapa=1`, `Contexto=plataforma`. Sin roles IAM: el migrador corre en local.
+- [x] **5. Recursos AWS** (creados el 2026-12-02, registrados, comandos en `docs/comandos/etapa-1.sh`) (con confirmación y `/registrar-recurso`): `finanzas-datos` (PK/SK, GSI1 `ALL`, bajo demanda, stream `NEW_AND_OLD_IMAGES`, protección contra borrado, TTL `expiraEn`) y `finanzas-idempotencia` (`id`, bajo demanda, protección contra borrado, TTL `expiration`). Etiquetas `Etapa=1`, `Contexto=plataforma`. Sin roles IAM: el migrador corre en local.
 - [ ] **6. Extremo a extremo:** boto3 lee las credenciales de `aws login` (si no, `export-credentials`); `migrar.sh` dos veces (la segunda, 0 pendientes); un solo `MIGRACION#0001`; TTL y stream comprobados con `describe-*`.
 - [ ] **7. Commits** (los hace el usuario): herramientas · `compartido/` · migraciones · docs y ADRs.
-- [ ] **ADRs:** ~~0006 versionado de datos~~ (escrito, aceptado), 0007 diseño de las tablas; retocar 0001 (reglas de ruff).
+- [x] **ADRs:** 0006 versionado de datos y 0007 diseño de las tablas (aceptados); 0001 actualizado con las reglas de ruff.
 - [ ] **Práctica para el usuario:** test de `Dinero` para `"0,1"` → 10 céntimos y el comando `describe-time-to-live`.
