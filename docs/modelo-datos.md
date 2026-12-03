@@ -25,10 +25,27 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 ## Reglas
 - Importes **en céntimos y enteros**, siempre.
 - **Solo el contexto dueño escribe sus ítems** (columna "Dueño"). El revisor de arquitectura lo comprueba. **Excepción pendiente:** varios contextos crean transacciones (recurrentes, importacion, plantillas, tickets) y la regla de recurrentes de más abajo escribe un `TX#`. Se resuelve en el ADR 0005 antes de la etapa 4.
-- `metodoPago` y `categoria` son valores de listas definidas en el dominio, no texto libre.
+- `metodoPago` y `categoria` son valores de listas definidas en el dominio, no texto libre (ver "Transacción" más abajo).
 - **Cambio de fecha de una transacción** (ADR 0002): la fecha forma parte de la SK, así que cambiarla no es un `UpdateItem`, sino borrar el ítem viejo y crear el nuevo en una sola `TransactWriteItems`: `Delete` con `version = :esperada` y `Put` con `attribute_not_exists(PK)`. El stream emite un `REMOVE` y un `INSERT`, que se publican como `TransaccionEliminada` y `TransaccionRegistrada`.
 - **Cupo de fotos**: un ítem por usuario y día. Se incrementa con `ADD fotos :uno` y la condición `attribute_not_exists(fotos) OR fotos < :limite`. Es un límite de uso, no una proyección, así que aquí el `ADD` es correcto. El TTL limpia los días pasados.
 - **Recurrentes**: `ultimoMesGenerado` (`YYYY-MM`) se actualiza en la misma `TransactWriteItems` que crea la transacción, con la condición `attribute_not_exists(ultimoMesGenerado) OR ultimoMesGenerado <> :mes`.
+
+## Transacción: listas y reglas (etapa 2)
+Viven en `backend/contextos/transacciones/dominio/` y se repiten en `contratos/api/openapi.yaml`. Un test de contrato comprueba que las dos copias coinciden.
+
+| Atributo | Valores o regla |
+|---|---|
+| `tipo` | `GASTO`, `INGRESO` |
+| `categoria` (gasto) | `VIVIENDA, SUMINISTROS, ALIMENTACION, RESTAURANTES, TRANSPORTE, SALUD, OCIO, ROPA, SUSCRIPCIONES, EDUCACION, REGALOS, OTROS_GASTOS` |
+| `categoria` (ingreso) | `NOMINA, FREELANCE, VENTAS, REGALOS_RECIBIDOS, OTROS_INGRESOS` |
+| `metodoPago` | `EFECTIVO, TARJETA, BIZUM, TRANSFERENCIA` |
+| `naturalezaGasto` | `FIJO`, `VARIABLE`. Obligatoria en los gastos; ausente en los ingresos |
+| `origen` | `MANUAL` (la API), `PLANTILLA`, `RECURRENTE`, `TICKET`, `IMPORTACION` (ADR 0005) |
+| `importeCentimos` | Entero, de 1 a 100.000.000 (1.000.000,00 €). Solo `EUR` por ahora |
+| `etiquetas` | Como máximo 10, sin repetir. Cada una se normaliza: Unicode NFC, sin espacios a los lados, minúsculas, sin `#` inicial y espacios interiores como guiones. Después debe cumplir `[a-z0-9ñáéíóúü-]{1,30}` (si no, error: no se inventa una etiqueta) |
+| `nota` | Opcional, sin espacios a los lados, como máximo 500 caracteres. En blanco = sin nota |
+| `id` | `MANUAL`: UUID v4 en minúsculas (lo genera el cliente). Otros orígenes: `[A-Za-z0-9-]{1,128}`. **Nunca `#`**, que separa las partes de la SK |
+| `version` | Entero desde 1; cada edición la sube en 1 |
 
 ## Fechas y horas
 - `creadoEn`, `actualizadoEn`, `aplicadaEn` y similares: ISO 8601 en **UTC** con `Z` (`2026-12-02T22:15:00Z`).
