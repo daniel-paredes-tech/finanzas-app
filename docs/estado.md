@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 2, Transacciones (API, sin login aún) (**sin empezar**)
-- **Última etapa cerrada:** 1, Datos y versionado (2026-12-03, rama `etapa/01-datos`; pendiente de PR)
+- **Etapa actual:** 2, Transacciones (API, sin login aún) (**en curso** desde 2026-12-03, rama `etapa/02-transacciones`)
+- **Última etapa cerrada:** 1, Datos y versionado (2026-12-03, rama `etapa/01-datos`, fusionada en `main` con el PR #2)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
 ## Etapa 0: qué quedó hecho
@@ -67,5 +67,42 @@
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Siguiente: etapa 2, Transacciones (API, sin login aún)
-`openapi.yaml` de transacciones, dominio `Transaccion`, casos de uso CRUD con bloqueo optimista y movimiento de fecha (ADR 0002), handler con Powertools (idempotencia, logs, trazas) y la HTTP API con su Lambda, rol y grupo de logs. Empezar con `/empezar-etapa 2` en la rama `etapa/02-transacciones`, desde `main` actualizado tras fusionar el PR de la etapa 1.
+## En curso: etapa 2, Transacciones (API, sin login aún)
+
+### Decisiones aprobadas por el usuario (2026-12-03)
+1. **Categorías** (lista según el `tipo`):
+   - Gastos: `VIVIENDA, SUMINISTROS, ALIMENTACION, RESTAURANTES, TRANSPORTE, SALUD, OCIO, ROPA, SUSCRIPCIONES, EDUCACION, REGALOS, OTROS_GASTOS`.
+   - Ingresos: `NOMINA, FREELANCE, VENTAS, REGALOS_RECIBIDOS, OTROS_INGRESOS`.
+2. **Métodos de pago:** `EFECTIVO, TARJETA, BIZUM, TRANSFERENCIA` (sin `DOMICILIACION`).
+3. **Reglas del dominio:** importe > 0 y como máximo 1.000.000,00 €; `naturalezaGasto` obligatoria en gastos y ausente en ingresos; etiquetas sin `#` inicial, `[a-z0-9ñáéíóúü-]`, máx. 10 de 30 caracteres; nota de 500 caracteres como máximo; solo `EUR`.
+4. **`If-Match` ausente → 428** (RFC 6585); versión vieja → 412; no existe → 404.
+5. **`GET /v1/transacciones/{fecha}/{id}`** nueva, con `ETag`. El listado lleva `version` en cada elemento.
+6. **API sin autenticación hasta la etapa 3:** throttling bajo (5 peticiones/s, ráfaga 10), solo datos ficticios y `x-usuario-prueba` validada como UUID v4. Descartado de momento: authorizer `AWS_IAM` con `curl --aws-sigv4`.
+- El usuario no hará funciones de práctica: el código lo escribe Claude.
+
+### Plan
+0. **Pendientes de la etapa 1:** archivo de bloqueo con hashes y `pip` fijado; dependencias de desarrollo (`aws-lambda-powertools` en la versión de la capa, `openapi-spec-validator`); `Dinero.desde_texto` con límite de dígitos y `None` → `DineroInvalido`; utilidad `Decimal` → `int` en `compartido/`.
+1. **Contrato:** `contratos/api/openapi.yaml` (5 rutas, `Problema` RFC 9457, cabeceras `Idempotency-Key`, `If-Match`, `ETag`, `Location`; 400, 404, 409, 412, 422, 428, 500).
+2. **Tests que fallan** del dominio y de los casos de uso (repositorio falso en memoria).
+3. **Código** en `contextos/transacciones/`:
+   - `dominio/`: `Transaccion`, categorías, métodos de pago, etiquetas, errores.
+   - `aplicacion/`: `RegistrarTransaccion`, `EditarTransaccion`, `EliminarTransaccion`, `ListarTransaccionesDelMes`, `ObtenerTransaccion` y el puerto del repositorio.
+   - `infraestructura/`: repositorio DynamoDB (alta con `attribute_not_exists(PK)`, edición con `PutItem` completo y `version = :esperada`, cambio de fecha con `TransactWriteItems`, `ReturnValuesOnConditionCheckFailure=ALL_OLD` para 404 frente a 412, upcasters de `Transaccion` v1; test "leer v1, editar, releer").
+   - `entrada/api.py`: router de Powertools, `Logger` con `correlation_id` y sin importes, `Tracer`, `Metrics`, idempotencia del `POST` con clave `[usuario, Idempotency-Key]`, validación del cuerpo (422) y `expires_after_seconds=86400` con test.
+   - Tests de integración con moto y de contrato (`tests/contratos` sale de `PERMITIR_SIN_TESTS`).
+   - `scripts/empaquetar-lambda.sh` y `make empaquetar`.
+4. `make lint test contratos`.
+5. **Recursos AWS** (con confirmación y `/registrar-recurso`). Antes, en solo lectura: capa de Powertools para `python3.13`/arm64 en `eu-south-2` y versiones de `boto3`/`botocore` del runtime.
+   - Grupo de logs `/aws/lambda/finanzas-transacciones-api` (7 días), antes que la función.
+   - Rol `finanzas-transacciones-api` con política en línea de mínimo privilegio (sin `AWSLambdaBasicExecutionRole`; X-Ray con `*` justificado).
+   - Función `finanzas-transacciones-api` (python3.13, arm64, 256 MB, 10 s, tracing `Active`, capa de Powertools, variables de entorno).
+   - HTTP API `finanzas-api` con CORS (`http://localhost:5173`), stage `$default` con throttling (logs de acceso opcionales), integración `AWS_PROXY` 2.0, 5 rutas y `add-permission` limitado a la API.
+6. **Extremo a extremo con `curl`:** crear; repetir con la misma clave (un solo ítem); misma clave y otro cuerpo (422); listar; `PUT` válido (`ETag` nuevo); `If-Match` viejo (412); sin `If-Match` (428); cambio de fecha (`Location` nueva y fuera del mes viejo); `DELETE`; validación (400 `problem+json`).
+7. Aviso de commit tras cada paso en verde. Los commits los hace el usuario.
+
+### ADRs previstos
+- **0008:** API HTTP de transacciones (HTTP API frente a REST API, una Lambda por contexto con router, payload 2.0, RFC 9457, rutas `{fecha}/{id}`, identidad temporal y su riesgo).
+- **0009:** concurrencia e idempotencia en la API (`ETag`, 428/412/404, clave por usuario, 422, 24 h).
+- **0010:** empaquetado y dependencias de las Lambdas (capa gestionada de Powertools, arm64, bloqueo con hashes).
+
+También se actualizan `api.md` (428 y `GET` de una transacción), `modelo-datos.md` (listas y reglas de `Transaccion`), `registro-recursos.md` y `docs/comandos/etapa-2.sh`.
