@@ -18,11 +18,14 @@ from collections.abc import Callable
 from functools import cache
 from typing import Any
 
+import boto3
+import botocore
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, Response
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from aws_lambda_powertools.logging import correlation_paths
 from aws_lambda_powertools.metrics import MetricUnit
+from aws_lambda_powertools.shared.version import VERSION as powertools_version
 from aws_lambda_powertools.utilities.idempotency import idempotent_function
 from aws_lambda_powertools.utilities.idempotency.exceptions import (
     IdempotencyAlreadyInProgressError,
@@ -226,6 +229,14 @@ def _a_texto(cuerpo: Any) -> str:
 def _app() -> APIGatewayHttpResolver:
     """Una sola vez por entorno de ejecución (arranque en frío): clientes y adaptadores se
     reutilizan entre invocaciones."""
+    # Las versiones reales del runtime (boto3) y de la capa (Powertools), para compararlas
+    # con las de desarrollo (ADR 0010). Solo en el arranque en frío: una línea por entorno.
+    logger.info(
+        "Arranque en frío",
+        boto3=boto3.__version__,
+        botocore=botocore.__version__,
+        powertools=powertools_version,
+    )
     return crear_app(Dependencias.desde_entorno())
 
 

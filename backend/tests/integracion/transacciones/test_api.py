@@ -5,6 +5,7 @@ contrato, no solo "devuelve algo razonable".
 """
 
 import io
+import json
 import logging
 import time
 from collections.abc import Callable, Iterator
@@ -474,3 +475,17 @@ def test_los_logs_no_llevan_importes_ni_notas(
     assert "Error no previsto" in todo  # el log existe: el test no pasa por estar vacío
     assert "987654" not in todo
     assert "nota muy privada" not in todo
+
+
+def test_el_arranque_en_frio_registra_las_versiones_de_las_bibliotecas(
+    llamar: Llamar, logs: io.StringIO
+) -> None:
+    # Para comparar el boto3 del runtime y la capa con los de desarrollo (ADR 0010).
+    llamar("GET", "/v1/transacciones", query={"mes": "2026-12"})
+    llamar("GET", "/v1/transacciones", query={"mes": "2026-12"})
+
+    arranques = [
+        json.loads(linea) for linea in logs.getvalue().splitlines() if "Arranque en frío" in linea
+    ]
+    assert len(arranques) == 1  # solo en el primero
+    assert {"boto3", "botocore", "powertools"} <= arranques[0].keys()
