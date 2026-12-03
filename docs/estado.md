@@ -131,6 +131,7 @@
   - `scripts/probar-api-transacciones.sh`: pasar de la cabecera de prueba al token.
   - Afinar `LeadingKeys` a `USER#${jwt:sub}`, si el authorizer lo permite, para que cada persona solo alcance su partición.
 - **Etapa 4:**
+  - MFA opcional (etapa 3): pantalla para activar TOTP en la cuenta propia (Amplify `setUpTOTP`) y atender el reto del código al iniciar sesión.
   - **Listado del mes sin tope:** hoy lee el mes entero con lectura fuerte. Paginación con `Limit` y un token en el contrato, o un tope de ítems por listado (seguridad, R1). El techo de capacidad ya acota el coste.
   - Cliente:
     - Ante un 412 o un 404 tras un reintento, releer con `GET` y comparar antes de mostrar un error (ADR 0009).
@@ -150,7 +151,7 @@
 - **Harness (lo edita el usuario):**
   - Añadir a `PROHIBIDOS` en el guardián: `delete-user-policy`, `put-user-policy`, `detach-user-policy`, `create-access-key`, el paso del plan gratuito a pago (verificar el nombre del comando) y `CreateProvisionedModelThroughput` de Bedrock.
   - Valorar que `aws logs filter-log-events` y `aws logs tail` pidan confirmación.
-  - El guardián da falsos positivos con `aws`/`git` como palabras sueltas (también entre comillas invertidas dentro de un texto) y con comandos `aws` partidos con `\` en varias líneas. También con un **paréntesis dentro de un texto entre comillas** (`--description "... (etapa 2)"`): lo toma por una subexpresión y corta el comando antes de `--profile` (etapa 2), y con `aws login` entre comillas invertidas dentro de un heredoc. También con la aritmética de la shell (`$((...))`, etapa 2).
+  - El guardián da falsos positivos con `aws`/`git` como palabras sueltas (también entre comillas invertidas dentro de un texto) y con comandos `aws` partidos con `\` en varias líneas. También con un **paréntesis dentro de un texto entre comillas** (`--description "... (etapa 2)"`): lo toma por una subexpresión y corta el comando antes de `--profile` (etapa 2), y con `aws login` entre comillas invertidas dentro de un heredoc. También con la aritmética de la shell (`$((...))`, etapa 2). También con un **`;` dentro de un texto entre comillas** (el mensaje de invitación de Cognito, etapa 3): lo toma por un separador de comandos y corta antes de `--profile`.
 - **Política `finanzas-denegar-pago`:** valorar ampliar el Deny a Provisioned Throughput de Bedrock, Shield Advanced, Savings Plans y compras de reservas. No incluir `aws-marketplace:Subscribe`, que hará falta en la etapa 8.
 - **Cost Anomaly Detection** (gratis): opcional, para tener un aviso además de Budgets.
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
@@ -162,7 +163,7 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
 **Decisiones del usuario (2026-12-03):**
 - **A.** Tokens desde la CLI con un segundo App Client, `finanzas-pruebas`, solo con `ALLOW_ADMIN_USER_PASSWORD_AUTH` (exige credenciales IAM). El cliente web sigue siendo solo SRP.
 - **B.** Sin `LeadingKeys` por usuario: la Lambda usa un rol común y IAM no conoce al usuario final (`${cognito-identity.amazonaws.com:sub}` solo vale con Identity Pool). El aislamiento lo da el código (PK desde el `sub`) y lo comprueba la prueba E2E. Se documenta en el ADR 0011.
-- **C.** MFA `OPTIONAL`, solo TOTP (nunca SMS), activado y preferido **solo para el usuario propietario**. El resto de usuarios, sin MFA. La etapa 4 debe atender el reto TOTP al iniciar sesión.
+- **C.** MFA `OPTIONAL` para todos, solo TOTP (nunca SMS). **No se activa en ninguna cuenta**, tampoco en la del propietario (cambio de decisión del 2026-12-03): cada persona podrá activarlo en la suya más adelante.
 - **D.** Usuarios de prueba ficticios (`@example.com`, sin email) con contraseña aleatoria en cada ejecución del script (`admin-set-user-password --permanent`), solo en memoria. La contraseña y la clave TOTP del propietario las gestiona él con comandos `!`; nunca pasan por Claude ni van a `docs/`.
 - **Política de contraseñas:** mínimo 8 caracteres, con mayúscula, minúscula y número; símbolos no obligatorios. Riesgo aceptado (cuentas sin MFA protegidas solo por la contraseña y el bloqueo temporal de Cognito), a documentar en el ADR 0011.
 
@@ -178,7 +179,7 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
    - e. Las 5 rutas con el authorizer (`update-route`), comprobado con `get-routes`.
    - f. CORS: quitar `x-usuario-prueba`, añadir `authorization`.
    - g. Lambda: código nuevo, comprobado con `CodeSha256` (después del authorizer).
-   - h. Usuarios: dos de prueba y el del propietario (`<EMAIL>`, `<CONTRASEÑA_TEMPORAL>`), con su TOTP. Los usuarios son datos: no van al registro para Terraform.
+   - h. Usuarios: dos de prueba y el del propietario (`<EMAIL>`, `<CONTRASEÑA_TEMPORAL>`), sin MFA. Los usuarios son datos: no van al registro para Terraform.
 5. [ ] **Limpieza:** contar ítems `USER#` ficticios de la etapa 2 (`scan` de solo lectura) y borrarlos si queda alguno.
 6. [ ] **E2E:** `probar-api-transacciones.sh` con tokens: las 29 comprobaciones con `Authorization: Bearer`; 401 sin token, solo con `x-usuario-prueba`, con ID token y con firma manipulada; aislamiento entre las usuarias A y B (404 y fuera del listado). Dos ejecuciones y prueba manual con la cuenta del propietario.
 7. [ ] **Aviso de commit** (los hace el usuario).
