@@ -93,3 +93,26 @@ aws apigatewayv2 update-api --api-id z95mnpns7e --cors-configuration '{"AllowOri
 # intento aún devolvió la lista vieja.
 curl -sS -i -X OPTIONS "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/transacciones" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization"
 curl -sS -i -X OPTIONS "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/transacciones" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: x-usuario-prueba"
+
+# ---------------------------------------------------------------------------
+# 4g. Lambda con el código nuevo (después del authorizer: la API falla cerrada)
+# ---------------------------------------------------------------------------
+# Antes: CodeSha256 qU45vHS7h2JTP7vKLkOIO0UfR1cI+L9rRpY95jvh+94= (código de la etapa 2).
+make empaquetar
+# → sha256 (base64) 4jVP3SMox+dTEy3s2bh5TZfP/zaWSh2DL20Yb2LnBno=
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --profile finanzas --query '{Sha:CodeSha256,Estado:LastUpdateStatus}' --output json
+# La actualización es asíncrona: esperar a Successful antes de probar.
+aws lambda wait function-updated-v2 --function-name finanzas-transacciones-api --profile finanzas
+aws lambda get-function --function-name finanzas-transacciones-api --profile finanzas --query 'Configuration.{Sha:CodeSha256,Estado:LastUpdateStatus}' --output json
+
+# ---------------------------------------------------------------------------
+# 4h. Usuarios (son datos, no infraestructura: no van al registro de recursos)
+# ---------------------------------------------------------------------------
+# Dos usuarios de prueba para la prueba E2E. example.com está reservado (RFC 2606).
+# SUPPRESS: sin email. Sin --temporary-password: Cognito genera una que no se ve en ninguna
+# parte. Sin email_verified: nadie puede pedir "he olvidado mi contraseña" para ellos.
+# Quedan en FORCE_CHANGE_PASSWORD; el script E2E les pone una contraseña aleatoria cada vez.
+aws cognito-idp admin-create-user --user-pool-id eu-south-2_EVKzVxutg --username prueba-a@example.com --user-attributes Name=email,Value=prueba-a@example.com --message-action SUPPRESS --profile finanzas --query 'User.{Sub:Attributes[?Name==`sub`]|[0].Value,Estado:UserStatus}' --output json
+aws cognito-idp admin-create-user --user-pool-id eu-south-2_EVKzVxutg --username prueba-b@example.com --user-attributes Name=email,Value=prueba-b@example.com --message-action SUPPRESS --profile finanzas --query 'User.{Sub:Attributes[?Name==`sub`]|[0].Value,Estado:UserStatus}' --output json
+# → Los sub NO son UUID v4 (versión 7 y, en uno, variante "f"): por eso compartido/identidad.py
+#   solo exige forma de UUID.
