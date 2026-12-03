@@ -16,9 +16,14 @@ info:
     **Idempotencia (CLAUDE.md 3.5):** los `POST` exigen `Idempotency-Key` (UUID v4). La misma
     clave con el mismo cuerpo devuelve la respuesta guardada (24 h); con otro cuerpo, **422**.
 
+    **Autenticación (ADR 0011):** todas las rutas exigen el **access token** de Cognito en
+    `Authorization: Bearer <token>`. El usuario es siempre el `sub` del token; el ID token no
+    sirve (401).
+
     **Errores:** formato RFC 9457 (`application/problem+json`). Excepción: los **429** del
-    throttling y los fallos de integración los genera API Gateway con su propio formato
-    (`{"message": "..."}`), antes de llegar a la Lambda.
+    throttling, los **401** del authorizer (sin token o con uno inválido o caducado) y los
+    fallos de integración los genera API Gateway con su propio formato (`{"message": "..."}`),
+    antes de llegar a la Lambda.
 
 servers:
   - url: https://{apiId}.execute-api.eu-south-2.amazonaws.com
@@ -27,9 +32,9 @@ servers:
         default: api-id
         description: ID de la HTTP API (`docs/registro-recursos.md`).
 
-# Identidad temporal hasta la etapa 3, que la sustituye por un authorizer JWT de Cognito.
+# Authorizer JWT de Cognito en todas las rutas (etapa 3, ADR 0011).
 security:
-  - usuarioPrueba: []
+  - bearerAuth: []
 
 tags:
   - name: transacciones
@@ -223,14 +228,14 @@ paths:
 
 components:
   securitySchemes:
-    usuarioPrueba:
-      type: apiKey
-      in: header
-      name: x-usuario-prueba
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
       description: |
-        **Temporal (etapa 2).** UUID v4 que hace de identificador del usuario mientras no hay
-        login. Se elimina en la etapa 3, donde el usuario sale siempre del token JWT
-        (`claims.sub`). Solo datos ficticios mientras exista.
+        **Access token** del User Pool de Cognito (`token_use: access`). Lo valida el
+        authorizer JWT de API Gateway (firma, emisor, cliente y caducidad) antes de invocar
+        la Lambda. El usuario es el claim `sub`. El ID token se rechaza con 401.
 
   parameters:
     Fecha:
@@ -277,9 +282,15 @@ components:
   responses:
     NoAutenticado:
       description: |
-        Falta la identidad o no es válida. En la etapa 2, la cabecera `x-usuario-prueba`
-        (UUID v4); desde la etapa 3, el token JWT (entonces lo responde API Gateway).
+        Falta la identidad o no es válida. Dos orígenes:
+        - **API Gateway** (`application/json`, `{"message": "Unauthorized"}`): sin token, o
+          con un token inválido, de otro emisor o cliente, o caducado. La Lambda no se invoca.
+        - **La Lambda** (`application/problem+json`): el token es válido pero no es un access
+          token (`token_use`) o no trae un `sub` con forma de UUID.
       content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MensajeDeApiGateway"
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problema"
@@ -630,7 +641,7 @@ components:
 
     MensajeDeApiGateway:
       type: object
-      description: Formato propio de API Gateway (429, fallos de integración).
+      description: Formato propio de API Gateway (401 del authorizer, 429, fallos de integración).
       required: [message]
       properties:
         message:

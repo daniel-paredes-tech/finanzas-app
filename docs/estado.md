@@ -167,7 +167,7 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
 - **Política de contraseñas:** mínimo 8 caracteres, con mayúscula, minúscula y número; símbolos no obligatorios. Riesgo aceptado (cuentas sin MFA protegidas solo por la contraseña y el bloqueo temporal de Cognito), a documentar en el ADR 0011.
 
 **Plan:**
-1. [ ] **Contrato:** `openapi.yaml` con `bearerAuth` (JWT) en lugar de `usuarioPrueba`; 401 con formato de API Gateway o `problem+json`. `docs/api.md`.
+1. [x] **Contrato:** `openapi.yaml` con `bearerAuth` (JWT) en lugar de `usuarioPrueba`; 401 con formato de API Gateway o `problem+json`. `docs/api.md`.
 2. [ ] **Tests que fallan:** `usuario()` solo desde los claims; 401 con `x-usuario-prueba` sin JWT, sin claims, con `sub` sin forma de UUID y con `token_use` distinto de `access`. `eventos_http.py` con claims. Tests de contrato.
 3. [ ] **Código:** `usuario(evento)` desde los claims, borrar `CABECERA_USUARIO`. `make lint test contratos`.
 4. [ ] **AWS** (con confirmación y `/registrar-recurso`):

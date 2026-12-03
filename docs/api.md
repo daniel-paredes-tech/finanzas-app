@@ -1,6 +1,6 @@
 # API
 
-Todas las rutas con authorizer JWT **desde la etapa 3** (en la etapa 2, identidad temporal `x-usuario-prueba`: ver abajo). Prefijo `/v1` (**versionado de la API**). Contrato en `contratos/api/openapi.yaml`, que se escribe **antes** que el código.
+Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Prefijo `/v1` (**versionado de la API**). Contrato en `contratos/api/openapi.yaml`, que se escribe **antes** que el código.
 
 | Método | Ruta | Notas |
 |---|---|---|
@@ -25,7 +25,7 @@ Todas las rutas con authorizer JWT **desde la etapa 3** (en la etapa 2, identida
 
 Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 conflicto, 412 versión, 422 clave de idempotencia reutilizada, 428 falta `If-Match`, 429, 500.
 - `type` es una URN (`urn:finanzas:problema:<codigo>`): identifica el problema sin inventar un dominio. El 400 añade `errores` (`campo` y `mensaje` por cada fallo).
-- Los **429** (throttling) y los fallos de integración los genera **API Gateway** con su propio formato (`{"message": "..."}`), antes de llegar a la Lambda.
+- Los **429** (throttling), los **401 del authorizer** y los fallos de integración los genera **API Gateway** con su propio formato (`{"message": "..."}`), antes de llegar a la Lambda.
 
 **Importes** en céntimos enteros (`importeCentimos`), también en la API: nunca decimales en JSON.
 
@@ -33,7 +33,11 @@ Errores con formato único (RFC 9457, `application/problem+json`): 400 validaci�
 - Sin la cabecera → **428**. Versión que no es la actual → **412**. La transacción no existe → **404**.
 - `*`, ETags débiles (`W/"3"`) o listas → **400**: `*` se saltaría el bloqueo.
 
-**Identidad temporal (solo etapa 2):** cabecera `x-usuario-prueba` con un UUID v4, declarada en el contrato como esquema de seguridad `apiKey`. En la etapa 3 se sustituye por el authorizer JWT. Mientras exista, solo datos ficticios.
+**Autenticación** (ADR 0011): el cliente envía el **access token** de Cognito en `Authorization: Bearer <token>` (esquema `bearerAuth` del contrato). El 401 llega de dos sitios:
+- **API Gateway** (`{"message": "Unauthorized"}`), sin invocar la Lambda: sin token, o con un token con la firma mal, de otro emisor o cliente, o caducado.
+- **La Lambda** (`problem+json`, `urn:finanzas:problema:no-autenticado`): el token es válido pero no es un access token (`token_use`; el ID token no sirve) o su `sub` no tiene forma de UUID.
+
+El usuario es siempre el claim `sub` (`requestContext.authorizer.jwt.claims.sub`); ninguna cabecera ni campo del cuerpo puede cambiarlo. La cabecera temporal `x-usuario-prueba` de la etapa 2 ya no existe.
 
 CORS limitado al dominio de CloudFront (y `http://localhost:5173` en desarrollo).
 

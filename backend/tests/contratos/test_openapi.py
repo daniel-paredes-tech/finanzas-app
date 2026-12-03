@@ -99,6 +99,46 @@ def test_todas_las_operaciones_documentan_el_401(openapi: dict[str, Any]) -> Non
         assert "401" in operacion["responses"], (ruta, metodo)
 
 
+# --- Autenticación (etapa 3, ADR 0011) ----------------------------------------------------
+
+
+def test_la_identidad_es_un_token_jwt_bearer(openapi: dict[str, Any]) -> None:
+    esquemas = openapi["components"]["securitySchemes"]
+
+    assert set(esquemas) == {"bearerAuth"}
+    bearer = esquemas["bearerAuth"]
+    assert (bearer["type"], bearer["scheme"], bearer["bearerFormat"]) == ("http", "bearer", "JWT")
+    assert openapi["security"] == [{"bearerAuth": []}]
+
+
+def test_ninguna_operacion_se_salta_la_autenticacion(openapi: dict[str, Any]) -> None:
+    # `security: []` en una operación la haría pública; otro esquema, distinta del resto.
+    for ruta, metodo, operacion in operaciones(openapi):
+        assert operacion.get("security", openapi["security"]) == openapi["security"], (
+            ruta,
+            metodo,
+        )
+
+
+def test_la_cabecera_de_prueba_ya_no_existe(openapi: dict[str, Any]) -> None:
+    # El contrato entero, no solo los esquemas de seguridad: tampoco como parámetro.
+    assert "x-usuario-prueba" not in repr(openapi).lower()
+    assert "usuarioprueba" not in repr(openapi).lower()
+
+
+def test_el_401_documenta_los_dos_formatos(openapi: dict[str, Any]) -> None:
+    # Sin token o con uno inválido responde el authorizer de API Gateway ({"message": ...});
+    # con un token válido que no es de acceso, la Lambda (problem+json).
+    contenido = openapi["components"]["responses"]["NoAutenticado"]["content"]
+
+    assert contenido["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/MensajeDeApiGateway"
+    }
+    assert contenido["application/problem+json"]["schema"] == {
+        "$ref": "#/components/schemas/Problema"
+    }
+
+
 def test_los_post_exigen_idempotency_key(openapi: dict[str, Any]) -> None:
     for ruta, metodo, operacion in operaciones(openapi):
         if metodo == "post":
