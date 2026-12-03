@@ -111,3 +111,27 @@ API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com scripts/probar-a
 aws cloudwatch list-metrics --namespace finanzas --profile finanzas
 aws logs filter-log-events --log-group-name /aws/lambda/finanzas-transacciones-api --filter-pattern '"Dato ficticio"' --profile finanzas
 aws logs filter-log-events --log-group-name /aws/apigateway/finanzas-api --limit 1 --profile finanzas
+
+# ---------------------------------------------------------------------------
+# 6. Correcciones de la revisión de cierre (revisores de arquitectura y seguridad)
+# ---------------------------------------------------------------------------
+# a. Código nuevo: reintentos de boto3, conflictos de transacción, límites en el borde,
+#    decoded_body, prefijo fijo de idempotencia... CodeSha256 comprobado igual al zip.
+make empaquetar
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --profile finanzas
+aws lambda wait function-updated-v2 --function-name finanzas-transacciones-api --profile finanzas
+# b. Idempotencia solo con su prefijo (LeadingKeys transacciones-api.*), después del código
+#    que lo usa. Validada antes con Access Analyzer; idéntica al archivo tras aplicarla.
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-transacciones-api/permisos.json --profile finanzas
+aws iam put-role-policy --role-name finanzas-transacciones-api --policy-name finanzas-transacciones-api --policy-document file://infra/politicas/finanzas-transacciones-api/permisos.json --profile finanzas
+# Simulador de IAM (solo lectura): su prefijo → allowed; el de otra Lambda, el antiguo de
+# Powertools o la PK SISTEMA de finanzas-datos → implicitDeny.
+aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::211107604348:role/finanzas-transacciones-api --action-names dynamodb:PutItem --resource-arns arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-idempotencia --context-entries "ContextKeyName=dynamodb:LeadingKeys,ContextKeyValues=plantillas-api.registrar#abc123,ContextKeyType=stringList" --profile finanzas
+# c. Techos de capacidad bajo demanda (gratis): acotan el coste de un abuso.
+aws dynamodb update-table --table-name finanzas-datos --on-demand-throughput MaxReadRequestUnits=50,MaxWriteRequestUnits=25 --profile finanzas
+aws dynamodb wait table-exists --table-name finanzas-datos --profile finanzas
+aws dynamodb update-table --table-name finanzas-datos --global-secondary-index-updates '[{"Update":{"IndexName":"GSI1","OnDemandThroughput":{"MaxReadRequestUnits":25,"MaxWriteRequestUnits":25}}}]' --profile finanzas
+aws dynamodb update-table --table-name finanzas-idempotencia --on-demand-throughput MaxReadRequestUnits=25,MaxWriteRequestUnits=25 --profile finanzas
+aws dynamodb describe-table --table-name finanzas-datos --profile finanzas --query 'Table.{Techo:OnDemandThroughput,GSI:GlobalSecondaryIndexes[].OnDemandThroughput}'
+# d. Prueba de extremo a extremo de nuevo, con todo aplicado: 29/29.
+API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com scripts/probar-api-transacciones.sh
