@@ -589,6 +589,33 @@ def test_los_logs_no_llevan_importes_notas_ni_tokens(
     assert TOKEN not in todo
 
 
+@pytest.mark.parametrize(
+    ("opciones", "motivo"),
+    [
+        ({"usuario": None}, "sin-claims"),
+        ({"claims": claims_de_acceso(USUARIO) | {"token_use": "id"}}, "token-use"),
+        ({"claims": claims_de_acceso("SUB-RARO")}, "sub"),
+    ],
+)
+def test_un_rechazo_de_identidad_deja_un_aviso_sin_datos_del_token(
+    llamar: Llamar, logs: io.StringIO, opciones: dict[str, Any], motivo: str
+) -> None:
+    # Para ver en los logs por qué la Lambda da 401 (p. ej. si el frontend manda el ID token),
+    # con el motivo y sin el valor de ningún claim (CLAUDE.md 3.6, docs/producto.md).
+    respuesta = llamar("GET", "/v1/transacciones", query={"mes": "2026-12"}, **opciones)
+    assert respuesta.status == 401
+
+    avisos = [
+        json.loads(linea)
+        for linea in logs.getvalue().splitlines()
+        if "Identidad rechazada" in linea
+    ]
+    assert len(avisos) == 1
+    assert (avisos[0]["level"], avisos[0]["motivo"]) == ("WARNING", motivo)
+    todo = logs.getvalue()
+    assert USUARIO not in todo and "SUB-RARO" not in todo and TOKEN not in todo
+
+
 def test_el_arranque_en_frio_registra_las_versiones_de_las_bibliotecas(
     llamar: Llamar, logs: io.StringIO
 ) -> None:

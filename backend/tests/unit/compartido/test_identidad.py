@@ -82,6 +82,24 @@ def test_el_sub_debe_tener_forma_de_uuid(sub: Any) -> None:
         usuario_de_claims(claims_de_acceso(sub=sub))
 
 
+@pytest.mark.parametrize(
+    ("claims", "motivo"),
+    [
+        (None, "sin-claims"),
+        ({}, "sin-claims"),
+        (claims_de_acceso(token_use="id"), "token-use"),
+        (claims_de_acceso(sub="no-es-un-uuid"), "sub"),
+    ],
+)
+def test_el_rechazo_dice_el_motivo_sin_el_valor(claims: dict[str, Any] | None, motivo: str) -> None:
+    # El motivo va a los logs (CLAUDE.md 3.6); el valor del claim, nunca (privacidad).
+    with pytest.raises(NoAutenticado) as rechazo:
+        usuario_de_claims(claims)
+
+    assert rechazo.value.motivo == motivo
+    assert str(rechazo.value) == motivo
+
+
 def test_sin_sub_no_hay_usuario_aunque_haya_username() -> None:
     # Solo cuenta el sub: es inmutable y único; el username podría no serlo.
     claims = {k: v for k, v in claims_de_acceso().items() if k != "sub"}
