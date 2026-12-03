@@ -13,9 +13,9 @@ BACKEND := backend
 VENV    := $(BACKEND)/.venv
 # Rutas relativas a backend/ (las recetas hacen cd backend).
 BIN     := .venv/bin
-# pip fijado: `pip lock` y la instalación desde pylock.toml (PEP 751) aún son experimentales
-# en pip, así que no queremos que una versión nueva cambie su comportamiento sin avisar.
-PIP_VERSION := 26.3
+# pip fijado (con su hash, en backend/requirements-pip.txt): `pip lock` y la instalación desde
+# pylock.toml (PEP 751) aún son experimentales en pip, así que no queremos que una versión
+# nueva cambie su comportamiento sin avisar.
 # Paquetes que revisa mypy.
 CODIGO  := compartido contextos migraciones tests
 
@@ -53,11 +53,11 @@ $(VENV)/bin/python:
 # El bloqueo vale para macOS arm64 y Python 3.13 (el equipo de desarrollo): las Lambdas no
 # lo usan, porque sus dependencias llegan en el runtime y en la capa de Powertools (ADR 0010).
 instalar: $(VENV)/bin/python ## Crea backend/.venv e instala las herramientas desde pylock.toml
-	cd $(BACKEND) && $(BIN)/python -m pip install --quiet pip==$(PIP_VERSION)
+	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --require-hashes -r requirements-pip.txt
 	cd $(BACKEND) && $(BIN)/python -m pip install --quiet -r pylock.toml
 
 bloquear: $(VENV)/bin/python ## Regenera pylock.toml desde el grupo dev de pyproject.toml
-	cd $(BACKEND) && $(BIN)/python -m pip install --quiet pip==$(PIP_VERSION)
+	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --require-hashes -r requirements-pip.txt
 	cd $(BACKEND) && $(BIN)/python -m pip lock --quiet --group dev -o pylock.toml
 
 lint: ## ruff check + ruff format --check + mypy --strict

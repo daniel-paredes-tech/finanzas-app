@@ -22,7 +22,7 @@ La etapa 2 despliega la primera Lambda (`finanzas-transacciones-api`). Hay que d
 7. **Desarrollo con versiones y hashes bloqueados**:
    - `backend/pylock.toml` (PEP 751), generado con `pip lock` (`make bloquear`) e instalado con `pip install -r pylock.toml` (`make instalar`).
    - pip comprueba el SHA-256 de cada paquete y rechaza uno alterado; se comprobó a propósito con un hash cambiado.
-   - `pip` queda fijado en el `Makefile` (`PIP_VERSION`).
+   - `pip` queda fijado **y con su hash** en `backend/requirements-pip.txt` (`--require-hashes`), contrastado con el que publica PyPI: era lo único que se instalaba sin comprobar (revisión de seguridad de la etapa 2).
    - **Powertools va fijado en desarrollo a la misma versión que la capa**: los tests prueban exactamente lo que se ejecutará.
 
 ## Alternativas descartadas

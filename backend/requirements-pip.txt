@@ -1,0 +1,5 @@
+# pip, instalado con su hash comprobado (seguridad, revisión de la etapa 2): es lo único que
+# se instalaba sin comprobar, y el entorno se ejecuta con credenciales de administrador.
+# Hash del wheel oficial, contrastado con https://pypi.org/pypi/pip/26.3/json.
+# Al subir de versión: cambiar aquí la versión y el hash (pip hash del wheel descargado).
+pip==26.3 --hash=sha256:f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13
