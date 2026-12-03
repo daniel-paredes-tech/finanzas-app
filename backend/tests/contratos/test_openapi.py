@@ -146,7 +146,6 @@ def test_acepta_un_gasto_y_un_ingreso_validos(errores_de_esquema: Errores) -> No
         ("método de pago desconocido", gasto(id=ID, metodoPago="DOMICILIACION")),
         ("más de 10 etiquetas", gasto(id=ID, etiquetas=[f"e{n}" for n in range(11)])),
         ("etiqueta vacía", gasto(id=ID, etiquetas=[""])),
-        ("nota de más de 500", gasto(id=ID, nota="x" * 501)),
         ("fecha con hora", gasto(id=ID, fecha="2026-12-03T10:00:00Z")),
         ("campo desconocido", gasto(id=ID, usuarioId="otro")),
         ("origen elegido por el cliente", gasto(id=ID, origen="RECURRENTE")),
@@ -157,6 +156,14 @@ def test_rechaza_una_transaccion_nueva_invalida(
     errores_de_esquema: Errores, caso: str, cuerpo: dict[str, Any]
 ) -> None:
     assert errores_de_esquema("TransaccionNueva", cuerpo), caso
+
+
+def test_la_nota_de_entrada_se_mide_sin_los_espacios_de_los_lados(
+    errores_de_esquema: Errores,
+) -> None:
+    # El dominio cuenta los 500 caracteres tras quitar espacios: el contrato no debe
+    # rechazar antes lo que la API acepta. La nota larga la rechaza la API (test_api.py).
+    assert errores_de_esquema("TransaccionNueva", gasto(id=ID, nota=f"  {'x' * 500}  ")) == []
 
 
 def test_el_put_no_admite_id_en_el_cuerpo(errores_de_esquema: Errores) -> None:
@@ -189,6 +196,8 @@ def test_una_transaccion_de_otro_origen_puede_tener_un_id_determinista(
     ("caso", "cuerpo"),
     [
         ("id con almohadilla", transaccion_respuesta(id="REC#abc")),
+        ("etiqueta que acaba en guion", transaccion_respuesta(etiquetas=["viaje-"])),
+        ("etiqueta que es solo un guion", transaccion_respuesta(etiquetas=["-"])),
         ("etiqueta sin normalizar", transaccion_respuesta(etiquetas=["#Viaje Lisboa"])),
         ("etiquetas repetidas", transaccion_respuesta(etiquetas=["a", "a"])),
         ("sin version", {k: v for k, v in transaccion_respuesta().items() if k != "version"}),
@@ -216,7 +225,15 @@ def test_problema_de_validacion(errores_de_esquema: Errores) -> None:
 
 @pytest.mark.parametrize(
     ("etag", "valido"),
-    [('"1"', True), ('"42"', True), ("1", False), ('W/"1"', False), ("*", False), ('"0"', False)],
+    [
+        ('"1"', True),
+        ('"4294967295"', True),
+        ("1", False),
+        ('W/"1"', False),
+        ("*", False),
+        ('"0"', False),
+        ('"12345678901"', False),  # más de 10 cifras, como compartido/etag.py
+    ],
 )
 def test_formato_del_etag(errores_de_esquema: Errores, etag: str, valido: bool) -> None:
     assert (errores_de_esquema("ETag", etag) == []) is valido

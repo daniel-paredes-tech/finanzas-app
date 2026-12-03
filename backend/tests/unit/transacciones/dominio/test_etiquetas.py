@@ -18,6 +18,7 @@ from contextos.transacciones.dominio.etiquetas import (
         ("viaje", "viaje"),
         ("#Viaje", "viaje"),
         ("  #Viaje Lisboa  ", "viaje-lisboa"),
+        ("# viaje", "viaje"),  # el espacio tras la # no se convierte en guion
         ("Viaje   Lisboa", "viaje-lisboa"),  # varios espacios → un guion
         ("Año-2026", "año-2026"),
         ("CAFÉ", "café"),
@@ -50,6 +51,11 @@ def test_une_las_tildes_descompuestas_nfc() -> None:
         "viaje/lisboa",
         "viaje#lisboa",  # '#' solo se admite al principio
         "##viaje",
+        "-",
+        "--",
+        "-viaje",  # debe empezar y terminar por letra o número
+        "viaje-",
+        "a" * 41,  # más de 40 caracteres en la entrada: ni se intenta normalizar
         "emoji🙂",
         "ç",  # fuera del alfabeto acordado (docs/modelo-datos.md)
     ],
@@ -70,16 +76,21 @@ def test_lista_vacia_o_ausente() -> None:
     assert normalizar_etiquetas(None) == ()
 
 
-def test_admite_hasta_10_distintas_aunque_lleguen_mas_repetidas() -> None:
-    # El límite se cuenta después de quitar las repetidas.
-    textos = [f"e{n}" for n in range(10)] + ["E0", "#e1"]
-
-    assert len(normalizar_etiquetas(textos)) == 10
+def test_admite_10() -> None:
+    assert len(normalizar_etiquetas([f"e{n}" for n in range(10)])) == 10
 
 
-def test_rechaza_mas_de_10_distintas() -> None:
+@pytest.mark.parametrize(
+    "textos",
+    [
+        [f"e{n}" for n in range(11)],
+        ["viaje"] * 11,  # se cuentan en la entrada, aunque se repitan
+        ["mal_formada"] * 100_000,  # un solo error, no cien mil (seguridad, R3)
+    ],
+)
+def test_rechaza_mas_de_10_en_la_entrada_con_un_solo_error(textos: list[str]) -> None:
     with pytest.raises(EtiquetaInvalida) as error:
-        normalizar_etiquetas([f"e{n}" for n in range(11)])
+        normalizar_etiquetas(textos)
 
     assert error.value.errores == (ErrorDeCampo("etiquetas", "Como máximo 10 etiquetas."),)
 

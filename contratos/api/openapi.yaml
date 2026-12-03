@@ -368,7 +368,8 @@ components:
       pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     ETag:
       type: string
-      pattern: '^"[1-9][0-9]*"$'
+      description: La versión entre comillas, de 1 a 10 cifras (`compartido/etag.py`).
+      pattern: '^"[1-9][0-9]{0,9}"$'
       examples: ['"3"']
 
     # --- Listas del dominio (docs/modelo-datos.md) --------------------------------
@@ -404,26 +405,39 @@ components:
       enum: [MANUAL, PLANTILLA, RECURRENTE, TICKET, IMPORTACION]
     ImporteCentimos:
       type: integer
-      description: Importe en céntimos, mayor que 0 y como máximo 1.000.000,00 €.
+      description: |
+        Importe en céntimos, mayor que 0 y como máximo 1.000.000,00 €. Sin parte decimal:
+        JSON Schema considera `1250.0` un entero, pero la API lo rechaza (400).
       minimum: 1
       maximum: 100000000
     EtiquetaEntrada:
       type: string
       description: |
-        Como la escribe la persona. Se normaliza al guardar: sin espacios al principio y al
-        final, en minúsculas, sin `#` inicial y con los espacios interiores como guiones.
-        Después debe cumplir el formato de `Etiqueta` (si no, 400).
+        Como la escribe la persona (hasta 40 caracteres). Se normaliza al guardar: Unicode NFC,
+        sin espacios a los lados, en minúsculas, sin `#` inicial (ni los espacios que la
+        sigan) y con los espacios interiores como guiones. Después debe cumplir el formato de
+        `Etiqueta` (si no, 400).
       minLength: 1
       maxLength: 40
       examples: ["#Viaje Lisboa"]
     Etiqueta:
       type: string
-      description: Etiqueta normalizada.
-      pattern: "^[a-z0-9ñáéíóúü-]{1,30}$"
+      description: Etiqueta normalizada. Empieza y termina por letra o número.
+      pattern: "^[a-z0-9ñáéíóúü](?:[a-z0-9ñáéíóúü-]{0,28}[a-z0-9ñáéíóúü])?$"
       examples: ["viaje-lisboa"]
     Nota:
       type: string
+      description: |
+        Nota guardada: de 1 a 500 caracteres, sin espacios a los lados y sin caracteres de
+        control (salvo tabulador y saltos de línea) ni de cambio de dirección del texto.
       maxLength: 500
+    NotaEntrada:
+      type: string
+      description: |
+        Como la escribe la persona. Los 500 caracteres se cuentan **después** de quitar los
+        espacios de los lados, así que aquí no hay `maxLength` (lo comprueba la API, 400).
+        En blanco = sin nota. Sin caracteres de control (salvo tabulador y saltos de línea)
+        ni de cambio de dirección del texto (bidi).
 
     # --- Cuerpos -------------------------------------------------------------------
     CamposTransaccion:
@@ -455,13 +469,14 @@ components:
             - type: "null"
         etiquetas:
           type: array
+          description: Como mucho 10, contadas tal como llegan (antes de quitar repetidas).
           maxItems: 10
           default: []
           items:
             $ref: "#/components/schemas/EtiquetaEntrada"
         nota:
           oneOf:
-            - $ref: "#/components/schemas/Nota"
+            - $ref: "#/components/schemas/NotaEntrada"
             - type: "null"
       allOf:
         - if:

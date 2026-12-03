@@ -104,10 +104,26 @@ def test_una_nota_en_blanco_es_que_no_hay_nota() -> None:
         ({"etiquetas": ["mal_formada"]}, "etiquetas[0]"),
         ({"nota": "x" * 501}, "nota"),
         ({"nota": 7}, "nota"),
+        ({"nota": "con\x00nulo"}, "nota"),
+        ({"nota": "con\x1bescape"}, "nota"),
+        ({"nota": "con \u202eal reves"}, "nota"),  # cambio de dirección del texto (bidi)
+        ({"fecha": "2026-02-29"}, "fecha"),  # 2026 no es bisiesto
     ],
 )
 def test_rechaza_un_gasto_invalido_diciendo_el_campo(cambio: dict[str, Any], campo: str) -> None:
     assert campos_con_error(**valores_gasto(**cambio)) == [campo]
+
+
+def test_29_de_febrero_de_un_bisiesto() -> None:
+    datos = DatosTransaccion.desde_valores(**valores_gasto(fecha="2028-02-29"))
+
+    assert datos.fecha == date(2028, 2, 29)
+
+
+def test_la_nota_admite_saltos_de_linea_y_tabuladores() -> None:
+    datos = DatosTransaccion.desde_valores(**valores_gasto(nota="Cena\n\tcon amigos"))
+
+    assert datos.nota == "Cena\n\tcon amigos"
 
 
 def test_importe_maximo_admitido() -> None:
@@ -179,6 +195,23 @@ def test_la_construccion_directa_exige_etiquetas_ya_normalizadas() -> None:
             naturaleza_gasto=NaturalezaGasto.VARIABLE,
             etiquetas=("#Sin Normalizar",),
             nota=None,
+        )
+
+
+@pytest.mark.parametrize("nota", [7, "con\x00nulo"])
+def test_la_construccion_directa_valida_la_nota(nota: object) -> None:
+    # Un ítem corrupto (p. ej. una nota guardada como número) debe ser TransaccionInvalida,
+    # no un AttributeError al hacer .strip().
+    with pytest.raises(TransaccionInvalida):
+        DatosTransaccion(
+            fecha=date(2026, 12, 1),
+            tipo=Tipo.GASTO,
+            importe=Dinero(100),
+            categoria=Categoria.OCIO,
+            metodo_pago=MetodoPago.BIZUM,
+            naturaleza_gasto=NaturalezaGasto.VARIABLE,
+            etiquetas=(),
+            nota=nota,  # type: ignore[arg-type]
         )
 
 

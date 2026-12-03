@@ -8,7 +8,7 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 | Entidad | Dueño (contexto) | PK | SK | Atributos |
 |---|---|---|---|---|
 | Perfil | transacciones | `USER#<sub>` | `PROFILE` | nombre, email, moneda, metodoPagoPorDefecto |
-| Transacción | transacciones | `USER#<sub>` | `TX#<YYYY-MM-DD>#<id>` | tipo (`INGRESO`/`GASTO`), importeCentimos (entero), categoria, metodoPago, naturalezaGasto (`FIJO`/`VARIABLE`), etiquetas (lista), nota, origen (`MANUAL`/`PLANTILLA`/`RECURRENTE`/`TICKET`/`IMPORTACION`), origenId |
+| Transacción | transacciones | `USER#<sub>` | `TX#<YYYY-MM-DD>#<id>` | id, fecha (repiten las de la SK: un ítem en que no coinciden es corrupto), tipo (`INGRESO`/`GASTO`), importeCentimos (entero), moneda (`EUR`), categoria, metodoPago, naturalezaGasto (`FIJO`/`VARIABLE`, solo en gastos), etiquetas (lista), nota (opcional), origen (`MANUAL`/`PLANTILLA`/`RECURRENTE`/`TICKET`/`IMPORTACION`). `origenId` llegará con los orígenes distintos de `MANUAL` (ADR 0005). Los atributos sin valor no se guardan |
 | Plantilla | plantillas | `USER#<sub>` | `TEMPLATE#<id>` | nombre, tipo, importeCentimos, categoria, metodoPago, naturalezaGasto, etiquetas, orden, usos |
 | Resumen mensual | informes (`proyector-resumen`) | `USER#<sub>` | `SUMMARY#<YYYY-MM>` | ingresos, gastos, fijos, variables, porCategoria (mapa), porMetodoPago (mapa), tasaAhorro, numTransacciones, recalculadoEn |
 | Índice de etiqueta | informes (`proyector-etiquetas`) | `USER#<sub>` | `TAG#<etiqueta>#<YYYY-MM-DD>#<id>` | importeCentimos, tipo |
@@ -42,8 +42,8 @@ Viven en `backend/contextos/transacciones/dominio/` y se repiten en `contratos/a
 | `naturalezaGasto` | `FIJO`, `VARIABLE`. Obligatoria en los gastos; ausente en los ingresos |
 | `origen` | `MANUAL` (la API), `PLANTILLA`, `RECURRENTE`, `TICKET`, `IMPORTACION` (ADR 0005) |
 | `importeCentimos` | Entero, de 1 a 100.000.000 (1.000.000,00 €). Solo `EUR` por ahora |
-| `etiquetas` | Como máximo 10, sin repetir. Cada una se normaliza: Unicode NFC, sin espacios a los lados, minúsculas, sin `#` inicial y espacios interiores como guiones. Después debe cumplir `[a-z0-9ñáéíóúü-]{1,30}` (si no, error: no se inventa una etiqueta) |
-| `nota` | Opcional, sin espacios a los lados, como máximo 500 caracteres. En blanco = sin nota |
+| `etiquetas` | Como máximo 10, **contadas en la entrada** (antes de quitar repetidas: así nunca se recorre una lista enorme), y se guardan sin repetir. Cada una, de hasta 40 caracteres de entrada, se normaliza: Unicode NFC, sin espacios a los lados, minúsculas, sin `#` inicial (ni los espacios que la sigan) y espacios interiores como guiones. Después debe tener de 1 a 30 caracteres `[a-z0-9ñáéíóúü-]`, **empezando y terminando por letra o número** (si no, error: no se inventa una etiqueta) |
+| `nota` | Opcional, sin espacios a los lados, como máximo 500 caracteres (contados tras quitarlos). Sin caracteres de control (salvo tabulador y saltos de línea) ni de cambio de dirección del texto (bidi), que podrían falsear cómo se ve. En blanco = sin nota |
 | `id` | `MANUAL`: UUID v4 en minúsculas (lo genera el cliente). Otros orígenes: `[A-Za-z0-9-]{1,128}`. **Nunca `#`**, que separa las partes de la SK |
 | `version` | Entero desde 1; cada edición la sube en 1 |
 
