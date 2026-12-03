@@ -11,10 +11,15 @@
 # Los IDs están en docs/registro-recursos.md. Necesita curl, jq, uuidgen, openssl y la AWS CLI
 # con una sesión vigente (aws login --profile finanzas). Termina con error si falla algo.
 #
-# Identidad (etapa 3, ADR 0011): en cada ejecución pone a cada usuario de prueba una
-# contraseña aleatoria (admin-set-user-password) que solo vive en una variable, saca sus
-# tokens con el cliente finanzas-pruebas (ADMIN_USER_PASSWORD_AUTH) y, al salir, cierra sus
-# sesiones (admin-user-global-sign-out). Ni contraseñas ni tokens se imprimen.
+# Identidad (etapa 3, ADR 0011): en cada ejecución activa a los usuarios de prueba, pone a
+# cada uno una contraseña aleatoria (admin-set-user-password) que solo vive en una variable,
+# saca sus tokens con el cliente finanzas-pruebas (ADMIN_USER_PASSWORD_AUTH) y, al salir,
+# cierra sus sesiones (admin-user-global-sign-out) y los desactiva hasta la siguiente vez.
+# Ni contraseñas ni tokens se imprimen.
+# Riesgo aceptado (revisión de seguridad de la etapa 3): mientras el script corre, la
+# contraseña y los tokens van como argumentos de la CLI y de curl, visibles con `ps` en este
+# equipo. Es un Mac personal, los usuarios son ficticios, la contraseña cambia en cada
+# ejecución y los tokens duran 15 minutos.
 set -uo pipefail
 
 API="${API_URL:?Falta API_URL (endpoint de la HTTP API, ver docs/registro-recursos.md)}"
@@ -52,9 +57,12 @@ limpiar() {
       fi
     done
   fi
+  # Entre ejecuciones, los usuarios de prueba quedan desactivados: no pueden pedir tokens.
   for usuario in "$USUARIO_A" "$USUARIO_B"; do
     aws cognito-idp admin-user-global-sign-out --user-pool-id "$POOL" --username "$usuario" --profile finanzas \
       || echo "  (limpieza: no se pudo cerrar la sesión de $usuario)" >&2
+    aws cognito-idp admin-disable-user --user-pool-id "$POOL" --username "$usuario" --profile finanzas \
+      || echo "  (limpieza: no se pudo desactivar a $usuario)" >&2
   done
   rm -rf "$T"
 }
@@ -65,6 +73,7 @@ trap limpiar EXIT
 tokens() {
   local clave
   clave="Aa1-$(openssl rand -hex 16)"
+  aws cognito-idp admin-enable-user --user-pool-id "$POOL" --username "$1" --profile finanzas || return 1
   aws cognito-idp admin-set-user-password --user-pool-id "$POOL" --username "$1" --password "$clave" --permanent --profile finanzas \
     || return 1
   # jq construye el JSON con los valores bien escapados.
@@ -176,8 +185,15 @@ comprobar "validación (400, problem+json)" "400 application/problem+json" "$(es
 comprobar "campos con error" '["importeCentimos","metodoPago"]' "$(jq -c '[.errores[].campo]' "$T/invalido.b")"
 
 echo "7. Autenticación (ADR 0011)"
-pedir_con "" anon GET "/v1/transacciones?mes=2026-12"
-comprobar "sin token (API Gateway)" "401 Unauthorized" "$(estado anon) $(jq -r .message "$T/anon.b")"
+# Sin token, en las 5 rutas: el authorizer se asigna ruta a ruta, y si una lo perdiera la
+# Lambda seguiría dando 401, pero en problem+json. {"message":"Unauthorized"} prueba que es
+# API Gateway quien responde.
+for metodo_ruta in "GET /v1/transacciones?mes=2026-12" "POST /v1/transacciones" "GET $RUTA" "PUT $RUTA" "DELETE $RUTA"; do
+  metodo="${metodo_ruta%% *}"
+  ruta="${metodo_ruta#* }"
+  pedir_con "" anon "$metodo" "$ruta"
+  comprobar "sin token en $metodo ${ruta%%\?*} (API Gateway)" "401 Unauthorized" "$(estado anon) $(jq -r .message "$T/anon.b")"
+done
 pedir_con "" cabecera_vieja GET "/v1/transacciones?mes=2026-12" -H "x-usuario-prueba: $(uuidgen | tr 'A-Z' 'a-z')"
 comprobar "solo x-usuario-prueba (API Gateway)" "401 Unauthorized" "$(estado cabecera_vieja) $(jq -r .message "$T/cabecera_vieja.b")"
 # El token de A con la firma cambiada en su primer carácter: la firma ya no corresponde.
