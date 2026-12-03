@@ -1,6 +1,8 @@
 # finanzas-app — tareas de desarrollo. Se ejecuta desde la raíz del repositorio.
 #   make instalar   → crea backend/.venv con Python 3.13 e instala las herramientas
-#   make lint       → ruff (estilo e imports) + mypy estricto
+#                     desde backend/pylock.toml (versiones y hashes bloqueados)
+#   make bloquear   → regenera backend/pylock.toml tras cambiar el grupo dev de pyproject
+#   make lint      → ruff (estilo e imports) + mypy estricto
 #   make test       → tests unitarios y de integración
 #   make test-unit  → solo unitarios (rápidos, sin AWS)
 #   make contratos  → eventos y API contra sus esquemas
@@ -11,6 +13,9 @@ BACKEND := backend
 VENV    := $(BACKEND)/.venv
 # Rutas relativas a backend/ (las recetas hacen cd backend).
 BIN     := .venv/bin
+# pip fijado: `pip lock` y la instalación desde pylock.toml (PEP 751) aún son experimentales
+# en pip, así que no queremos que una versión nueva cambie su comportamiento sin avisar.
+PIP_VERSION := 26.3
 # Paquetes que revisa mypy.
 CODIGO  := compartido contextos migraciones tests
 
@@ -35,7 +40,7 @@ define pytest
 endef
 
 .DEFAULT_GOAL := ayuda
-.PHONY: ayuda instalar lint test test-unit contratos empaquetar
+.PHONY: ayuda instalar bloquear lint test test-unit contratos empaquetar
 
 ayuda: ## Lista las tareas disponibles
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -43,9 +48,16 @@ ayuda: ## Lista las tareas disponibles
 $(VENV)/bin/python:
 	$(PYTHON) -m venv $(VENV)
 
-instalar: $(VENV)/bin/python ## Crea backend/.venv e instala ruff, mypy y pytest
-	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --upgrade pip
-	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --group dev
+# pip comprueba el hash de cada paquete de pylock.toml y se niega a instalar uno alterado.
+# El bloqueo vale para macOS arm64 y Python 3.13 (el equipo de desarrollo): las Lambdas no
+# lo usan, porque sus dependencias llegan en el runtime y en la capa de Powertools (ADR 0010).
+instalar: $(VENV)/bin/python ## Crea backend/.venv e instala las herramientas desde pylock.toml
+	cd $(BACKEND) && $(BIN)/python -m pip install --quiet pip==$(PIP_VERSION)
+	cd $(BACKEND) && $(BIN)/python -m pip install --quiet -r pylock.toml
+
+bloquear: $(VENV)/bin/python ## Regenera pylock.toml desde el grupo dev de pyproject.toml
+	cd $(BACKEND) && $(BIN)/python -m pip install --quiet pip==$(PIP_VERSION)
+	cd $(BACKEND) && $(BIN)/python -m pip lock --quiet --group dev -o pylock.toml
 
 lint: ## ruff check + ruff format --check + mypy --strict
 	cd $(BACKEND) && $(BIN)/ruff check .
