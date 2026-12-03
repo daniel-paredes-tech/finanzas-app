@@ -32,11 +32,18 @@ def test_el_usuario_es_el_sub_de_un_access_token() -> None:
     assert usuario_de_claims(claims_de_acceso()) == SUB
 
 
-def test_el_sub_no_tiene_que_ser_un_uuid_v4() -> None:
+@pytest.mark.parametrize(
+    "sub",
+    [
+        # Con la forma de los sub reales del pool (etapa 3): versión 7, no 4...
+        "e4b8d4a8-b0d1-7035-91c2-3d4e5f6a7b8c",
+        # ...y a veces ni la variante del RFC (8, 9, a o b): aquí, "f".
+        "a1c2e3f4-50b1-7022-fd34-5e6f7a8b9c0d",
+    ],
+)
+def test_el_sub_no_tiene_que_ser_un_uuid_v4(sub: str) -> None:
     # Cognito no promete la versión del UUID: exigir v4 dejaría fuera a usuarios legítimos.
-    sub_no_v4 = "e4b8d4a8-b0d1-7035-91c2-3d4e5f6a7b8c"
-
-    assert usuario_de_claims(claims_de_acceso(sub=sub_no_v4)) == sub_no_v4
+    assert usuario_de_claims(claims_de_acceso(sub=sub)) == sub
 
 
 @pytest.mark.parametrize(
