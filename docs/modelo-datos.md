@@ -8,7 +8,7 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 | Entidad | Dueño (contexto) | PK | SK | Atributos |
 |---|---|---|---|---|
 | Perfil | transacciones | `USER#<sub>` | `PROFILE` | nombre, email, moneda, metodoPagoPorDefecto |
-| Transacción | transacciones | `USER#<sub>` | `TX#<YYYY-MM-DD>#<id>` | tipo (`INGRESO`/`GASTO`), importeCentimos (entero), categoria, metodoPago, naturalezaGasto (`FIJO`/`VARIABLE`), etiquetas (lista), nota, origen (`MANUAL`/`PLANTILLA`/`RECURRENTE`/`TICKET`/`IMPORTACION`), origenId |
+| Transacción | transacciones | `USER#<sub>` | `TX#<YYYY-MM-DD>#<id>` | id, fecha (repiten las de la SK: un ítem en que no coinciden es corrupto), tipo (`INGRESO`/`GASTO`), importeCentimos (entero), moneda (`EUR`), categoria, metodoPago, naturalezaGasto (`FIJO`/`VARIABLE`, solo en gastos), etiquetas (lista), nota (opcional), origen (`MANUAL`/`PLANTILLA`/`RECURRENTE`/`TICKET`/`IMPORTACION`). `origenId` llegará con los orígenes distintos de `MANUAL` (ADR 0005). Los atributos sin valor no se guardan |
 | Plantilla | plantillas | `USER#<sub>` | `TEMPLATE#<id>` | nombre, tipo, importeCentimos, categoria, metodoPago, naturalezaGasto, etiquetas, orden, usos |
 | Resumen mensual | informes (`proyector-resumen`) | `USER#<sub>` | `SUMMARY#<YYYY-MM>` | ingresos, gastos, fijos, variables, porCategoria (mapa), porMetodoPago (mapa), tasaAhorro, numTransacciones, recalculadoEn |
 | Índice de etiqueta | informes (`proyector-etiquetas`) | `USER#<sub>` | `TAG#<etiqueta>#<YYYY-MM-DD>#<id>` | importeCentimos, tipo |
@@ -25,10 +25,27 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 ## Reglas
 - Importes **en céntimos y enteros**, siempre.
 - **Solo el contexto dueño escribe sus ítems** (columna "Dueño"). El revisor de arquitectura lo comprueba. **Excepción pendiente:** varios contextos crean transacciones (recurrentes, importacion, plantillas, tickets) y la regla de recurrentes de más abajo escribe un `TX#`. Se resuelve en el ADR 0005 antes de la etapa 4.
-- `metodoPago` y `categoria` son valores de listas definidas en el dominio, no texto libre.
+- `metodoPago` y `categoria` son valores de listas definidas en el dominio, no texto libre (ver "Transacción" más abajo).
 - **Cambio de fecha de una transacción** (ADR 0002): la fecha forma parte de la SK, así que cambiarla no es un `UpdateItem`, sino borrar el ítem viejo y crear el nuevo en una sola `TransactWriteItems`: `Delete` con `version = :esperada` y `Put` con `attribute_not_exists(PK)`. El stream emite un `REMOVE` y un `INSERT`, que se publican como `TransaccionEliminada` y `TransaccionRegistrada`.
 - **Cupo de fotos**: un ítem por usuario y día. Se incrementa con `ADD fotos :uno` y la condición `attribute_not_exists(fotos) OR fotos < :limite`. Es un límite de uso, no una proyección, así que aquí el `ADD` es correcto. El TTL limpia los días pasados.
 - **Recurrentes**: `ultimoMesGenerado` (`YYYY-MM`) se actualiza en la misma `TransactWriteItems` que crea la transacción, con la condición `attribute_not_exists(ultimoMesGenerado) OR ultimoMesGenerado <> :mes`.
+
+## Transacción: listas y reglas (etapa 2)
+Viven en `backend/contextos/transacciones/dominio/` y se repiten en `contratos/api/openapi.yaml`. Un test de contrato comprueba que las dos copias coinciden.
+
+| Atributo | Valores o regla |
+|---|---|
+| `tipo` | `GASTO`, `INGRESO` |
+| `categoria` (gasto) | `VIVIENDA, SUMINISTROS, ALIMENTACION, RESTAURANTES, TRANSPORTE, SALUD, OCIO, ROPA, SUSCRIPCIONES, EDUCACION, REGALOS, OTROS_GASTOS` |
+| `categoria` (ingreso) | `NOMINA, FREELANCE, VENTAS, REGALOS_RECIBIDOS, OTROS_INGRESOS` |
+| `metodoPago` | `EFECTIVO, TARJETA, BIZUM, TRANSFERENCIA` |
+| `naturalezaGasto` | `FIJO`, `VARIABLE`. Obligatoria en los gastos; ausente en los ingresos |
+| `origen` | `MANUAL` (la API), `PLANTILLA`, `RECURRENTE`, `TICKET`, `IMPORTACION` (ADR 0005) |
+| `importeCentimos` | Entero, de 1 a 100.000.000 (1.000.000,00 €). Solo `EUR` por ahora |
+| `etiquetas` | Como máximo 10, **contadas en la entrada** (antes de quitar repetidas: así nunca se recorre una lista enorme), y se guardan sin repetir. Cada una, de hasta 40 caracteres de entrada, se normaliza: Unicode NFC, sin espacios a los lados, minúsculas, sin `#` inicial (ni los espacios que la sigan) y espacios interiores como guiones. Después debe tener de 1 a 30 caracteres `[a-z0-9ñáéíóúü-]`, **empezando y terminando por letra o número** (si no, error: no se inventa una etiqueta) |
+| `nota` | Opcional, sin espacios a los lados, como máximo 500 caracteres (contados tras quitarlos). Sin caracteres de control (salvo tabulador y saltos de línea) ni de cambio de dirección del texto (bidi), que podrían falsear cómo se ve. En blanco = sin nota |
+| `id` | `MANUAL`: UUID v4 en minúsculas (lo genera el cliente). Otros orígenes: `[A-Za-z0-9-]{1,128}`. **Nunca `#`**, que separa las partes de la SK |
+| `version` | Entero desde 1; cada edición la sube en 1 |
 
 ## Fechas y horas
 - `creadoEn`, `actualizadoEn`, `aplicadaEn` y similares: ISO 8601 en **UTC** con `Z` (`2026-12-02T22:15:00Z`).

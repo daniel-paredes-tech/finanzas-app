@@ -26,6 +26,9 @@ override.tf.json
 # JSON temporales de AWS Budgets (avisos.json lleva el email)
 avisos.json
 presupuesto.json
+# Eventos y respuestas de invocaciones directas de Lambda: con datos reales llevarían importes
+evento-*.json
+respuesta-*.json
 
 # Python
 .venv/

@@ -8,20 +8,29 @@ requires-python = ">=3.13"
 dependencies = []
 
 # Herramientas de desarrollo (PEP 735). No se empaquetan nunca en una Lambda.
-# Se instalan con `make instalar` (pip install --group dev).
-# Versiones fijadas con == para que lint y tests den lo mismo hoy y dentro de un mes.
-# Ojo: == fija solo las dependencias directas; las transitivas pueden variar (no hay archivo de bloqueo).
-# boto3 aquí es para las migraciones locales y los tests: en Lambda lo pone el runtime.
+# Versiones directas fijadas con ==. Las transitivas, con sus hashes, en pylock.toml (ADR 0010):
+#   make bloquear  → regenera pylock.toml tras cambiar esta lista
+#   make instalar  → instala desde pylock.toml (pip comprueba cada hash)
+# boto3 aquí es para las migraciones locales y los tests: en Lambda lo pone el runtime, así que
+# se fija a la MISMA versión que el runtime python3.13 (1.42.97, leída del log de arranque en
+# frío de la Lambda el 2026-12-03; ADR 0010). Si el runtime se actualiza, se actualiza aquí.
 # [crt] añade awscrt, que boto3 necesita para usar las credenciales de `aws login`.
-# Powertools se añade en la etapa 2, cuando se use por primera vez.
+# Powertools: la MISMA versión que la capa gestionada de la Lambda (3.41.0 = capa
+# AWSLambdaPowertoolsPythonV3-python313-arm64:44 en eu-south-2). Si se cambia la capa, se
+# cambia aquí. [tracer] trae aws-xray-sdk, que la capa también incluye.
 [dependency-groups]
 dev = [
     "ruff==0.17.6",
     "mypy==2.4.1",
     "pytest==9.2.0",
-    "boto3[crt]==1.44.16",
-    "boto3-stubs[dynamodb]==1.44.16",
+    "boto3[crt]==1.42.97",
+    "boto3-stubs[dynamodb]==1.42.97",
     "moto[dynamodb]==5.2.6",
+    "aws-lambda-powertools[tracer]==3.41.0",
+    "openapi-spec-validator==0.9.0",
+    "jsonschema==4.26.0",
+    "types-jsonschema==4.26.0.20261006",
+    "types-PyYAML==6.0.12.20261122",
 ]
 
 # ---------------------------------------------------------------------------
@@ -91,3 +100,5 @@ testpaths = ["tests"]
 # importlib: dos tests con el mismo nombre en carpetas distintas no chocan y no hacen falta
 # __init__.py en tests/. Los imports del código siguen funcionando gracias a pythonpath.
 addopts = "-ra --strict-markers --import-mode=importlib"
+# Powertools avisa cuando una invocación no publica métricas (p. ej. un GET). Es normal.
+filterwarnings = ["ignore:No application metrics to publish:UserWarning"]

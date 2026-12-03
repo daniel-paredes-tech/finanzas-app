@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import boto3
 import pytest
 from moto import mock_aws
+from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_dynamodb.service_resource import Table
 
 REGION = "eu-south-2"
@@ -53,3 +54,21 @@ def tabla_datos() -> Iterator[Table]:
             StreamSpecification={"StreamEnabled": True, "StreamViewType": "NEW_AND_OLD_IMAGES"},
         )
         yield tabla
+
+
+@pytest.fixture
+def cliente_dynamodb(tabla_datos: Table) -> DynamoDBClient:
+    """Cliente de bajo nivel, dentro del mismo moto que `tabla_datos`."""
+    return boto3.client("dynamodb", region_name=REGION)
+
+
+@pytest.fixture
+def tabla_idempotencia(tabla_datos: Table) -> Table:
+    """`finanzas-idempotencia` (esquema de Powertools), dentro del mismo moto."""
+    dynamodb = boto3.resource("dynamodb", region_name=REGION)
+    return dynamodb.create_table(
+        TableName="finanzas-idempotencia-test",
+        KeySchema=[{"AttributeName": "id", "KeyType": "HASH"}],
+        AttributeDefinitions=[{"AttributeName": "id", "AttributeType": "S"}],
+        BillingMode="PAY_PER_REQUEST",
+    )

@@ -1,11 +1,12 @@
 # API
 
-Todas las rutas con authorizer JWT. Prefijo `/v1` (**versionado de la API**). Contrato en `contratos/api/openapi.yaml`, que se escribe **antes** que el código.
+Todas las rutas con authorizer JWT **desde la etapa 3** (en la etapa 2, identidad temporal `x-usuario-prueba`: ver abajo). Prefijo `/v1` (**versionado de la API**). Contrato en `contratos/api/openapi.yaml`, que se escribe **antes** que el código.
 
 | Método | Ruta | Notas |
 |---|---|---|
-| GET | `/v1/transacciones?mes=YYYY-MM&etiqueta=&metodoPago=` | |
-| POST | `/v1/transacciones` | `Idempotency-Key`; el `id` lo genera el cliente |
+| GET | `/v1/transacciones?mes=YYYY-MM&etiqueta=&metodoPago=` | El mes completo, de la más reciente a la más antigua, sin paginación. Cada elemento lleva su `version` |
+| POST | `/v1/transacciones` | `Idempotency-Key`; el `id` lo genera el cliente. 201 con `ETag` y `Location` |
+| GET | `/v1/transacciones/{fecha}/{id}` | Una transacción, con su versión en `ETag` |
 | PUT / DELETE | `/v1/transacciones/{fecha}/{id}` | `If-Match` obligatorio. Si el `PUT` cambia la fecha, la transacción se mueve (ADR 0002) y la respuesta lleva `Location` con la ruta nueva y el `ETag` nuevo |
 | GET / POST | `/v1/plantillas` | |
 | PUT / DELETE | `/v1/plantillas/{id}` | `If-Match` |
@@ -22,7 +23,17 @@ Todas las rutas con authorizer JWT. Prefijo `/v1` (**versionado de la API**). Co
 | POST | `/v1/tickets/{id}/confirmar` | `Idempotency-Key` |
 | POST | `/v1/importaciones/url-subida` · GET `/v1/importaciones/{id}` | El informe incluye `posiblesDuplicadas` |
 
-Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 conflicto, 412 versión, 422 clave de idempotencia reutilizada, 429, 500.
+Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 conflicto, 412 versión, 422 clave de idempotencia reutilizada, 428 falta `If-Match`, 429, 500.
+- `type` es una URN (`urn:finanzas:problema:<codigo>`): identifica el problema sin inventar un dominio. El 400 añade `errores` (`campo` y `mensaje` por cada fallo).
+- Los **429** (throttling) y los fallos de integración los genera **API Gateway** con su propio formato (`{"message": "..."}`), antes de llegar a la Lambda.
+
+**Importes** en céntimos enteros (`importeCentimos`), también en la API: nunca decimales en JSON.
+
+**Bloqueo optimista** (CLAUDE.md 3.4, ADR 0009): `ETag` fuerte con la versión entre comillas (`"3"`). En `If-Match`:
+- Sin la cabecera → **428**. Versión que no es la actual → **412**. La transacción no existe → **404**.
+- `*`, ETags débiles (`W/"3"`) o listas → **400**: `*` se saltaría el bloqueo.
+
+**Identidad temporal (solo etapa 2):** cabecera `x-usuario-prueba` con un UUID v4, declarada en el contrato como esquema de seguridad `apiKey`. En la etapa 3 se sustituye por el authorizer JWT. Mientras exista, solo datos ficticios.
 
 CORS limitado al dominio de CloudFront (y `http://localhost:5173` en desarrollo).
 

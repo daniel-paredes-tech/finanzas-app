@@ -29,4 +29,5 @@ Son datos financieros de personas cercanas, no solo míos.
 - **Tickets (etapa 8)**: a Bedrock solo se le envía la imagen del ticket, sin identificador ni datos del usuario. La imagen se borra a los 30 días (ciclo de vida del bucket).
 - **Resumen con IA (etapa 9)**: el prompt recibe solo números agregados de los `SUMMARY`, nunca transacciones individuales ni el nombre o el email.
 - **Derecho a borrar**: `scripts/borrar-usuario.sh <sub>` elimina todos los ítems `PK = USER#<sub>`, los objetos del usuario en los buckets y el usuario de Cognito (etapa 9).
+  - **Excepción conocida:** `finanzas-idempotencia` guarda durante 24 h la respuesta de cada alta (con su importe y su nota) para poder repetirla. Su clave es un hash del usuario y la `Idempotency-Key`, así que no se puede buscar por usuario: esos registros **no se borran con el resto, caducan solos** (24 h más el retraso del borrado por TTL de DynamoDB, que puede ser de unos días). Se explica a cada persona junto con lo demás.
 - Cada persona sabe, antes de darle acceso, qué datos se guardan y que las fotos pasan por un servicio de IA de AWS.

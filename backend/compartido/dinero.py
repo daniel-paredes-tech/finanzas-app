@@ -13,8 +13,15 @@ from decimal import Decimal
 from functools import total_ordering
 
 # [0-9] y no \d: \d también acepta dígitos de otros alfabetos ("١٢").
-_IMPORTE = re.compile(r"-?[0-9]+(?:[.,][0-9]{1,2})?")
+# Como mucho 13 dígitos enteros: con los 2 decimales son 15, por debajo de _MAX_CENTIMOS.
+# Se comprueba antes de convertir, así un texto enorme nunca llega a Decimal ni a int.
+_IMPORTE = re.compile(r"-?[0-9]{1,13}(?:[.,][0-9]{1,2})?")
 _MONEDA = re.compile(r"[A-Z]{3}")
+
+# 2**53 - 1 (Number.MAX_SAFE_INTEGER): el mayor entero que un number de JavaScript guarda
+# sin perder precisión. Los céntimos llegan al frontend en JSON, así que no deben pasar de
+# aquí. También queda muy por debajo de los 38 dígitos que admite un número de DynamoDB.
+_MAX_CENTIMOS = 2**53 - 1
 
 
 class DineroInvalido(ValueError):
@@ -39,6 +46,8 @@ class Dinero:
             raise DineroInvalido(
                 f"El importe debe ser un entero de céntimos, no {type(self.centimos).__name__}."
             )
+        if abs(self.centimos) > _MAX_CENTIMOS:
+            raise DineroInvalido("El importe está fuera del rango admitido.")
         if not isinstance(self.moneda, str) or not _MONEDA.fullmatch(self.moneda):
             raise DineroInvalido("La moneda debe ser un código ISO 4217 en mayúsculas (EUR).")
 
@@ -47,15 +56,19 @@ class Dinero:
         return cls(0, moneda)
 
     @classmethod
-    def desde_texto(cls, texto: str, moneda: str = "EUR") -> Dinero:
+    def desde_texto(cls, texto: object, moneda: str = "EUR") -> Dinero:
         """Convierte "12,34" o "12.34" en 1234 céntimos.
 
         Rechaza lo ambiguo ("12,345", "1.234,56"): mejor un error que un importe por mil.
         """
+        # Un JSON con "importe": null llega como None: es un importe inválido, no un fallo.
+        if not isinstance(texto, str):
+            raise DineroInvalido("El importe debe ser un texto como 12,34.")
         limpio = texto.strip()
         if not _IMPORTE.fullmatch(limpio):
             raise DineroInvalido(
-                "Formato de importe no válido: usa 12,34 o 12.34, sin separador de miles."
+                "Formato de importe no válido: usa 12,34 o 12.34, sin separador de miles "
+                "y con 13 cifras enteras como máximo."
             )
         # Decimal("0.1") * 100 == 10 exacto. Con float, algunos importes perderían un céntimo.
         return cls(int(Decimal(limpio.replace(",", ".")) * 100), moneda)
