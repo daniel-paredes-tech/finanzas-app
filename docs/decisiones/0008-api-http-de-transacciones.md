@@ -23,7 +23,7 @@ La etapa 2 publica la primera API: el CRUD de transacciones. Hay que decidir el 
    - `type` es una URN (`urn:finanzas:problema:<codigo>`), que identifica el problema sin inventar un dominio.
    - El 400 incluye `errores` (campo y mensaje), todos a la vez.
    - Los mensajes nunca incluyen importes ni notas.
-6. **Validación en dos capas**: la **forma** en el borde (`entrada/peticion.py`: identidad, cabeceras, ruta, query, campos que faltan o sobran) y las **reglas** en el dominio (`DatosTransaccion`). Un ítem guardado que no cumple el dominio es un **500**, no un 400.
+6. **Validación en dos capas**: la **forma** en el borde (`entrada/peticion.py`: cabeceras, ruta, query, campos que faltan o sobran) y las **reglas** en el dominio (`DatosTransaccion`). Un ítem guardado que no cumple el dominio es un **500**, no un 400. La identidad, desde la etapa 3, la comprueba `compartido/identidad.py` (ADR 0011).
 7. ~~**Identidad temporal**: cabecera `x-usuario-prueba` con un UUID v4. Sin ella, o con otro formato, 401. Se declara en el contrato como esquema de seguridad `apiKey`, para que en la etapa 3 baste con cambiarlo por el JWT.~~ **Sustituida por el ADR 0011** (etapa 3): authorizer JWT de Cognito y usuario desde `claims.sub`; la cabecera ya no existe.
 8. **Importes en céntimos enteros también en la API** (`importeCentimos`), nunca con decimales.
 
