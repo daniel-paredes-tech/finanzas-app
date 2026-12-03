@@ -52,7 +52,9 @@ aws lambda get-function --function-name finanzas-transacciones-api --profile fin
 
 # Prueba directa, sin API: un GET del mes con un usuario ficticio (no escribe). El evento
 # (HTTP API 2.0) se genera con tests/integracion/transacciones/eventos_http.py.
-# Resultado: 200 con {"mes":"2026-12","transacciones":[]}.
+# Resultado: 200 con {"mes":"2026-12","transacciones":[]}. Los JSON se escribieron en una
+# carpeta temporal (nunca en el repositorio: con datos reales llevarían importes); además,
+# .gitignore excluye evento-*.json y respuesta-*.json desde la revisión de la etapa 2.
 aws lambda invoke --function-name finanzas-transacciones-api --payload fileb://evento-get.json --profile finanzas respuesta-get.json
 # Log de arranque en frío: boto3 y botocore 1.42.97 en el runtime, Powertools 3.41.0.
 aws logs filter-log-events --log-group-name /aws/lambda/finanzas-transacciones-api --filter-pattern '"Arranque"' --profile finanzas

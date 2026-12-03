@@ -21,6 +21,24 @@ K1="$(uuidgen | tr 'A-Z' 'a-z')"
 K2="$(uuidgen | tr 'A-Z' 'a-z')"
 T="$(mktemp -d)"
 fallos=0
+RUTA="/v1/transacciones/2026-12-03/$ID"
+RUTA_NUEVA="/v1/transacciones/2026-11-28/$ID"
+
+# Pase lo que pase (un paso que falla, Ctrl+C), al salir se borra la transacción ficticia,
+# esté en la ruta vieja o en la nueva, con su ETag actual, y la carpeta temporal.
+limpiar() {
+  local ruta etag
+  for ruta in "$RUTA" "$RUTA_NUEVA"; do
+    etag="$(curl -sS -o /dev/null -D - "$API$ruta" -H "x-usuario-prueba: $U" \
+      | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r')"
+    if [ -n "$etag" ]; then
+      curl -sS -o /dev/null -X DELETE "$API$ruta" -H "x-usuario-prueba: $U" -H "If-Match: $etag"
+      echo "  (limpieza: borrada la transacción de prueba de $ruta)"
+    fi
+  done
+  rm -rf "$T"
+}
+trap limpiar EXIT
 
 cuerpo() { # $1 importe, $2 método, $3 fecha
   printf '{"id":"%s","fecha":"%s","tipo":"GASTO","importeCentimos":%s,"categoria":"RESTAURANTES","metodoPago":"%s","naturalezaGasto":"VARIABLE","etiquetas":["#Prueba E2E"],"nota":"Dato ficticio"}' "$ID" "$3" "$1" "$2"
@@ -39,9 +57,6 @@ comprobar() { # descripción, esperado, obtenido
   if [ "$2" == "$3" ]; then echo "  OK    $1 → $3"; else echo "  FALLO $1 → esperado $2, obtenido $3"; fallos=$((fallos+1)); fi
 }
 
-RUTA="/v1/transacciones/2026-12-03/$ID"
-RUTA_NUEVA="/v1/transacciones/2026-11-28/$ID"
-
 echo "1. Registrar"
 pedir alta POST /v1/transacciones -H "Idempotency-Key: $K1" -d "$(cuerpo 1250 TARJETA 2026-12-03)"
 comprobar "POST nuevo" 201 "$(estado alta)"
@@ -57,7 +72,8 @@ pedir lista1 GET "/v1/transacciones?mes=2026-12"
 comprobar "no duplica (transacciones del mes)" 1 "$(jq '.transacciones | length' "$T/lista1.b")"
 pedir otro POST /v1/transacciones -H "Idempotency-Key: $K1" -d "$(cuerpo 9999 TARJETA 2026-12-03)"
 comprobar "misma clave, otro cuerpo" 422 "$(estado otro)"
-pedir conflicto POST /v1/transacciones -H "Idempotency-Key: $K2" -d "$(cuerpo 1250 TARJETA 2026-12-03)"
+# Otro contenido (importe): idéntico y en el mismo segundo sería un reintento (ADR 0009).
+pedir conflicto POST /v1/transacciones -H "Idempotency-Key: $K2" -d "$(cuerpo 1300 TARJETA 2026-12-03)"
 comprobar "mismo id, otra clave" 409 "$(estado conflicto)"
 
 echo "3. Obtener y editar (bloqueo optimista)"
@@ -111,5 +127,4 @@ comprobar "DELETE otra vez" 404 "$(estado deldos)"
 echo
 echo "Usuario de prueba: $U"
 echo "Fallos: $fallos"
-rm -rf "$T"
 [ "$fallos" -eq 0 ]
