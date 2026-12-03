@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
 # Prueba de extremo a extremo de la API de transacciones contra AWS (criterio de "terminado"
-# de la etapa 2, CLAUDE.md sección 6). Solo datos ficticios, con un usuario nuevo en cada
-# ejecución, y deja la tabla como estaba (borra lo que crea). Los registros de idempotencia
-# caducan solos en 24 h.
+# de las etapas 2 y 3, CLAUDE.md sección 6). Solo datos ficticios, con los dos usuarios de
+# prueba del User Pool (prueba-a y prueba-b @example.com), y deja la tabla como estaba (borra
+# lo que crea). Los registros de idempotencia caducan solos en 24 h.
 #
-#   API_URL=https://<api-id>.execute-api.eu-south-2.amazonaws.com scripts/probar-api-transacciones.sh
+#   API_URL=https://<api-id>.execute-api.eu-south-2.amazonaws.com \
+#   COGNITO_USER_POOL_ID=<id-del-pool> COGNITO_CLIENTE_PRUEBAS_ID=<id-de-finanzas-pruebas> \
+#   scripts/probar-api-transacciones.sh
 #
-# Necesita curl, jq y uuidgen. Termina con error si falla alguna comprobación.
-# Etapa 3: la identidad pasará de la cabecera x-usuario-prueba a un token JWT.
+# Los IDs están en docs/registro-recursos.md. Necesita curl, jq, uuidgen, openssl y la AWS CLI
+# con una sesión vigente (aws login --profile finanzas). Termina con error si falla algo.
+#
+# Identidad (etapa 3, ADR 0011): en cada ejecución pone a cada usuario de prueba una
+# contraseña aleatoria (admin-set-user-password) que solo vive en una variable, saca sus
+# tokens con el cliente finanzas-pruebas (ADMIN_USER_PASSWORD_AUTH) y, al salir, cierra sus
+# sesiones (admin-user-global-sign-out). Ni contraseñas ni tokens se imprimen.
 set -uo pipefail
 
 API="${API_URL:?Falta API_URL (endpoint de la HTTP API, ver docs/registro-recursos.md)}"
 API="${API%/}"
-for herramienta in curl jq uuidgen; do
+POOL="${COGNITO_USER_POOL_ID:?Falta COGNITO_USER_POOL_ID (ver docs/registro-recursos.md)}"
+CLIENTE="${COGNITO_CLIENTE_PRUEBAS_ID:?Falta COGNITO_CLIENTE_PRUEBAS_ID (cliente finanzas-pruebas)}"
+USUARIO_A="prueba-a@example.com"
+USUARIO_B="prueba-b@example.com"
+for herramienta in curl jq uuidgen openssl aws; do
   command -v "$herramienta" >/dev/null || { echo "Falta $herramienta." >&2; exit 1; }
 done
-U="$(uuidgen | tr 'A-Z' 'a-z')"          # usuario ficticio, nuevo en cada ejecución
 ID="$(uuidgen | tr 'A-Z' 'a-z')"
 K1="$(uuidgen | tr 'A-Z' 'a-z')"
 K2="$(uuidgen | tr 'A-Z' 'a-z')"
@@ -23,39 +33,86 @@ T="$(mktemp -d)"
 fallos=0
 RUTA="/v1/transacciones/2026-12-03/$ID"
 RUTA_NUEVA="/v1/transacciones/2026-11-28/$ID"
+TOKEN_A=""
+ID_TOKEN_A=""
+TOKEN_B=""
 
 # Pase lo que pase (un paso que falla, Ctrl+C), al salir se borra la transacción ficticia,
-# esté en la ruta vieja o en la nueva, con su ETag actual, y la carpeta temporal.
+# esté en la ruta vieja o en la nueva, con su ETag actual; se cierran las sesiones de los
+# usuarios de prueba (revoca sus refresh tokens) y se borra la carpeta temporal.
 limpiar() {
-  local ruta etag
-  for ruta in "$RUTA" "$RUTA_NUEVA"; do
-    etag="$(curl -sS -o /dev/null -D - "$API$ruta" -H "x-usuario-prueba: $U" \
-      | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r')"
-    if [ -n "$etag" ]; then
-      curl -sS -o /dev/null -X DELETE "$API$ruta" -H "x-usuario-prueba: $U" -H "If-Match: $etag"
-      echo "  (limpieza: borrada la transacción de prueba de $ruta)"
-    fi
+  local ruta etag usuario
+  if [ -n "$TOKEN_A" ]; then
+    for ruta in "$RUTA" "$RUTA_NUEVA"; do
+      etag="$(curl -sS -o /dev/null -D - "$API$ruta" -H "Authorization: Bearer $TOKEN_A" \
+        | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r')"
+      if [ -n "$etag" ]; then
+        curl -sS -o /dev/null -X DELETE "$API$ruta" -H "Authorization: Bearer $TOKEN_A" -H "If-Match: $etag"
+        echo "  (limpieza: borrada la transacción de prueba de $ruta)"
+      fi
+    done
+  fi
+  for usuario in "$USUARIO_A" "$USUARIO_B"; do
+    aws cognito-idp admin-user-global-sign-out --user-pool-id "$POOL" --username "$usuario" --profile finanzas \
+      || echo "  (limpieza: no se pudo cerrar la sesión de $usuario)" >&2
   done
   rm -rf "$T"
 }
 trap limpiar EXIT
+
+# tokens <email> → "<access token> <ID token>". Contraseña nueva y aleatoria en cada ejecución:
+# el prefijo cumple la política del pool (mayúscula, minúscula y número) y el resto da 128 bits.
+tokens() {
+  local clave
+  clave="Aa1-$(openssl rand -hex 16)"
+  aws cognito-idp admin-set-user-password --user-pool-id "$POOL" --username "$1" --password "$clave" --permanent --profile finanzas \
+    || return 1
+  # jq construye el JSON con los valores bien escapados.
+  aws cognito-idp admin-initiate-auth --user-pool-id "$POOL" --client-id "$CLIENTE" --auth-flow ADMIN_USER_PASSWORD_AUTH \
+    --auth-parameters "$(jq -n --arg u "$1" --arg p "$clave" '{USERNAME:$u,PASSWORD:$p}')" \
+    --profile finanzas --query 'AuthenticationResult.[AccessToken,IdToken]' --output text
+}
+
+# reclamos <jwt> → la parte central del token, decodificada. Es base64url sin relleno, y el
+# base64 de macOS sin los "=" finales se come el final: se añaden antes de decodificar.
+reclamos() {
+  local carga
+  carga="$(cut -d. -f2 <<<"$1" | tr '_-' '/+')"
+  while [ $(( ${#carga} % 4 )) -ne 0 ]; do carga="$carga="; done
+  base64 -d <<<"$carga"
+}
 
 cuerpo() { # $1 importe, $2 método, $3 fecha
   printf '{"id":"%s","fecha":"%s","tipo":"GASTO","importeCentimos":%s,"categoria":"RESTAURANTES","metodoPago":"%s","naturalezaGasto":"VARIABLE","etiquetas":["#Prueba E2E"],"nota":"Dato ficticio"}' "$ID" "$3" "$1" "$2"
 }
 sin_id() { cuerpo "$@" | jq -c 'del(.id)'; }
 
-# pedir <nombre> <método> <ruta> [opciones de curl...] → guarda cabeceras y cuerpo
-pedir() {
-  local nombre="$1" metodo="$2" ruta="$3"; shift 3
-  curl -sS -X "$metodo" "$API$ruta" -H "x-usuario-prueba: $U" -H "content-type: application/json" \
+# pedir_con <token> <nombre> <método> <ruta> [opciones de curl...] → guarda cabeceras y cuerpo.
+# Con un token vacío, la petición va sin Authorization.
+pedir_con() {
+  local token="$1" nombre="$2" metodo="$3" ruta="$4"; shift 4
+  local autorizacion=()
+  [ -n "$token" ] && autorizacion=(-H "Authorization: Bearer $token")
+  # ${a[@]+"${a[@]}"}: el bash de macOS (3.2) da "unbound variable" con un array vacío y set -u.
+  curl -sS -X "$metodo" "$API$ruta" ${autorizacion[@]+"${autorizacion[@]}"} -H "content-type: application/json" \
     -D "$T/$nombre.h" -o "$T/$nombre.b" "$@"
 }
+pedir() { pedir_con "$TOKEN_A" "$@"; }   # por defecto, la usuaria A
 estado() { head -1 "$T/$1.h" | awk '{print $2}'; }
 cabecera() { grep -i "^$2:" "$T/$1.h" | head -1 | cut -d' ' -f2- | tr -d '\r'; }
 comprobar() { # descripción, esperado, obtenido
   if [ "$2" == "$3" ]; then echo "  OK    $1 → $3"; else echo "  FALLO $1 → esperado $2, obtenido $3"; fallos=$((fallos+1)); fi
 }
+
+echo "0. Tokens de los usuarios de prueba (cliente finanzas-pruebas)"
+read -r TOKEN_A ID_TOKEN_A < <(tokens "$USUARIO_A") || true
+read -r TOKEN_B _ < <(tokens "$USUARIO_B") || true
+if [ -z "$TOKEN_A" ] || [ -z "$ID_TOKEN_A" ] || [ -z "$TOKEN_B" ]; then
+  echo "No se pudieron obtener los tokens: ¿sesión de aws login caducada, o IDs del pool o del cliente mal?" >&2
+  exit 1
+fi
+comprobar "access token de A" access "$(reclamos "$TOKEN_A" | jq -r .token_use)"
+comprobar "ID token de A" id "$(reclamos "$ID_TOKEN_A" | jq -r .token_use)"
 
 echo "1. Registrar"
 pedir alta POST /v1/transacciones -H "Idempotency-Key: $K1" -d "$(cuerpo 1250 TARJETA 2026-12-03)"
@@ -76,7 +133,19 @@ comprobar "misma clave, otro cuerpo" 422 "$(estado otro)"
 pedir conflicto POST /v1/transacciones -H "Idempotency-Key: $K2" -d "$(cuerpo 1300 TARJETA 2026-12-03)"
 comprobar "mismo id, otra clave" 409 "$(estado conflicto)"
 
-echo "3. Obtener y editar (bloqueo optimista)"
+echo "3. Aislamiento: la usuaria B no alcanza la transacción de A"
+pedir_con "$TOKEN_B" b_get GET "$RUTA"
+comprobar "B no la obtiene" 404 "$(estado b_get)"
+pedir_con "$TOKEN_B" b_put PUT "$RUTA" -H 'If-Match: "1"' -d "$(sin_id 1 EFECTIVO 2026-12-03)"
+comprobar "B no la edita" 404 "$(estado b_put)"
+pedir_con "$TOKEN_B" b_del DELETE "$RUTA" -H 'If-Match: "1"'
+comprobar "B no la borra" 404 "$(estado b_del)"
+pedir_con "$TOKEN_B" b_lista GET "/v1/transacciones?mes=2026-12"
+comprobar "B no la ve en su listado" "200 0" "$(estado b_lista) $(jq '.transacciones | length' "$T/b_lista.b")"
+pedir intacta GET "$RUTA"
+comprobar "la de A sigue intacta" '200 "1" TARJETA' "$(estado intacta) $(cabecera intacta etag) $(jq -r .metodoPago "$T/intacta.b")"
+
+echo "4. Obtener y editar (bloqueo optimista)"
 pedir uno GET "$RUTA"
 comprobar "GET con ETag" '200 "1"' "$(estado uno) $(cabecera uno etag)"
 pedir ed1 PUT "$RUTA" -H 'If-Match: "1"' -d "$(sin_id 1250 BIZUM 2026-12-03)"
@@ -90,7 +159,7 @@ comprobar "PUT con If-Match *" 400 "$(estado comodin)"
 pedir tras GET "$RUTA"
 comprobar "el 412 no cambió nada" BIZUM "$(jq -r .metodoPago "$T/tras.b")"
 
-echo "4. Cambiar la fecha (mover, ADR 0002)"
+echo "5. Cambiar la fecha (mover, ADR 0002)"
 pedir mover PUT "$RUTA" -H 'If-Match: "2"' -d "$(sin_id 1250 BIZUM 2026-11-28)"
 comprobar "PUT con fecha nueva" '200 "3"' "$(estado mover) $(cabecera mover etag)"
 comprobar "Location nueva" "$RUTA_NUEVA" "$(cabecera mover location)"
@@ -101,22 +170,37 @@ comprobar "fuera del listado de diciembre" 0 "$(jq '.transacciones | length' "$T
 pedir nov GET "/v1/transacciones?mes=2026-11"
 comprobar "en el de noviembre, el mismo id" "$ID" "$(jq -r '.transacciones[0].id' "$T/nov.b")"
 
-echo "5. Errores"
+echo "6. Errores de validación"
 pedir invalido POST /v1/transacciones -H "Idempotency-Key: $(uuidgen | tr 'A-Z' 'a-z')" -d "$(cuerpo 0 CHEQUE 2026-12-03 | jq -c --arg i "$(uuidgen | tr 'A-Z' 'a-z')" '.id=$i')"
 comprobar "validación (400, problem+json)" "400 application/problem+json" "$(estado invalido) $(cabecera invalido content-type)"
 comprobar "campos con error" '["importeCentimos","metodoPago"]' "$(jq -c '[.errores[].campo]' "$T/invalido.b")"
-curl -sS -o /dev/null -D "$T/anon.h" "$API/v1/transacciones?mes=2026-12"
-comprobar "sin usuario" 401 "$(estado anon)"
 
-echo "6. CORS (preflight del navegador)"
-curl -sS -o /dev/null -D "$T/cors.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: if-match,content-type"
+echo "7. Autenticación (ADR 0011)"
+pedir_con "" anon GET "/v1/transacciones?mes=2026-12"
+comprobar "sin token (API Gateway)" "401 Unauthorized" "$(estado anon) $(jq -r .message "$T/anon.b")"
+pedir_con "" cabecera_vieja GET "/v1/transacciones?mes=2026-12" -H "x-usuario-prueba: $(uuidgen | tr 'A-Z' 'a-z')"
+comprobar "solo x-usuario-prueba (API Gateway)" "401 Unauthorized" "$(estado cabecera_vieja) $(jq -r .message "$T/cabecera_vieja.b")"
+# El token de A con la firma cambiada en su primer carácter: la firma ya no corresponde.
+FIRMA="${TOKEN_A##*.}"
+OTRO=A; [ "${FIRMA:0:1}" = A ] && OTRO=B
+pedir_con "${TOKEN_A%.*}.${OTRO}${FIRMA:1}" manipulado GET "/v1/transacciones?mes=2026-12"
+comprobar "firma manipulada (API Gateway)" "401 Unauthorized" "$(estado manipulado) $(jq -r .message "$T/manipulado.b")"
+# El ID token pasa el authorizer (mismo pool y aud del cliente): lo rechaza la Lambda.
+pedir_con "$ID_TOKEN_A" con_id_token GET "/v1/transacciones?mes=2026-12"
+comprobar "ID token (Lambda, problem+json)" "401 urn:finanzas:problema:no-autenticado" "$(estado con_id_token) $(jq -r .type "$T/con_id_token.b")"
+
+echo "8. CORS (preflight del navegador)"
+curl -sS -o /dev/null -D "$T/cors.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: authorization,if-match,content-type"
 comprobar "origen permitido" "http://localhost:5173" "$(cabecera cors access-control-allow-origin)"
-curl -sS -o /dev/null -D "$T/cors2.h" "$API/v1/transacciones?mes=2026-12" -H "Origin: http://localhost:5173" -H "x-usuario-prueba: $U"
+comprobar "authorization permitida" "authorization,content-type,idempotency-key,if-match" "$(cabecera cors access-control-allow-headers)"
+curl -sS -o /dev/null -D "$T/cors_vieja.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: x-usuario-prueba"
+comprobar "x-usuario-prueba ya no permitida" "" "$(cabecera cors_vieja access-control-allow-headers)"
+curl -sS -o /dev/null -D "$T/cors2.h" "$API/v1/transacciones?mes=2026-12" -H "Origin: http://localhost:5173" -H "Authorization: Bearer $TOKEN_A"
 comprobar "cabeceras expuestas" "etag,location" "$(cabecera cors2 access-control-expose-headers)"
 curl -sS -o /dev/null -D "$T/cors3.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: https://otra-web.example" -H "Access-Control-Request-Method: POST"
 comprobar "otro origen no recibe permiso" "" "$(cabecera cors3 access-control-allow-origin)"
 
-echo "7. Eliminar (y limpiar)"
+echo "9. Eliminar (y limpiar)"
 pedir delviejo DELETE "$RUTA_NUEVA" -H 'If-Match: "2"'
 comprobar "DELETE con If-Match viejo" 412 "$(estado delviejo)"
 pedir del DELETE "$RUTA_NUEVA" -H 'If-Match: "3"'
@@ -125,6 +209,5 @@ pedir deldos DELETE "$RUTA_NUEVA" -H 'If-Match: "3"'
 comprobar "DELETE otra vez" 404 "$(estado deldos)"
 
 echo
-echo "Usuario de prueba: $U"
 echo "Fallos: $fallos"
 [ "$fallos" -eq 0 ]
