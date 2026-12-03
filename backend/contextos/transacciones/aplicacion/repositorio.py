@@ -20,7 +20,8 @@ class RepositorioDeTransacciones(Protocol):
         """Guarda una transacción nueva.
 
         Lanza `TransaccionYaExiste` si ya hay una con esa fecha e id: crear dos veces no
-        duplica (CLAUDE.md 3.5).
+        duplica (CLAUDE.md 3.5). Si la que hay es **exactamente** esta (un reintento de una
+        escritura que ya se aplicó), no es un error.
         """
         ...
 
@@ -40,8 +41,10 @@ class RepositorioDeTransacciones(Protocol):
         Solo si la guardada sigue en `version_esperada` (bloqueo optimista). Si la fecha
         cambia, la mueve de forma atómica: la vieja desaparece y la nueva aparece (ADR 0002).
 
-        Lanza `TransaccionNoEncontrada`, `VersionDistinta` o, si al moverla la ruta nueva ya
-        está ocupada, `TransaccionYaExiste`.
+        Lanza `TransaccionNoEncontrada`, `VersionDistinta` (también si otra escritura está
+        en curso sobre el mismo ítem) o, si al moverla la ruta nueva ya está ocupada,
+        `TransaccionYaExiste`. Si lo guardado ya es **exactamente** `transaccion` (un
+        reintento de una edición ya aplicada), no es un error.
         """
         ...
 

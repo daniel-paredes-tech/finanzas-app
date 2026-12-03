@@ -1,15 +1,18 @@
 """Lo propio del adaptador de DynamoDB: formato del ítem, upcasters, ítems corruptos y
 paginación. El comportamiento del puerto está en test_repositorio_comportamiento.py."""
 
+import traceback
 from datetime import date, timedelta
 from typing import Any
 
 import pytest
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
+from botocore.stub import Stubber
 from mypy_boto3_dynamodb.client import DynamoDBClient
 
 from compartido.mes import Mes
 from compartido.upcasters import CadenaDeUpcasters
+from contextos.transacciones.dominio.errores import VersionDistinta
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.transaccion import Transaccion
 from contextos.transacciones.infraestructura.item_transaccion import ItemDeTransaccionCorrupto
@@ -126,6 +129,7 @@ def test_leer_v1_editar_y_releer_no_deja_un_item_hibrido(
         lambda item: item.update(version="1"),
         lambda item: item.update(fecha="2026-12-04"),  # no coincide con la SK
         lambda item: item.pop("origen"),
+        lambda item: item.update(nota=7),  # no es texto: antes daba un AttributeError
     ],
 )
 def test_un_item_corrupto_es_un_error_de_datos(
@@ -143,6 +147,77 @@ def test_un_item_corrupto_es_un_error_de_datos(
     # El mensaje no lleva datos del ítem.
     assert "secreta" not in str(error.value)
     assert "1250" not in str(error.value)
+
+
+def test_el_error_de_un_item_corrupto_no_arrastra_el_valor_original(
+    cliente_dynamodb: DynamoDBClient,
+) -> None:
+    # logger.exception imprime toda la cadena de excepciones (__cause__ y __context__): la
+    # original ("Invalid isoformat string: '...'") llevaría el valor al log (seguridad, R4).
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+    repositorio.crear(USUARIO, Transaccion.registrar(ID, datos(), INICIO))
+    item = item_guardado(cliente_dynamodb)
+    item["fecha"] = "dato-secreto-123"
+    guardar_en_crudo(cliente_dynamodb, item)
+
+    with pytest.raises(ItemDeTransaccionCorrupto) as error:
+        repositorio.obtener(USUARIO, DIA, ID)
+
+    traza = "".join(traceback.format_exception(error.value))
+    assert "dato-secreto-123" not in traza
+    assert "ValueError" in str(error.value)  # el tipo sí, para poder investigar
+
+
+# --- Conflictos con otras escrituras en curso ------------------------------------------------
+
+
+def stub_con_error(cliente: DynamoDBClient, operacion: str, codigo: str, **campos: Any) -> Stubber:
+    stub = Stubber(cliente)
+    stub.add_client_error(
+        operacion, service_error_code=codigo, http_status_code=400, modeled_fields=campos
+    )
+    stub.activate()
+    return stub
+
+
+def test_mover_con_otra_transaccion_en_curso_es_version_distinta(
+    cliente_dynamodb: DynamoDBClient,
+) -> None:
+    # DynamoDB cancela la transacción con TransactionConflict si otra escritura toca el ítem
+    # a la vez. Antes acababa en 500; es "alguien ha cambiado el ítem": 412.
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+    original = Transaccion.registrar(ID, datos(), INICIO)
+    movida = original.editar(datos(fecha="2026-11-28"), INICIO + timedelta(minutes=1))
+    motivos = [{"Code": "TransactionConflict"}, {"Code": "None"}]
+
+    with (
+        stub_con_error(
+            cliente_dynamodb,
+            "transact_write_items",
+            "TransactionCanceledException",
+            CancellationReasons=motivos,
+        ),
+        pytest.raises(VersionDistinta),
+    ):
+        repositorio.guardar_edicion(USUARIO, DIA, movida, 1)
+
+
+@pytest.mark.parametrize("operacion", ["put_item", "delete_item"])
+def test_escribir_con_otra_transaccion_en_curso_es_version_distinta(
+    cliente_dynamodb: DynamoDBClient, operacion: str
+) -> None:
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+    original = Transaccion.registrar(ID, datos(), INICIO)
+    cambiada = original.editar(datos(nota="x"), INICIO + timedelta(minutes=1))
+
+    with (
+        stub_con_error(cliente_dynamodb, operacion, "TransactionConflictException"),
+        pytest.raises(VersionDistinta),
+    ):
+        if operacion == "put_item":
+            repositorio.guardar_edicion(USUARIO, DIA, cambiada, 1)
+        else:
+            repositorio.eliminar(USUARIO, DIA, ID, 1)
 
 
 # --- Paginación -------------------------------------------------------------------------------

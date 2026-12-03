@@ -16,6 +16,15 @@ Escrituras condicionales (CLAUDE.md 3.4 y 3.5):
 404 frente a 412 con una sola escritura: `ReturnValuesOnConditionCheckFailure=ALL_OLD` hace
 que DynamoDB devuelva el ítem cuando la condición falla. Si lo devuelve, existía con otra
 versión (412); si no, no existía (404).
+
+Reintentos internos de boto3 (CLAUDE.md 3.5): botocore reintenta un `PutItem` si se pierde la
+respuesta, aunque DynamoDB ya lo hubiera aplicado. El reintento choca con su propia condición.
+Por eso, si la condición falla y el ítem devuelto (`ALL_OLD`) es **exactamente** el que se
+quería escribir, no es un conflicto: es nuestra escritura anterior. `TransactWriteItems` no lo
+necesita: botocore le pone un `ClientRequestToken` y DynamoDB descarta la repetición.
+
+`TransactionConflict` (otra escritura en curso sobre el mismo ítem) se trata como
+`VersionDistinta`: alguien está cambiando el ítem; el cliente relee y reintenta (412).
 """
 
 from __future__ import annotations
@@ -49,6 +58,7 @@ if TYPE_CHECKING:
 
 _CONDICION_FALLIDA = "ConditionalCheckFailedException"
 _TRANSACCION_CANCELADA = "TransactionCanceledException"
+_CONFLICTO_DE_TRANSACCION = "TransactionConflictException"
 # "#v" y no "version" a secas: así no hay que saber si es una palabra reservada de DynamoDB.
 _CONDICION_VERSION = "#v = :esperada"
 _NOMBRES_VERSION = {"#v": "version"}
@@ -74,14 +84,20 @@ class RepositorioDeTransaccionesDynamoDB:
     # --- Escrituras ----------------------------------------------------------------------
 
     def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
+        item = a_item(usuario_id, transaccion, self._cadena)
         try:
             self._cliente.put_item(
                 TableName=self._tabla,
-                Item=self._serializar(a_item(usuario_id, transaccion, self._cadena)),
+                Item=self._serializar(item),
                 ConditionExpression="attribute_not_exists(PK)",
+                ReturnValuesOnConditionCheckFailure="ALL_OLD",
             )
         except ClientError as error:
             if _codigo(error) == _CONDICION_FALLIDA:
+                if self._es_el_mismo(error.response.get("Item"), item):
+                    return  # reintento de una escritura que ya se aplicó
+                raise TransaccionYaExiste() from error
+            if _codigo(error) == _CONFLICTO_DE_TRANSACCION:
                 raise TransaccionYaExiste() from error
             raise
 
@@ -110,13 +126,16 @@ class RepositorioDeTransaccionesDynamoDB:
         except ClientError as error:
             if _codigo(error) == _CONDICION_FALLIDA:
                 raise _no_encontrada_o_version_distinta(error.response.get("Item")) from error
+            if _codigo(error) == _CONFLICTO_DE_TRANSACCION:
+                raise VersionDistinta() from error
             raise
 
     def _sustituir(self, usuario_id: str, transaccion: Transaccion, version_esperada: int) -> None:
+        item = a_item(usuario_id, transaccion, self._cadena)
         try:
             self._cliente.put_item(
                 TableName=self._tabla,
-                Item=self._serializar(a_item(usuario_id, transaccion, self._cadena)),
+                Item=self._serializar(item),
                 ConditionExpression=_CONDICION_VERSION,
                 ExpressionAttributeNames=_NOMBRES_VERSION,
                 ExpressionAttributeValues={":esperada": {"N": str(version_esperada)}},
@@ -124,7 +143,12 @@ class RepositorioDeTransaccionesDynamoDB:
             )
         except ClientError as error:
             if _codigo(error) == _CONDICION_FALLIDA:
-                raise _no_encontrada_o_version_distinta(error.response.get("Item")) from error
+                anterior = error.response.get("Item")
+                if self._es_el_mismo(anterior, item):
+                    return  # reintento de una edición que ya se aplicó
+                raise _no_encontrada_o_version_distinta(anterior) from error
+            if _codigo(error) == _CONFLICTO_DE_TRANSACCION:
+                raise VersionDistinta() from error
             raise
 
     def _mover(
@@ -164,6 +188,8 @@ class RepositorioDeTransaccionesDynamoDB:
             # Un motivo por operación, en el mismo orden: [Delete, Put].
             motivos = error.response.get("CancellationReasons", [])
             codigos = [motivo.get("Code") for motivo in motivos]
+            if "TransactionConflict" in codigos:
+                raise VersionDistinta() from error
             if codigos[:1] == ["ConditionalCheckFailed"]:
                 raise _no_encontrada_o_version_distinta(motivos[0].get("Item")) from error
             if codigos[1:2] == ["ConditionalCheckFailed"]:
@@ -217,6 +243,14 @@ class RepositorioDeTransaccionesDynamoDB:
 
     def _deserializar(self, item: dict[str, Any]) -> dict[str, Any]:
         return {nombre: self._deserializador.deserialize(valor) for nombre, valor in item.items()}
+
+    def _es_el_mismo(self, devuelto: object, item: dict[str, Any]) -> bool:
+        """¿El ítem que devuelve ALL_OLD es exactamente el que se quería escribir?
+
+        Se compara ya deserializado: Decimal(1250) == 1250, así que el formato de los números
+        de DynamoDB no importa.
+        """
+        return isinstance(devuelto, dict) and self._deserializar(devuelto) == item
 
 
 def _codigo(error: ClientError) -> str:

@@ -26,6 +26,8 @@ class RepositorioEnMemoria:
     def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
         clave = (usuario_id, transaccion.fecha, transaccion.id)
         if clave in self.items:
+            if self.items[clave] == transaccion:
+                return  # reintento de una escritura ya aplicada, como el adaptador real
             raise TransaccionYaExiste()
         self.items[clave] = transaccion
         self.escrituras += 1
@@ -41,6 +43,8 @@ class RepositorioEnMemoria:
         version_esperada: int,
     ) -> None:
         anterior = (usuario_id, fecha_anterior, transaccion.id)
+        if transaccion.fecha == fecha_anterior and self.items.get(anterior) == transaccion:
+            return  # reintento de una edición ya aplicada, como el adaptador real
         self._comprobar_version(anterior, version_esperada)
         nueva = (usuario_id, transaccion.fecha, transaccion.id)
         if nueva != anterior and nueva in self.items:

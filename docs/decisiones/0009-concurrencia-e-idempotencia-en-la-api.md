@@ -26,6 +26,8 @@ CLAUDE.md 3.4 y 3.5 piden bloqueo optimista (`ETag`/`If-Match`, 412) e idempoten
    - Lo que se guarda es el JSON de la transacción. Las excepciones **no se guardan**: tras un 400 o un 409, se puede corregir y reintentar con la misma clave.
    - Otra petición en curso con la misma clave → **409** (`peticion-en-curso`).
 7. **La métrica `TransaccionesRegistradas` se emite dentro de la función idempotente**: una repetición devuelve la respuesta guardada sin volver a contar.
+8. **Reintentos internos de boto3** (revisión de arquitectura de la etapa 2). botocore reintenta un `PutItem` si se pierde la respuesta, aunque DynamoDB ya lo haya aplicado; el reintento choca con su propia condición. Si la condición falla y el ítem que devuelve `ALL_OLD` es **exactamente** el que se quería escribir (mismo contenido, `version`, `creadoEn` y `actualizadoEn`), no es un conflicto: es nuestra escritura anterior y se trata como éxito. Vale para crear y para editar sin cambiar la fecha. `TransactWriteItems` (mover) no lo necesita: botocore le pone un `ClientRequestToken` y DynamoDB descarta la repetición.
+9. **`TransactionConflict`** (otra escritura en curso sobre el mismo ítem, que DynamoDB rechaza en vez de esperar) → **412**: alguien está cambiando el ítem; el cliente relee y reintenta. Al crear → 409.
 
 ## Alternativas descartadas
 - **`If-Match` opcional** (sin él, "gana la última escritura"): un cliente olvidadizo pisaría los cambios de otro dispositivo en silencio.
@@ -36,6 +38,10 @@ CLAUDE.md 3.4 y 3.5 piden bloqueo optimista (`ETag`/`If-Match`, 412) e idempoten
 - **Solo `attribute_not_exists(PK)`, sin Powertools**: un reintento de un alta correcta daría 409 en lugar de la respuesta original, y no se detectaría una clave reutilizada con otro cuerpo.
 
 ## Consecuencias
+- **Repetir una petición que ya se aplicó** (p. ej. el cliente no recibió la respuesta):
+  - `POST` con la misma `Idempotency-Key`: la respuesta guardada (24 h).
+  - `POST` con otra clave y **exactamente** el mismo contenido en el mismo segundo: 201, porque es indistinguible de un reintento de boto3 (decisión 8). Con cualquier diferencia, 409.
+  - `PUT` repetido: **412**, porque la versión ya subió. `DELETE` repetido: **404**. El cliente (etapa 4), ante un 412 o un 404 tras un reintento, debe releer con `GET` y comparar antes de mostrar un error: si lo que hay es lo que quería, la operación salió bien.
 - **Límite conocido:** `attribute_not_exists(PK)` garantiza que no se repite la pareja (fecha, `id`), pero no el `id` en **otra** fecha. Lo cubren dos cosas: el `id` es un UUID v4 que genera el cliente, y durante 24 h un reintento con otro cuerpo da 422. Garantizarlo del todo exigiría un ítem de "reserva de id" en cada alta (más escrituras y más complejidad); no compensa ahora.
 - `finanzas-idempotencia` guarda durante 24 h respuestas con importes: `borrar-usuario.sh` (etapa 9) tendrá que tenerlo en cuenta (ya anotado en `docs/estado.md`).
 - El cliente (etapa 4) debe guardar el `ETag` de cada transacción, enviar `If-Match` en `PUT`/`DELETE`, generar una `Idempotency-Key` nueva por alta y reutilizarla en sus reintentos.

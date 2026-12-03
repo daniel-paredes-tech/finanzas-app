@@ -83,6 +83,19 @@ def test_crear_dos_veces_no_duplica(repositorio: RepositorioDeTransacciones) -> 
     assert guardada.datos.nota is None  # no se ha sobrescrito
 
 
+def test_crear_otra_vez_exactamente_la_misma_no_es_error(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    # Un reintento interno de boto3 tras una escritura que sí se aplicó (se perdió la
+    # respuesta): la condición falla, pero lo guardado es justo lo que se quería guardar.
+    transaccion = nueva()
+    repositorio.crear(USUARIO, transaccion)
+
+    repositorio.crear(USUARIO, transaccion)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == transaccion
+
+
 def test_obtener_lo_que_no_existe_o_es_de_otro(repositorio: RepositorioDeTransacciones) -> None:
     repositorio.crear(USUARIO, nueva())
 
@@ -114,6 +127,20 @@ def test_editar_con_una_version_vieja(repositorio: RepositorioDeTransacciones) -
     guardada = repositorio.obtener(USUARIO, DIA, ID)
     assert guardada is not None
     assert guardada.datos.nota == "primera"
+
+
+def test_repetir_exactamente_la_misma_edicion_no_es_error(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    # Como al crear: el reintento de una edición ya aplicada no debe dar un 412 falso.
+    original = nueva()
+    repositorio.crear(USUARIO, original)
+    cambiada = editada(original, metodo_pago="BIZUM")
+    repositorio.guardar_edicion(USUARIO, DIA, cambiada, 1)
+
+    repositorio.guardar_edicion(USUARIO, DIA, cambiada, 1)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == cambiada
 
 
 def test_editar_lo_que_no_existe(repositorio: RepositorioDeTransacciones) -> None:
@@ -215,6 +242,13 @@ def test_listar_solo_el_mes_y_el_usuario_pedidos(repositorio: RepositorioDeTrans
     resultado = repositorio.listar_mes(USUARIO, Mes(2026, 12))
 
     assert sorted(t.id for t in resultado) == sorted([ID, OTRO_ID])
+
+
+def test_listar_febrero_de_un_bisiesto(repositorio: RepositorioDeTransacciones) -> None:
+    repositorio.crear(USUARIO, nueva(ID, fecha="2028-02-29"))
+    repositorio.crear(USUARIO, nueva(OTRO_ID, fecha="2028-03-01"))
+
+    assert [t.id for t in repositorio.listar_mes(USUARIO, Mes(2028, 2))] == [ID]
 
 
 def test_listar_un_mes_vacio(repositorio: RepositorioDeTransacciones) -> None:

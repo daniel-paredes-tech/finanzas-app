@@ -121,10 +121,12 @@ def desde_item(item: dict[str, Any], cadena: CadenaDeUpcasters = CADENA) -> Tran
         ValueError,  # incluye TransaccionInvalida, NoEsUnEntero, DineroInvalido y enums
         ErrorDeUpcasters,
     ) as error:
-        # Solo el tipo de error y la clave, nunca valores: pueden ser importes o notas.
+        # Solo el tipo de error, nunca valores: pueden ser importes, notas o fechas. "from None"
+        # corta la cadena: si no, logger.exception imprimiría también el error original, con
+        # su mensaje ("Invalid isoformat string: '...'") (seguridad, R4).
         raise ItemDeTransaccionCorrupto(
             f"Ítem de transacción no válido ({type(error).__name__})."
-        ) from error
+        ) from None
 
 
 def _instante_a_texto(instante: datetime) -> str:
