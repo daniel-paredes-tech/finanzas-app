@@ -9,8 +9,9 @@ Los mensajes de error no incluyen el contenido del ítem, que puede acabar en lo
 
 import copy
 from collections.abc import Callable, Mapping
-from decimal import Decimal
 from typing import Any
+
+from compartido.enteros import NoEsUnEntero, a_entero
 
 Upcaster = Callable[[dict[str, Any]], dict[str, Any]]
 """Un paso vn → vn+1. Puede modificar el diccionario que recibe: es una copia."""
@@ -95,12 +96,12 @@ class CadenaDeUpcasters:
 
 def _leer_version(valor: object, tipo_entidad: str) -> int:
     """`schemaVersion` como int. Acepta Decimal entero porque así lo devuelve boto3."""
-    if type(valor) is int:  # type() y no isinstance(): True no es una versión
-        version = valor
-    elif isinstance(valor, Decimal) and valor.is_finite() and valor == valor.to_integral_value():
-        version = int(valor)
-    else:
-        raise VersionDeEsquemaInvalida(f"{tipo_entidad}: schemaVersion falta o no es un entero.")
+    try:
+        version = a_entero(valor, "schemaVersion")
+    except NoEsUnEntero as error:
+        raise VersionDeEsquemaInvalida(
+            f"{tipo_entidad}: schemaVersion falta o no es un entero."
+        ) from error
     if version < 1:
         raise VersionDeEsquemaInvalida(f"{tipo_entidad}: schemaVersion debe ser 1 o mayor.")
     return version

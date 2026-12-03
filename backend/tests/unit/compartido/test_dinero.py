@@ -35,6 +35,18 @@ def test_rechaza_monedas_que_no_son_un_codigo_iso_4217(moneda: str) -> None:
         Dinero(100, moneda)
 
 
+def test_admite_hasta_el_mayor_entero_exacto_de_javascript() -> None:
+    # 2**53 - 1 (Number.MAX_SAFE_INTEGER): el frontend recibe los céntimos como number.
+    assert Dinero(2**53 - 1).centimos == 2**53 - 1
+    assert Dinero(-(2**53 - 1)).centimos == -(2**53 - 1)
+
+
+@pytest.mark.parametrize("centimos", [2**53, -(2**53), 10**38])
+def test_rechaza_importes_fuera_del_rango_exacto_de_javascript(centimos: int) -> None:
+    with pytest.raises(DineroInvalido):
+        Dinero(centimos)
+
+
 def test_es_inmutable() -> None:
     dinero = Dinero(100)
 
@@ -91,6 +103,24 @@ def test_desde_texto_con_un_solo_decimal_son_decenas_de_centimos() -> None:
 def test_desde_texto_rechaza_formatos_ambiguos_o_invalidos(texto: str) -> None:
     with pytest.raises(DineroInvalido):
         Dinero.desde_texto(texto)
+
+
+def test_desde_texto_admite_hasta_13_digitos_enteros() -> None:
+    assert Dinero.desde_texto("9999999999999,99") == Dinero(999_999_999_999_999)
+
+
+@pytest.mark.parametrize("texto", ["10000000000000", "1" * 39, "9" * 5000])
+def test_desde_texto_rechaza_mas_de_13_digitos_enteros(texto: str) -> None:
+    # Se rechaza antes de convertir: un texto enorme no llega a Decimal ni a int.
+    with pytest.raises(DineroInvalido):
+        Dinero.desde_texto(texto)
+
+
+@pytest.mark.parametrize("valor", [None, 12, 12.5, b"12"])
+def test_desde_texto_rechaza_lo_que_no_es_texto(valor: object) -> None:
+    # Un JSON con "importe": null llega como None: debe ser DineroInvalido, no AttributeError.
+    with pytest.raises(DineroInvalido):
+        Dinero.desde_texto(valor)
 
 
 def test_desde_texto_acepta_otra_moneda() -> None:
