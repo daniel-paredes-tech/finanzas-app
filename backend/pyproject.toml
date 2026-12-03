@@ -98,3 +98,5 @@ testpaths = ["tests"]
 # importlib: dos tests con el mismo nombre en carpetas distintas no chocan y no hacen falta
 # __init__.py en tests/. Los imports del código siguen funcionando gracias a pythonpath.
 addopts = "-ra --strict-markers --import-mode=importlib"
+# Powertools avisa cuando una invocación no publica métricas (p. ej. un GET). Es normal.
+filterwarnings = ["ignore:No application metrics to publish:UserWarning"]

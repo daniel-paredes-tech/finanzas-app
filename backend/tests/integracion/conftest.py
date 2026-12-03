@@ -60,3 +60,15 @@ def tabla_datos() -> Iterator[Table]:
 def cliente_dynamodb(tabla_datos: Table) -> DynamoDBClient:
     """Cliente de bajo nivel, dentro del mismo moto que `tabla_datos`."""
     return boto3.client("dynamodb", region_name=REGION)
+
+
+@pytest.fixture
+def tabla_idempotencia(tabla_datos: Table) -> Table:
+    """`finanzas-idempotencia` (esquema de Powertools), dentro del mismo moto."""
+    dynamodb = boto3.resource("dynamodb", region_name=REGION)
+    return dynamodb.create_table(
+        TableName="finanzas-idempotencia-test",
+        KeySchema=[{"AttributeName": "id", "KeyType": "HASH"}],
+        AttributeDefinitions=[{"AttributeName": "id", "AttributeType": "S"}],
+        BillingMode="PAY_PER_REQUEST",
+    )
