@@ -42,3 +42,54 @@ aws cognito-idp create-user-pool-client --user-pool-id eu-south-2_EVKzVxutg --cl
 
 # Comprobación (solo lectura): sin secreto y solo SRP y refresh.
 aws cognito-idp describe-user-pool-client --user-pool-id eu-south-2_EVKzVxutg --client-id 36jurarn0e47hgdkc05t0igvbm --profile finanzas --query 'UserPoolClient.{Nombre:ClientName,Id:ClientId,Secreto:ClientSecret,Flujos:ExplicitAuthFlows,OAuth:AllowedOAuthFlowsUserPoolClient}' --output json
+
+# ---------------------------------------------------------------------------
+# 4c. App Client finanzas-pruebas (tokens desde la CLI para la prueba E2E)
+# ---------------------------------------------------------------------------
+# Solo ADMIN_USER_PASSWORD_AUTH: exige credenciales IAM (cognito-idp:AdminInitiateAuth), así
+# que el ID del cliente no basta. Sin secreto. Tokens de 15 min, refresh de 60 min (mínimo).
+aws cognito-idp create-user-pool-client --user-pool-id eu-south-2_EVKzVxutg --client-name finanzas-pruebas --no-generate-secret --explicit-auth-flows ALLOW_ADMIN_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH --prevent-user-existence-errors ENABLED --enable-token-revocation --access-token-validity 15 --id-token-validity 15 --refresh-token-validity 60 --token-validity-units AccessToken=minutes,IdToken=minutes,RefreshToken=minutes --read-attributes email email_verified --write-attributes email --profile finanzas --query 'UserPoolClient.{Nombre:ClientName,Id:ClientId,Secreto:ClientSecret,Flujos:ExplicitAuthFlows,Access:AccessTokenValidity,Refresh:RefreshTokenValidity,Unidades:TokenValidityUnits}' --output json
+# → ClientId 3a1c7839i5pnvgeejjh5qk07mk
+
+# Comprobación (solo lectura): los dos clientes del pool.
+aws cognito-idp list-user-pool-clients --user-pool-id eu-south-2_EVKzVxutg --profile finanzas --output json
+
+# ---------------------------------------------------------------------------
+# 4d. Authorizer JWT finanzas-cognito en finanzas-api
+# ---------------------------------------------------------------------------
+# Comprobación previa (solo lectura): sin authorizers y las 5 rutas con NONE.
+aws apigatewayv2 get-authorizers --api-id z95mnpns7e --profile finanzas --output json
+aws apigatewayv2 get-routes --api-id z95mnpns7e --profile finanzas --query 'Items[].{Ruta:RouteKey,Id:RouteId,Auth:AuthorizationType,Authorizer:AuthorizerId}' --output table
+# Valida firma (JWKS del Issuer), emisor, cliente (aud o client_id) y caducidad, sin invocar
+# la Lambda. Audiencia: los dos clientes del pool. Los authorizers no admiten etiquetas.
+aws apigatewayv2 create-authorizer --api-id z95mnpns7e --name finanzas-cognito --authorizer-type JWT --identity-source '$request.header.Authorization' --jwt-configuration '{"Audience":["36jurarn0e47hgdkc05t0igvbm","3a1c7839i5pnvgeejjh5qk07mk"],"Issuer":"https://cognito-idp.eu-south-2.amazonaws.com/eu-south-2_EVKzVxutg"}' --profile finanzas --output json
+# → AuthorizerId o3q6si
+
+# ---------------------------------------------------------------------------
+# 4e. El authorizer en las 5 rutas (en HTTP API se asigna ruta a ruta)
+# ---------------------------------------------------------------------------
+# Despliegue automático: desde aquí, sin token, 401. Hasta el paso 4g la Lambda vieja busca la
+# cabecera x-usuario-prueba, así que la API queda cerrada para todos (falla cerrada).
+aws apigatewayv2 update-route --api-id z95mnpns7e --route-id 0b0n91l --authorization-type JWT --authorizer-id o3q6si --profile finanzas --query '[RouteKey,AuthorizationType,AuthorizerId]' --output text
+aws apigatewayv2 update-route --api-id z95mnpns7e --route-id 38ar11n --authorization-type JWT --authorizer-id o3q6si --profile finanzas --query '[RouteKey,AuthorizationType,AuthorizerId]' --output text
+aws apigatewayv2 update-route --api-id z95mnpns7e --route-id 5qr9eks --authorization-type JWT --authorizer-id o3q6si --profile finanzas --query '[RouteKey,AuthorizationType,AuthorizerId]' --output text
+aws apigatewayv2 update-route --api-id z95mnpns7e --route-id 5t1126k --authorization-type JWT --authorizer-id o3q6si --profile finanzas --query '[RouteKey,AuthorizationType,AuthorizerId]' --output text
+aws apigatewayv2 update-route --api-id z95mnpns7e --route-id m9ehy47 --authorization-type JWT --authorizer-id o3q6si --profile finanzas --query '[RouteKey,AuthorizationType,AuthorizerId]' --output text
+
+# Comprobación: las 5 rutas con JWT y o3q6si; sin token, solo con x-usuario-prueba o con un
+# token inventado, 401 {"message":"Unauthorized"} de API Gateway.
+aws apigatewayv2 get-routes --api-id z95mnpns7e --profile finanzas --query 'Items[].{Ruta:RouteKey,Auth:AuthorizationType,Authorizer:AuthorizerId}' --output table
+curl -sS -i "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/transacciones?mes=2026-12"
+
+# ---------------------------------------------------------------------------
+# 4f. CORS: sale x-usuario-prueba, entra authorization
+# ---------------------------------------------------------------------------
+# update-api --cors-configuration SUSTITUYE la configuración entera: se reenvía todo.
+aws apigatewayv2 get-api --api-id z95mnpns7e --profile finanzas --query 'CorsConfiguration' --output json
+aws apigatewayv2 update-api --api-id z95mnpns7e --cors-configuration '{"AllowOrigins":["http://localhost:5173"],"AllowMethods":["GET","POST","PUT","DELETE"],"AllowHeaders":["authorization","content-type","idempotency-key","if-match"],"ExposeHeaders":["etag","location"],"MaxAge":300}' --profile finanzas --query CorsConfiguration --output json
+
+# Comprobación: el preflight con authorization la permite; con x-usuario-prueba, 204 sin
+# cabeceras CORS (el navegador la bloquea). Tarda unos segundos en propagarse: el primer
+# intento aún devolvió la lista vieja.
+curl -sS -i -X OPTIONS "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/transacciones" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization"
+curl -sS -i -X OPTIONS "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/transacciones" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: x-usuario-prueba"
