@@ -26,7 +26,8 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 |---|---|
 | Región | `eu-south-2` (España), ADR 0003. En el código, siempre `AWS_REGION` (nunca escrita a mano) |
 | Lambdas | Python 3.13, arm64 (Graviton, más barato), Powertools (capa gestionada por AWS) |
-| API | API Gateway **HTTP API** con authorizer JWT |
+| API | API Gateway **HTTP API** con authorizer JWT (`finanzas-cognito`) en todas las rutas |
+| Identidad | Cognito User Pool `finanzas-usuarios` (plan Lite, sin auto-registro, MFA TOTP opcional). Clientes `finanzas-web` (SRP, el del frontend) y `finanzas-pruebas` (solo `ADMIN_USER_PASSWORD_AUTH`, para la prueba E2E). La API recibe el **access token**; el usuario es su `sub` (`compartido/identidad.py`). ADR 0011 |
 | Datos | DynamoDB bajo demanda: `finanzas-datos` (tabla única con Streams) y `finanzas-idempotencia` |
 | Eventos | EventBridge, bus propio `finanzas-eventos` |
 | Frontend | React + Vite + TypeScript, `aws-amplify` (solo Auth). Sin Amplify Hosting |

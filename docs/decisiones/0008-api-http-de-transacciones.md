@@ -1,6 +1,6 @@
 # 0008: API HTTP de transacciones
 
-- **Estado:** aceptada
+- **Estado:** aceptada (la decisión 7 la sustituye el ADR 0011, etapa 3)
 - **Fecha:** 2026-12-03
 
 ## Contexto
@@ -23,8 +23,8 @@ La etapa 2 publica la primera API: el CRUD de transacciones. Hay que decidir el 
    - `type` es una URN (`urn:finanzas:problema:<codigo>`), que identifica el problema sin inventar un dominio.
    - El 400 incluye `errores` (campo y mensaje), todos a la vez.
    - Los mensajes nunca incluyen importes ni notas.
-6. **Validación en dos capas**: la **forma** en el borde (`entrada/peticion.py`: identidad, cabeceras, ruta, query, campos que faltan o sobran) y las **reglas** en el dominio (`DatosTransaccion`). Un ítem guardado que no cumple el dominio es un **500**, no un 400.
-7. **Identidad temporal**: cabecera `x-usuario-prueba` con un UUID v4. Sin ella, o con otro formato, 401. Se declara en el contrato como esquema de seguridad `apiKey`, para que en la etapa 3 baste con cambiarlo por el JWT.
+6. **Validación en dos capas**: la **forma** en el borde (`entrada/peticion.py`: cabeceras, ruta, query, campos que faltan o sobran) y las **reglas** en el dominio (`DatosTransaccion`). Un ítem guardado que no cumple el dominio es un **500**, no un 400. La identidad, desde la etapa 3, la comprueba `compartido/identidad.py` (ADR 0011).
+7. ~~**Identidad temporal**: cabecera `x-usuario-prueba` con un UUID v4. Sin ella, o con otro formato, 401. Se declara en el contrato como esquema de seguridad `apiKey`, para que en la etapa 3 baste con cambiarlo por el JWT.~~ **Sustituida por el ADR 0011** (etapa 3): authorizer JWT de Cognito y usuario desde `claims.sub`; la cabecera ya no existe.
 8. **Importes en céntimos enteros también en la API** (`importeCentimos`), nunca con decimales.
 
 ## Alternativas descartadas
@@ -36,7 +36,7 @@ La etapa 2 publica la primera API: el CRUD de transacciones. Hay que decidir el 
 - **Authorizer `AWS_IAM` mientras no hay Cognito** (`curl --aws-sigv4`): más seguro, pero es trabajo que se tira en la etapa 3. Se acepta el riesgo con throttling bajo y datos ficticios (decisión 6 de la etapa 2).
 
 ## Consecuencias
-- **Hasta la etapa 3, la API no tiene autenticación real**: cualquiera con la URL y un UUID puede escribir. Mitigaciones: throttling bajo, solo datos ficticios y no difundir la URL (el repositorio es privado; antes de hacerlo público, ver `docs/estado.md`).
+- *(Resuelto en la etapa 3, ADR 0011.)* **Hasta la etapa 3, la API no tiene autenticación real**: cualquiera con la URL y un UUID puede escribir. Mitigaciones: throttling bajo, solo datos ficticios y no difundir la URL (el repositorio es privado; antes de hacerlo público, ver `docs/estado.md`).
 - Los **429** del throttling y los fallos de integración los genera API Gateway con su propio formato (`{"message": ...}`). Está documentado en el contrato.
 - Powertools solo serializa el cuerpo a JSON con `content-type: application/json`. El handler serializa él mismo todas las respuestas (también las `problem+json`), y un test lo comprueba.
 - **Límites en el borde** (revisión de seguridad de la etapa 2): el cuerpo, como mucho 16 KB (una transacción válida ocupa unos 2 KB); como mucho 20 errores por respuesta, con los nombres de campo del cliente recortados a 64 caracteres; como mucho 10 etiquetas, contadas antes de normalizar. Así ni el trabajo de la Lambda ni el tamaño de la respuesta crecen con la petición. El cuerpo se lee con `decoded_body`, por si API Gateway lo entrega en base64.

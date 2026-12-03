@@ -1,6 +1,6 @@
 """Lectura y validación de la petición HTTP en el borde (CLAUDE.md, sección 4).
 
-Aquí se comprueba la **forma** de la entrada: identidad, cabeceras, parámetros de la ruta y
+Aquí se comprueba la **forma** de la entrada: cabeceras, parámetros de la ruta y
 de la query, que el cuerpo sea un objeto JSON y que no falten ni sobren campos. Las **reglas**
 (categoría según el tipo, importe máximo, etiquetas...) son del dominio.
 
@@ -18,10 +18,6 @@ from compartido.ids import es_uuid_v4
 from compartido.mes import Mes, MesInvalido
 from contextos.transacciones.dominio.datos_transaccion import DatosTransaccion
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
-
-# Identidad temporal de la etapa 2. En la etapa 3, el usuario sale siempre del token JWT:
-# event["requestContext"]["authorizer"]["jwt"]["claims"]["sub"].
-CABECERA_USUARIO = "x-usuario-prueba"
 
 _FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _ID_TRANSACCION = re.compile(r"[A-Za-z0-9-]{1,128}")
@@ -47,20 +43,9 @@ class PeticionInvalida(Exception):
         super().__init__("; ".join(campo for campo, _ in errores))
 
 
-class NoAutenticado(Exception):
-    """Falta la identidad o no es válida (401)."""
-
-
 def cabeceras_en_minusculas(cabeceras: Mapping[str, str] | None) -> dict[str, str]:
     """HTTP API ya entrega los nombres en minúsculas; esto lo garantiza en cualquier caso."""
     return {nombre.lower(): valor for nombre, valor in (cabeceras or {}).items()}
-
-
-def usuario(cabeceras: Mapping[str, str]) -> str:
-    valor = cabeceras.get(CABECERA_USUARIO)
-    if valor is None or not es_uuid_v4(valor):
-        raise NoAutenticado()
-    return valor
 
 
 def clave_de_idempotencia(cabeceras: Mapping[str, str]) -> str:

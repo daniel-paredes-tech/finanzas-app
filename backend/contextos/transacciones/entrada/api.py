@@ -8,7 +8,8 @@ reglas de negocio aquí.
 
 Observabilidad (CLAUDE.md 3.6) y privacidad (docs/producto.md):
 - Logger: JSON con `correlation_id` (el `requestId` de API Gateway). Nunca se registra el
-  evento (lleva importes y notas) ni la respuesta.
+  evento (lleva importes, notas y el token en `Authorization`) ni la respuesta. Un rechazo
+  de identidad deja un aviso con el motivo, sin el valor de ningún claim.
 - Tracer: X-Ray, **sin** guardar la respuesta en la traza (`capture_response=False`).
 - Metrics: `TransaccionesRegistradas`, solo cuando se registra de verdad (no en repeticiones).
 """
@@ -34,6 +35,7 @@ from aws_lambda_powertools.utilities.idempotency.exceptions import (
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from compartido.etag import FaltaIfMatch, etag
+from compartido.identidad import NoAutenticado, usuario_de_claims
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
 from contextos.transacciones.dominio.errores import (
     TransaccionInvalida,
@@ -60,6 +62,13 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
 
     def cabeceras() -> dict[str, str]:
         return peticion.cabeceras_en_minusculas(app.current_event.headers)
+
+    def usuario_del_token() -> str:
+        """El sub del access token que ha validado el authorizer JWT (ADR 0011).
+
+        Nunca de una cabecera: la x-usuario-prueba de la etapa 2 ya no existe.
+        """
+        return usuario_de_claims(app.current_event.request_context.authorizer.jwt_claim)
 
     # --- Idempotencia del POST (CLAUDE.md 3.5) -------------------------------------------
 
@@ -88,7 +97,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
 
     @app.get("/v1/transacciones")
     def listar_del_mes() -> Response[Any]:
-        usuario = peticion.usuario(cabeceras())
+        usuario = usuario_del_token()
         mes = peticion.mes_de_query(app.current_event.get_query_string_value("mes"))
         transacciones = dependencias.listar.ejecutar(
             usuario,
@@ -105,7 +114,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     @app.post("/v1/transacciones")
     def registrar_transaccion() -> Response[Any]:
         cabeceras_peticion = cabeceras()
-        usuario = peticion.usuario(cabeceras_peticion)
+        usuario = usuario_del_token()
         clave = peticion.clave_de_idempotencia(cabeceras_peticion)
         cuerpo = peticion.cuerpo_json(app.current_event.decoded_body)
         # Powertools usa el tiempo que le queda a la Lambda para caducar los "en curso".
@@ -120,7 +129,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
 
     @app.get("/v1/transacciones/<fecha>/<id_>")
     def obtener_transaccion(fecha: str, id_: str) -> Response[Any]:
-        usuario = peticion.usuario(cabeceras())
+        usuario = usuario_del_token()
         transaccion = dependencias.obtener.ejecutar(
             usuario, peticion.fecha_de_ruta(fecha), peticion.id_de_ruta(id_)
         )
@@ -129,7 +138,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     @app.put("/v1/transacciones/<fecha>/<id_>")
     def editar_transaccion(fecha: str, id_: str) -> Response[Any]:
         cabeceras_peticion = cabeceras()
-        usuario = peticion.usuario(cabeceras_peticion)
+        usuario = usuario_del_token()
         version = peticion.version_esperada(cabeceras_peticion)
         fecha_ruta = peticion.fecha_de_ruta(fecha)
         id_ruta = peticion.id_de_ruta(id_)
@@ -147,7 +156,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     @app.delete("/v1/transacciones/<fecha>/<id_>")
     def eliminar_transaccion(fecha: str, id_: str) -> Response[Any]:
         cabeceras_peticion = cabeceras()
-        usuario = peticion.usuario(cabeceras_peticion)
+        usuario = usuario_del_token()
         version = peticion.version_esperada(cabeceras_peticion)
         dependencias.eliminar.ejecutar(
             usuario, peticion.fecha_de_ruta(fecha), peticion.id_de_ruta(id_), version
@@ -166,6 +175,12 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     def transaccion_invalida(error: TransaccionInvalida) -> Response[Any]:
         return _problema(problema_de_validacion(error))
 
+    def no_autenticado(error: NoAutenticado) -> Response[Any]:
+        # El authorizer ya rechazó lo que no es un token válido: si se llega aquí, el token es
+        # del pool pero no sirve (p. ej. un ID token). Solo el motivo, nunca el claim.
+        logger.warning("Identidad rechazada", motivo=error.motivo)
+        return _problema(Problema(TipoDeProblema.NO_AUTENTICADO))
+
     def error_interno(_: Exception) -> Response[Any]:
         # La traza va al log (con el correlation_id) para poder investigar; al cliente, solo
         # un 500 genérico. Los mensajes de nuestras excepciones no llevan datos personales.
@@ -174,6 +189,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
 
     app.exception_handler(peticion.PeticionInvalida)(peticion_invalida)
     app.exception_handler(TransaccionInvalida)(transaccion_invalida)
+    app.exception_handler(NoAutenticado)(no_autenticado)
     for tipo_error, tipo_problema in _PROBLEMA_DE_CADA_ERROR.items():
         app.exception_handler(tipo_error)(_responder_con(tipo_problema))
     # Powertools no aplica el manejador de Exception a una ruta inexistente (usa el de
@@ -185,7 +201,6 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
 
 # Errores que se responden siempre igual: solo cambia el tipo de problema.
 _PROBLEMA_DE_CADA_ERROR: dict[type[Exception], TipoDeProblema] = {
-    peticion.NoAutenticado: TipoDeProblema.NO_AUTENTICADO,
     FaltaIfMatch: TipoDeProblema.FALTA_IF_MATCH,
     TransaccionNoEncontrada: TipoDeProblema.NO_ENCONTRADA,
     NotFoundError: TipoDeProblema.NO_ENCONTRADA,  # ruta que no existe

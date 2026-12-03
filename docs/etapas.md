@@ -33,7 +33,9 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 ### Etapa 3 — Cognito
 1. User Pool (login con email, sin auto-registro) y App Client público con SRP.
 2. Authorizer JWT en todas las rutas. Eliminar la cabecera temporal.
-3. Crear mi usuario, obtener token desde la CLI y probar: sin token, 401; con token, solo mis datos. La contraseña temporal **no** va a `docs/comandos/` (usa `<CONTRASEÑA_TEMPORAL>`).
+3. Crear dos usuarios de prueba, obtener sus tokens desde la CLI y probar: sin token, 401; con token, solo los datos propios (la usuaria B no alcanza los de A). Ninguna contraseña va a `docs/comandos/` (usa `<CONTRASEÑA_TEMPORAL>`). *El usuario del propietario pasa a la etapa 4 (decisión del 2026-12-03).*
+
+**Terminado cuando:** las 5 rutas tienen el authorizer (`get-routes`) y, sin token, responde API Gateway con 401 en todas; con el ID token, 401 de la Lambda; `x-usuario-prueba` no da identidad ni pasa CORS; la usuaria B no alcanza los datos de A (404 al leer, editar y borrar, y fuera de su listado); y todo lo de la etapa 2 sigue funcionando con token.
 
 ### Etapa 4 — Frontend y registro en 5 segundos
 0. **Antes de empezar: decidir el ADR 0005** (creación de transacciones desde otros contextos). Plantillas es el primer contexto que crea transacciones.
@@ -42,8 +44,9 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 3. Pantalla principal: botones de plantillas (un toque = movimiento registrado), formulario rápido con valores por defecto, lista del mes con filtros por etiqueta y método de pago.
 4. S3 privado + CloudFront con OAC, errores 403/404 → `/index.html`, `scripts/deploy-frontend.sh`, CORS.
 5. ESLint configurado en `frontend/` (el hook de calidad lo usa en cuanto existe).
+6. **Mi usuario** (movido desde la etapa 3): `aws cognito-idp admin-create-user --user-pool-id eu-south-2_EVKzVxutg --username <EMAIL> --user-attributes Name=email,Value=<EMAIL> Name=email_verified,Value=true --desired-delivery-mediums EMAIL --profile finanzas` (invitación en español con la contraseña temporal; el email no se escribe en `docs/`) y la contraseña definitiva elegida en el propio login de la web (reto `NEW_PASSWORD_REQUIRED`, que Amplify atiende). Login con el cliente `finanzas-web` (SRP), reto TOTP para quien active el MFA y pantalla para activarlo (`setUpTOTP`). ADR 0011.
 
-**Terminado cuando:** registro un gasto desde una plantilla en un toque y un doble toque rápido no lo duplica.
+**Terminado cuando:** entro con mi usuario desde la web, registro un gasto desde una plantilla en un toque y un doble toque rápido no lo duplica.
 
 ### Etapa 5 — Eventos y resumen mensual
 1. Contratos de los eventos y tests de contrato.
