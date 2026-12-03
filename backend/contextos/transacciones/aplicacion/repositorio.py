@@ -1,0 +1,57 @@
+"""Puerto del repositorio de transacciones: lo que los casos de uso necesitan guardar y leer.
+
+Es una interfaz (`Protocol`), no una implementación: el adaptador de DynamoDB vive en
+`infraestructura/` y los tests usan uno en memoria. Cambiar de base de datos = escribir otro
+adaptador que cumpla este contrato (CLAUDE.md 3.3).
+
+Todas las operaciones reciben el `usuario_id`: una transacción de otra persona es, a todos
+los efectos, una que no existe.
+"""
+
+from datetime import date
+from typing import Protocol
+
+from compartido.mes import Mes
+from contextos.transacciones.dominio.transaccion import Transaccion
+
+
+class RepositorioDeTransacciones(Protocol):
+    def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
+        """Guarda una transacción nueva.
+
+        Lanza `TransaccionYaExiste` si ya hay una con esa fecha e id: crear dos veces no
+        duplica (CLAUDE.md 3.5).
+        """
+        ...
+
+    def obtener(self, usuario_id: str, fecha: date, id_: str) -> Transaccion | None:
+        """La transacción con esa fecha e id, o None si no existe."""
+        ...
+
+    def guardar_edicion(
+        self,
+        usuario_id: str,
+        fecha_anterior: date,
+        transaccion: Transaccion,
+        version_esperada: int,
+    ) -> None:
+        """Sustituye la transacción guardada en `fecha_anterior` por `transaccion`.
+
+        Solo si la guardada sigue en `version_esperada` (bloqueo optimista). Si la fecha
+        cambia, la mueve de forma atómica: la vieja desaparece y la nueva aparece (ADR 0002).
+
+        Lanza `TransaccionNoEncontrada`, `VersionDistinta` o, si al moverla la ruta nueva ya
+        está ocupada, `TransaccionYaExiste`.
+        """
+        ...
+
+    def eliminar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+        """Elimina la transacción si sigue en `version_esperada`.
+
+        Lanza `TransaccionNoEncontrada` o `VersionDistinta`.
+        """
+        ...
+
+    def listar_mes(self, usuario_id: str, mes: Mes) -> list[Transaccion]:
+        """Todas las transacciones del mes, en cualquier orden."""
+        ...

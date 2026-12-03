@@ -1,0 +1,71 @@
+"""Repositorio falso en memoria para los tests de los casos de uso.
+
+Imita las reglas del puerto (escrituras condicionales, bloqueo optimista, mover al cambiar
+la fecha) sin AWS. El adaptador de DynamoDB pasa los mismos tests de comportamiento del
+puerto en tests/integracion/, así que este falso no puede desviarse sin que se note.
+"""
+
+from datetime import date
+
+from compartido.mes import Mes
+from contextos.transacciones.dominio.errores import (
+    TransaccionNoEncontrada,
+    TransaccionYaExiste,
+    VersionDistinta,
+)
+from contextos.transacciones.dominio.transaccion import Transaccion
+
+Clave = tuple[str, date, str]  # (usuario_id, fecha, id)
+
+
+class RepositorioEnMemoria:
+    def __init__(self) -> None:
+        self.items: dict[Clave, Transaccion] = {}
+        self.escrituras = 0
+
+    def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
+        clave = (usuario_id, transaccion.fecha, transaccion.id)
+        if clave in self.items:
+            raise TransaccionYaExiste()
+        self.items[clave] = transaccion
+        self.escrituras += 1
+
+    def obtener(self, usuario_id: str, fecha: date, id_: str) -> Transaccion | None:
+        return self.items.get((usuario_id, fecha, id_))
+
+    def guardar_edicion(
+        self,
+        usuario_id: str,
+        fecha_anterior: date,
+        transaccion: Transaccion,
+        version_esperada: int,
+    ) -> None:
+        anterior = (usuario_id, fecha_anterior, transaccion.id)
+        self._comprobar_version(anterior, version_esperada)
+        nueva = (usuario_id, transaccion.fecha, transaccion.id)
+        if nueva != anterior and nueva in self.items:
+            raise TransaccionYaExiste()
+        del self.items[anterior]
+        self.items[nueva] = transaccion
+        self.escrituras += 1
+
+    def eliminar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+        clave = (usuario_id, fecha, id_)
+        self._comprobar_version(clave, version_esperada)
+        del self.items[clave]
+        self.escrituras += 1
+
+    def listar_mes(self, usuario_id: str, mes: Mes) -> list[Transaccion]:
+        # Como un Query por prefijo de SK: orden ascendente por (fecha, id).
+        return [
+            t
+            for (usuario, fecha, _), t in sorted(self.items.items(), key=lambda par: par[0])
+            if usuario == usuario_id and mes.contiene(fecha)
+        ]
+
+    def _comprobar_version(self, clave: Clave, version_esperada: int) -> None:
+        actual = self.items.get(clave)
+        if actual is None:
+            raise TransaccionNoEncontrada()
+        if actual.version != version_esperada:
+            raise VersionDistinta()
