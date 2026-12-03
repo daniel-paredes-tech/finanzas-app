@@ -116,3 +116,22 @@ aws cognito-idp admin-create-user --user-pool-id eu-south-2_EVKzVxutg --username
 aws cognito-idp admin-create-user --user-pool-id eu-south-2_EVKzVxutg --username prueba-b@example.com --user-attributes Name=email,Value=prueba-b@example.com --message-action SUPPRESS --profile finanzas --query 'User.{Sub:Attributes[?Name==`sub`]|[0].Value,Estado:UserStatus}' --output json
 # → Los sub NO son UUID v4 (versión 7 y, en uno, variante "f"): por eso compartido/identidad.py
 #   solo exige forma de UUID.
+
+# ---------------------------------------------------------------------------
+# 5. Limpieza de datos ficticios de la etapa 2 (solo lectura: no había nada que borrar)
+# ---------------------------------------------------------------------------
+# Sin filtro: el guardián da un falso positivo con begins_with(...) entre comillas. La tabla es
+# diminuta; se leen solo las claves. Resultado: SISTEMA/CONFIG y SISTEMA/MIGRACION#0001.
+aws dynamodb scan --table-name finanzas-datos --projection-expression 'PK,SK' --profile finanzas --output text --query 'Items[].[PK.S,SK.S]'
+
+# ---------------------------------------------------------------------------
+# 6. Prueba de extremo a extremo (criterio de "terminado"): 41/41, dos veces
+# ---------------------------------------------------------------------------
+API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POOL_ID=eu-south-2_EVKzVxutg COGNITO_CLIENTE_PRUEBAS_ID=3a1c7839i5pnvgeejjh5qk07mk scripts/probar-api-transacciones.sh
+# Después: la tabla, otra vez solo con SISTEMA; los usuarios de prueba, CONFIRMED.
+aws cognito-idp list-users --user-pool-id eu-south-2_EVKzVxutg --profile finanzas --query 'Users[].[Attributes[?Name==`email`]|[0].Value,UserStatus,Enabled]' --output text
+# Ni tokens (todo JWT empieza por eyJ) ni emails en los logs de las pruebas. Los de acceso de
+# la API llegan con minutos de retraso: comprobarlos más tarde.
+DESDE="$(date -v-20M +%s)000"
+aws logs filter-log-events --log-group-name /aws/lambda/finanzas-transacciones-api --start-time "$DESDE" --filter-pattern '"eyJ"' --profile finanzas --query 'length(events)' --output text
+aws logs filter-log-events --log-group-name /aws/apigateway/finanzas-api --start-time "$DESDE" --filter-pattern '"eyJ"' --profile finanzas --query 'length(events)' --output text

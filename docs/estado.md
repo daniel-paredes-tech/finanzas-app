@@ -171,7 +171,7 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
 1. [x] **Contrato:** `openapi.yaml` con `bearerAuth` (JWT) en lugar de `usuarioPrueba`; 401 con formato de API Gateway o `problem+json`. `docs/api.md`.
 2. [x] **Tests que fallan:** `usuario()` solo desde los claims; 401 con `x-usuario-prueba` sin JWT, sin claims, con `sub` sin forma de UUID y con `token_use` distinto de `access`. `eventos_http.py` con claims. Tests de contrato.
 3. [x] **Código:** `usuario(evento)` desde los claims, borrar `CABECERA_USUARIO`. `make lint test contratos`.
-4. [ ] **AWS** (con confirmación y `/registrar-recurso`):
+4. [x] **AWS** (con confirmación y `/registrar-recurso`). Hecho salvo el usuario del propietario (4h):
    - a. User Pool `finanzas-usuarios`: login con email, `AllowAdminCreateUserOnly`, plan LITE, política de contraseñas de arriba, MFA `OPTIONAL` solo TOTP, recuperación por email verificado, protección contra borrado, sin dominio gestionado.
    - b. App Client `finanzas-web`: sin secreto, SRP y refresh, `PreventUserExistenceErrors`, revocación de tokens, access 60 min, refresh 30 días.
    - c. App Client `finanzas-pruebas`: solo `ALLOW_ADMIN_USER_PASSWORD_AUTH` y refresh.
@@ -180,8 +180,9 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
    - f. CORS: quitar `x-usuario-prueba`, añadir `authorization`.
    - g. Lambda: código nuevo, comprobado con `CodeSha256` (después del authorizer).
    - h. Usuarios: dos de prueba y el del propietario (`<EMAIL>`, `<CONTRASEÑA_TEMPORAL>`), sin MFA. Los usuarios son datos: no van al registro para Terraform.
-5. [ ] **Limpieza:** contar ítems `USER#` ficticios de la etapa 2 (`scan` de solo lectura) y borrarlos si queda alguno.
-6. [ ] **E2E:** `probar-api-transacciones.sh` con tokens: las 29 comprobaciones con `Authorization: Bearer`; 401 sin token, solo con `x-usuario-prueba`, con ID token y con firma manipulada; aislamiento entre las usuarias A y B (404 y fuera del listado). Dos ejecuciones y prueba manual con la cuenta del propietario.
+     - **Pendiente:** el usuario del propietario, pospuesto por decisión suya (2026-12-03). El criterio de "terminado" de `docs/etapas.md` lo exige: crearlo antes de `/cerrar-etapa` (comandos en `docs/comandos/etapa-3.sh`, en otra terminal y con `read -rs`) o decidir moverlo a la etapa 4.
+5. [x] **Limpieza:** (2026-12-03: ningún ítem `USER#` en `finanzas-datos`, solo `SISTEMA`.) contar ítems `USER#` ficticios de la etapa 2 (`scan` de solo lectura) y borrarlos si queda alguno.
+6. [x] **E2E:** (2026-12-03: **41/41 dos veces**, tabla limpia después, sin tokens ni emails en los logs de la Lambda; falta la prueba manual con la cuenta del propietario, ver 4h.) `probar-api-transacciones.sh` con tokens: las 29 comprobaciones con `Authorization: Bearer`; 401 sin token, solo con `x-usuario-prueba`, con ID token y con firma manipulada; aislamiento entre las usuarias A y B (404 y fuera del listado). Dos ejecuciones y prueba manual con la cuenta del propietario.
 7. [ ] **Aviso de commit** (los hace el usuario).
 
 **ADRs:** 0011 (autenticación con Cognito: plan Lite, dos clientes, access frente a ID token, `token_use`, duración de tokens, MFA, contraseñas, sin `LeadingKeys` por usuario, token revocado válido hasta caducar); 0008, decisión 7 sustituida por la 0011.
