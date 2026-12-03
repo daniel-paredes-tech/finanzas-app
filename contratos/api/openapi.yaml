@@ -1,0 +1,596 @@
+openapi: 3.1.0
+
+info:
+  title: finanzas-app API
+  version: 1.0.0
+  description: |
+    API de finanzas-app. Este contrato se escribe **antes** que el código (CLAUDE.md, sección 6)
+    y es lo único que comparten el frontend y el backend. Ver `docs/api.md`.
+
+    **Importes:** siempre en céntimos enteros (`importeCentimos`), nunca con decimales.
+
+    **Concurrencia (bloqueo optimista, CLAUDE.md 3.4):** los `GET` de un recurso devuelven su
+    versión en la cabecera `ETag` (`"3"`). `PUT` y `DELETE` exigen `If-Match` con ese valor:
+    sin `If-Match`, **428**; con una versión que ya no es la actual, **412**.
+
+    **Idempotencia (CLAUDE.md 3.5):** los `POST` exigen `Idempotency-Key` (UUID v4). La misma
+    clave con el mismo cuerpo devuelve la respuesta guardada (24 h); con otro cuerpo, **422**.
+
+    **Errores:** formato RFC 9457 (`application/problem+json`). Excepción: los **429** del
+    throttling y los fallos de integración los genera API Gateway con su propio formato
+    (`{"message": "..."}`), antes de llegar a la Lambda.
+
+servers:
+  - url: https://{apiId}.execute-api.eu-south-2.amazonaws.com
+    variables:
+      apiId:
+        default: api-id
+        description: ID de la HTTP API (`docs/registro-recursos.md`).
+
+# Identidad temporal hasta la etapa 3, que la sustituye por un authorizer JWT de Cognito.
+security:
+  - usuarioPrueba: []
+
+tags:
+  - name: transacciones
+    description: Gastos e ingresos (contexto `transacciones`).
+
+paths:
+  /v1/transacciones:
+    get:
+      tags: [transacciones]
+      operationId: listarTransaccionesDelMes
+      summary: Lista las transacciones de un mes, de la más reciente a la más antigua.
+      description: |
+        Devuelve el mes completo, sin paginación: un mes de movimientos personales es pequeño.
+        Cada elemento lleva su `version`, que es el valor que el cliente debe enviar en
+        `If-Match` para editarlo o borrarlo.
+      parameters:
+        - name: mes
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Mes"
+        - name: etiqueta
+          in: query
+          required: false
+          description: Solo las transacciones con esta etiqueta. Se normaliza igual que al guardar.
+          schema:
+            $ref: "#/components/schemas/EtiquetaEntrada"
+        - name: metodoPago
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/MetodoPago"
+      responses:
+        "200":
+          description: Transacciones del mes (puede ser una lista vacía).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDeTransacciones"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    post:
+      tags: [transacciones]
+      operationId: registrarTransaccion
+      summary: Registra un gasto o un ingreso.
+      description: |
+        El `id` lo genera el cliente (UUID v4): crear dos veces la misma transacción no la
+        duplica. Si ya existe una transacción con ese `id` y la petición no es una repetición
+        de la misma `Idempotency-Key`, la respuesta es **409**.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransaccionNueva"
+      responses:
+        "201":
+          description: Transacción registrada (o la respuesta guardada de una repetición).
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaccion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/Conflicto"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/transacciones/{fecha}/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Fecha"
+      - $ref: "#/components/parameters/Id"
+
+    get:
+      tags: [transacciones]
+      operationId: obtenerTransaccion
+      summary: Devuelve una transacción con su versión en `ETag`.
+      responses:
+        "200":
+          description: La transacción.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaccion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    put:
+      tags: [transacciones]
+      operationId: editarTransaccion
+      summary: Sustituye los datos de una transacción.
+      description: |
+        Sustitución completa: el cuerpo lleva todos los datos, no solo los que cambian.
+
+        Si la `fecha` del cuerpo es distinta de la de la ruta, la transacción **se mueve**
+        (ADR 0002): conserva su `id`, la respuesta lleva `Location` con la ruta nueva y la
+        ruta vieja deja de existir (404).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatosTransaccion"
+      responses:
+        "200":
+          description: Transacción editada, con su versión nueva en `ETag`.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+              description: Solo si la fecha ha cambiado. La ruta nueva de la transacción.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaccion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "409":
+          $ref: "#/components/responses/Conflicto"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    delete:
+      tags: [transacciones]
+      operationId: eliminarTransaccion
+      summary: Elimina una transacción.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Eliminada.
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+components:
+  securitySchemes:
+    usuarioPrueba:
+      type: apiKey
+      in: header
+      name: x-usuario-prueba
+      description: |
+        **Temporal (etapa 2).** UUID v4 que hace de identificador del usuario mientras no hay
+        login. Se elimina en la etapa 3, donde el usuario sale siempre del token JWT
+        (`claims.sub`). Solo datos ficticios mientras exista.
+
+  parameters:
+    Fecha:
+      name: fecha
+      in: path
+      required: true
+      description: Fecha actual de la transacción (la de su ruta).
+      schema:
+        $ref: "#/components/schemas/Fecha"
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID v4 nuevo por cada operación lógica; el mismo en sus reintentos.
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        El `ETag` de la última lectura (`"3"`). Sin esta cabecera, **428**. No se admiten `*`,
+        ETags débiles (`W/"3"`) ni listas: darían 400, porque `*` se saltaría el bloqueo.
+      schema:
+        $ref: "#/components/schemas/ETag"
+
+  headers:
+    ETag:
+      description: Versión de la transacción (bloqueo optimista), entre comillas.
+      schema:
+        $ref: "#/components/schemas/ETag"
+    Location:
+      description: Ruta de la transacción, `/v1/transacciones/{fecha}/{id}`.
+      schema:
+        type: string
+        pattern: "^/v1/transacciones/[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9a-f-]{36}$"
+
+  responses:
+    Validacion:
+      description: La petición no es válida. `errores` dice qué campo y por qué.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    NoEncontrada:
+      description: No existe (o no es de este usuario).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    Conflicto:
+      description: |
+        Ya existe una transacción con ese `id` (o con su ruta nueva, al moverla), o hay otra
+        petición en curso con la misma `Idempotency-Key`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    VersionDistinta:
+      description: El `If-Match` no es la versión actual. Hay que volver a leer y reintentar.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    ClaveDeIdempotenciaReutilizada:
+      description: La `Idempotency-Key` ya se usó con un cuerpo distinto.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    FaltaIfMatch:
+      description: Falta la cabecera `If-Match`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    DemasiadasPeticiones:
+      description: Throttling de API Gateway. Lo genera API Gateway con su propio formato.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MensajeDeApiGateway"
+    ErrorInterno:
+      description: |
+        Error no previsto. Si lo genera la Lambda, `problem+json`; si falla la integración,
+        API Gateway responde con su propio formato.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MensajeDeApiGateway"
+
+  schemas:
+    # --- Tipos básicos -------------------------------------------------------------
+    Uuid:
+      type: string
+      description: UUID v4 en forma canónica (minúsculas y con guiones).
+      pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    Fecha:
+      type: string
+      format: date
+      description: Fecha local del usuario, sin hora (`docs/modelo-datos.md`).
+      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    Mes:
+      type: string
+      pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+      examples: ["2026-12"]
+    Instante:
+      type: string
+      format: date-time
+      description: ISO 8601 en UTC con `Z`.
+      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    ETag:
+      type: string
+      pattern: '^"[1-9][0-9]*"$'
+      examples: ['"3"']
+
+    # --- Listas del dominio (docs/modelo-datos.md) --------------------------------
+    Tipo:
+      type: string
+      enum: [GASTO, INGRESO]
+    CategoriaGasto:
+      type: string
+      enum:
+        - VIVIENDA
+        - SUMINISTROS
+        - ALIMENTACION
+        - RESTAURANTES
+        - TRANSPORTE
+        - SALUD
+        - OCIO
+        - ROPA
+        - SUSCRIPCIONES
+        - EDUCACION
+        - REGALOS
+        - OTROS_GASTOS
+    CategoriaIngreso:
+      type: string
+      enum: [NOMINA, FREELANCE, VENTAS, REGALOS_RECIBIDOS, OTROS_INGRESOS]
+    MetodoPago:
+      type: string
+      enum: [EFECTIVO, TARJETA, BIZUM, TRANSFERENCIA]
+    NaturalezaGasto:
+      type: string
+      enum: [FIJO, VARIABLE]
+    Origen:
+      type: string
+      enum: [MANUAL, PLANTILLA, RECURRENTE, TICKET, IMPORTACION]
+    ImporteCentimos:
+      type: integer
+      description: Importe en céntimos, mayor que 0 y como máximo 1.000.000,00 €.
+      minimum: 1
+      maximum: 100000000
+    EtiquetaEntrada:
+      type: string
+      description: |
+        Como la escribe la persona. Se normaliza al guardar: sin espacios al principio y al
+        final, en minúsculas, sin `#` inicial y con los espacios interiores como guiones.
+        Después debe cumplir el formato de `Etiqueta` (si no, 400).
+      minLength: 1
+      maxLength: 40
+      examples: ["#Viaje Lisboa"]
+    Etiqueta:
+      type: string
+      description: Etiqueta normalizada.
+      pattern: "^[a-z0-9ñáéíóúü-]{1,30}$"
+      examples: ["viaje-lisboa"]
+    Nota:
+      type: string
+      maxLength: 500
+
+    # --- Cuerpos -------------------------------------------------------------------
+    CamposTransaccion:
+      type: object
+      description: |
+        Campos que escribe el cliente, al registrar y al editar. Un gasto lleva
+        `naturalezaGasto` y una categoría de gasto; un ingreso, una categoría de ingreso y
+        ninguna `naturalezaGasto`.
+
+        No lleva `additionalProperties: false` a propósito: JSON Schema evalúa cada subesquema
+        de un `allOf` por separado, y eso rechazaría el `id` de `TransaccionNueva`. Los cuerpos
+        que lo usan cierran la lista con `unevaluatedProperties: false`, que sí tiene en cuenta
+        lo evaluado en sus subesquemas.
+      required: [fecha, tipo, importeCentimos, categoria, metodoPago]
+      properties:
+        fecha:
+          $ref: "#/components/schemas/Fecha"
+        tipo:
+          $ref: "#/components/schemas/Tipo"
+        importeCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        categoria:
+          type: string
+        metodoPago:
+          $ref: "#/components/schemas/MetodoPago"
+        naturalezaGasto:
+          oneOf:
+            - $ref: "#/components/schemas/NaturalezaGasto"
+            - type: "null"
+        etiquetas:
+          type: array
+          maxItems: 10
+          default: []
+          items:
+            $ref: "#/components/schemas/EtiquetaEntrada"
+        nota:
+          oneOf:
+            - $ref: "#/components/schemas/Nota"
+            - type: "null"
+      allOf:
+        - if:
+            properties:
+              tipo:
+                const: GASTO
+          then:
+            required: [naturalezaGasto]
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaGasto"
+              naturalezaGasto:
+                $ref: "#/components/schemas/NaturalezaGasto"
+        - if:
+            properties:
+              tipo:
+                const: INGRESO
+          then:
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaIngreso"
+              naturalezaGasto:
+                type: "null"
+
+    DatosTransaccion:
+      description: Cuerpo del `PUT`. Sustitución completa.
+      allOf:
+        - $ref: "#/components/schemas/CamposTransaccion"
+      unevaluatedProperties: false
+
+    TransaccionNueva:
+      description: Cuerpo del `POST`. Los campos más el `id`, que genera el cliente.
+      allOf:
+        - $ref: "#/components/schemas/CamposTransaccion"
+      type: object
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+      unevaluatedProperties: false
+
+    # --- Respuestas ----------------------------------------------------------------
+    Transaccion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - fecha
+        - tipo
+        - importeCentimos
+        - categoria
+        - metodoPago
+        - naturalezaGasto
+        - etiquetas
+        - nota
+        - origen
+        - version
+        - creadoEn
+        - actualizadoEn
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        fecha:
+          $ref: "#/components/schemas/Fecha"
+        tipo:
+          $ref: "#/components/schemas/Tipo"
+        importeCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        categoria:
+          oneOf:
+            - $ref: "#/components/schemas/CategoriaGasto"
+            - $ref: "#/components/schemas/CategoriaIngreso"
+        metodoPago:
+          $ref: "#/components/schemas/MetodoPago"
+        naturalezaGasto:
+          description: '`null` en los ingresos.'
+          oneOf:
+            - $ref: "#/components/schemas/NaturalezaGasto"
+            - type: "null"
+        etiquetas:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Etiqueta"
+        nota:
+          oneOf:
+            - $ref: "#/components/schemas/Nota"
+            - type: "null"
+        origen:
+          $ref: "#/components/schemas/Origen"
+        version:
+          type: integer
+          minimum: 1
+          description: Lo mismo que el `ETag`, sin comillas.
+        creadoEn:
+          $ref: "#/components/schemas/Instante"
+        actualizadoEn:
+          $ref: "#/components/schemas/Instante"
+
+    ListaDeTransacciones:
+      type: object
+      additionalProperties: false
+      required: [mes, transacciones]
+      properties:
+        mes:
+          $ref: "#/components/schemas/Mes"
+        transacciones:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaccion"
+
+    Problema:
+      type: object
+      description: RFC 9457. `type` identifica el problema; `title` es su descripción fija.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          enum:
+            - urn:finanzas:problema:validacion
+            - urn:finanzas:problema:no-encontrada
+            - urn:finanzas:problema:conflicto
+            - urn:finanzas:problema:peticion-en-curso
+            - urn:finanzas:problema:version-distinta
+            - urn:finanzas:problema:clave-de-idempotencia-reutilizada
+            - urn:finanzas:problema:falta-if-match
+            - urn:finanzas:problema:error-interno
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        errores:
+          type: array
+          description: Solo en `validacion`. Un elemento por campo con problemas.
+          items:
+            type: object
+            additionalProperties: false
+            required: [campo, mensaje]
+            properties:
+              campo:
+                type: string
+                description: Ruta del campo (`importeCentimos`, `etiquetas[2]`, `If-Match`).
+              mensaje:
+                type: string
+
+    MensajeDeApiGateway:
+      type: object
+      description: Formato propio de API Gateway (429, fallos de integración).
+      required: [message]
+      properties:
+        message:
+          type: string

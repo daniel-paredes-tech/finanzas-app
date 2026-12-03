@@ -22,7 +22,8 @@ CODIGO  := compartido contextos migraciones tests
 # Carpetas de tests que todavía pueden estar vacías. pytest devuelve 5 cuando no encuentra
 # ningún test: en estas carpetas eso es solo un aviso. Cuando una carpeta reciba su primer
 # test, se quita de aquí, y desde entonces quedarse sin tests en ella es un fallo.
-PERMITIR_SIN_TESTS ?= tests/contratos
+# Vacía desde la etapa 2: todas las carpetas tienen tests.
+PERMITIR_SIN_TESTS ?=
 
 # Ejecuta pytest carpeta a carpeta para aplicar PERMITIR_SIN_TESTS a cada una por separado.
 # Sigue con las demás aunque una falle, y termina con error si alguna ha fallado.

@@ -574,6 +574,17 @@ url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496a
 sha256 = "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274"
 
 [[packages]]
+name = "types-jsonschema"
+version = "4.26.0.20261006"
+
+[[packages.wheels]]
+name = "types_jsonschema-4.26.0.20261006-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/8b/a0/4f2e3c0dc3d5cad958006f2e0307065cc8fe4fbf0393ff0b69d55ee9bbe5/types_jsonschema-4.26.0.20261006-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "29301f4e65e3928540cdf5e23ad716e38bb0c0b416a48dada213edd3d70206ec"
+
+[[packages]]
 name = "types-pyyaml"
 version = "6.0.12.20261122"
 
