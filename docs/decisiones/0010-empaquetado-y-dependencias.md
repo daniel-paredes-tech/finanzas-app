@@ -37,5 +37,5 @@ La etapa 2 despliega la primera Lambda (`finanzas-transacciones-api`). Hay que d
 - **`pip lock` y la instalación desde `pylock.toml` son experimentales en pip.** Por eso pip va fijado; si una versión futura los cambia o los quita, la alternativa es `pip-tools` con un archivo `.in`.
 - **El bloqueo vale para macOS arm64 y Python 3.13** (el equipo de desarrollo). Un CI en Linux necesitaría su propio bloqueo; las Lambdas no lo usan.
 - **Al cambiar de versión de Powertools hay que tocar tres cosas a la vez**: el ARN de la capa en la función, el `==` de `pyproject.toml` y `make bloquear`.
-- **La versión de boto3 del runtime no la controlamos.** Al crear la primera Lambda se compara con la de desarrollo (pendiente de `docs/estado.md`).
+- **La versión de boto3 del runtime no la controlamos.** La Lambda la registra en cada arranque en frío (log "Arranque en frío"). El 2026-12-03 era la 1.42.97, por detrás de la de desarrollo (1.44.16). Se alineó desarrollo con el runtime: si desarrollo va por delante, los tests podrían usar una API que la Lambda no tiene. Si AWS actualiza el runtime, se actualiza el `==` y se ejecuta `make bloquear`.
 - **Cada contexto se empaqueta por separado** (`CONTEXTO=...`). Las Lambdas de un mismo contexto comparten zip y se distinguen por el handler.
