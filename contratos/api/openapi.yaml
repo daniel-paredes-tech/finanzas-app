@@ -71,6 +71,8 @@ paths:
                 $ref: "#/components/schemas/ListaDeTransacciones"
         "400":
           $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
         "429":
           $ref: "#/components/responses/DemasiadasPeticiones"
         "500":
@@ -110,6 +112,8 @@ paths:
           $ref: "#/components/responses/Conflicto"
         "422":
           $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
         "429":
           $ref: "#/components/responses/DemasiadasPeticiones"
         "500":
@@ -138,6 +142,8 @@ paths:
           $ref: "#/components/responses/Validacion"
         "404":
           $ref: "#/components/responses/NoEncontrada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
         "429":
           $ref: "#/components/responses/DemasiadasPeticiones"
         "500":
@@ -184,6 +190,8 @@ paths:
           $ref: "#/components/responses/VersionDistinta"
         "428":
           $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
         "429":
           $ref: "#/components/responses/DemasiadasPeticiones"
         "500":
@@ -206,6 +214,8 @@ paths:
           $ref: "#/components/responses/VersionDistinta"
         "428":
           $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
         "429":
           $ref: "#/components/responses/DemasiadasPeticiones"
         "500":
@@ -235,7 +245,7 @@ components:
       in: path
       required: true
       schema:
-        $ref: "#/components/schemas/Uuid"
+        $ref: "#/components/schemas/IdTransaccion"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -262,9 +272,17 @@ components:
       description: Ruta de la transacción, `/v1/transacciones/{fecha}/{id}`.
       schema:
         type: string
-        pattern: "^/v1/transacciones/[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9a-f-]{36}$"
+        pattern: "^/v1/transacciones/[0-9]{4}-[0-9]{2}-[0-9]{2}/[A-Za-z0-9-]{1,128}$"
 
   responses:
+    NoAutenticado:
+      description: |
+        Falta la identidad o no es válida. En la etapa 2, la cabecera `x-usuario-prueba`
+        (UUID v4); desde la etapa 3, el token JWT (entonces lo responde API Gateway).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
     Validacion:
       description: La petición no es válida. `errores` dice qué campo y por qué.
       content:
@@ -327,6 +345,13 @@ components:
       type: string
       description: UUID v4 en forma canónica (minúsculas y con guiones).
       pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    IdTransaccion:
+      type: string
+      description: |
+        Id de una transacción. Las que crea la API son UUID v4 (`Uuid`); las que llegarán
+        de otros contextos (ADR 0005) usan ids deterministas, como `REC-<id>-<YYYY-MM>`.
+        Nunca llevan `#`, que separa las partes de la clave en DynamoDB.
+      pattern: "^[A-Za-z0-9-]{1,128}$"
     Fecha:
       type: string
       format: date
@@ -498,7 +523,7 @@ components:
         - actualizadoEn
       properties:
         id:
-          $ref: "#/components/schemas/Uuid"
+          $ref: "#/components/schemas/IdTransaccion"
         fecha:
           $ref: "#/components/schemas/Fecha"
         tipo:
@@ -558,6 +583,7 @@ components:
           type: string
           enum:
             - urn:finanzas:problema:validacion
+            - urn:finanzas:problema:no-autenticado
             - urn:finanzas:problema:no-encontrada
             - urn:finanzas:problema:conflicto
             - urn:finanzas:problema:peticion-en-curso

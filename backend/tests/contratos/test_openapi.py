@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from openapi_spec_validator import validate
 
-# La firma del fixture errores_de_esquema (conftest.py). No se importa del conftest: pytest lo
+# La firma del fixture errores_de_esquema (tests/conftest.py). No se importa del conftest: pytest lo
 # carga por su cuenta, y con --import-mode=importlib importarlo otra vez lo duplicaría.
 Errores = Callable[[str, Any], list[str]]
 
@@ -94,6 +94,11 @@ def test_cada_operacion_tiene_id_unico_y_documenta_el_error_interno(
         assert "500" in operacion["responses"]
 
 
+def test_todas_las_operaciones_documentan_el_401(openapi: dict[str, Any]) -> None:
+    for ruta, metodo, operacion in operaciones(openapi):
+        assert "401" in operacion["responses"], (ruta, metodo)
+
+
 def test_los_post_exigen_idempotency_key(openapi: dict[str, Any]) -> None:
     for ruta, metodo, operacion in operaciones(openapi):
         if metodo == "post":
@@ -170,9 +175,20 @@ def test_acepta_una_transaccion_de_respuesta_valida(errores_de_esquema: Errores)
     assert errores_de_esquema("Transaccion", respuesta_ingreso) == []
 
 
+def test_una_transaccion_de_otro_origen_puede_tener_un_id_determinista(
+    errores_de_esquema: Errores,
+) -> None:
+    # ADR 0005: p. ej. los recurrentes. El POST sigue exigiendo UUID v4 (TransaccionNueva).
+    recurrente = transaccion_respuesta(id="REC-abc-2026-12", origen="RECURRENTE")
+
+    assert errores_de_esquema("Transaccion", recurrente) == []
+    assert errores_de_esquema("TransaccionNueva", gasto(id="REC-abc-2026-12"))
+
+
 @pytest.mark.parametrize(
     ("caso", "cuerpo"),
     [
+        ("id con almohadilla", transaccion_respuesta(id="REC#abc")),
         ("etiqueta sin normalizar", transaccion_respuesta(etiquetas=["#Viaje Lisboa"])),
         ("etiquetas repetidas", transaccion_respuesta(etiquetas=["a", "a"])),
         ("sin version", {k: v for k, v in transaccion_respuesta().items() if k != "version"}),
