@@ -1,0 +1,221 @@
+"""Comportamiento del puerto RepositorioDeTransacciones.
+
+La misma batería se ejecuta contra las dos implementaciones: el repositorio en memoria (el
+que usan los tests de los casos de uso) y el adaptador de DynamoDB (con moto). Si el falso
+se desviara del real, los tests de los casos de uso probarían algo que no es verdad.
+"""
+
+from datetime import date, timedelta
+
+import pytest
+from mypy_boto3_dynamodb.client import DynamoDBClient
+
+from compartido.mes import Mes
+from contextos.transacciones.aplicacion.repositorio import RepositorioDeTransacciones
+from contextos.transacciones.dominio.errores import (
+    TransaccionNoEncontrada,
+    TransaccionYaExiste,
+    VersionDistinta,
+)
+from contextos.transacciones.dominio.transaccion import Transaccion
+from contextos.transacciones.infraestructura.repositorio_dynamodb import (
+    RepositorioDeTransaccionesDynamoDB,
+)
+from tests.unit.transacciones.aplicacion.fabricas import (
+    ID,
+    INICIO,
+    OTRO_ID,
+    OTRO_USUARIO,
+    USUARIO,
+    datos,
+)
+from tests.unit.transacciones.repositorio_en_memoria import RepositorioEnMemoria
+
+DIA = date(2026, 12, 3)
+OTRO_DIA = date(2026, 11, 28)
+
+
+@pytest.fixture(params=["memoria", "dynamodb"])
+def repositorio(request: pytest.FixtureRequest) -> RepositorioDeTransacciones:
+    if request.param == "memoria":
+        return RepositorioEnMemoria()
+    cliente: DynamoDBClient = request.getfixturevalue("cliente_dynamodb")
+    return RepositorioDeTransaccionesDynamoDB(cliente, "finanzas-datos-test")
+
+
+def nueva(id_: str = ID, **cambios: object) -> Transaccion:
+    return Transaccion.registrar(id_, datos(**cambios), INICIO)
+
+
+def editada(original: Transaccion, **cambios: object) -> Transaccion:
+    return original.editar(datos(**cambios), INICIO + timedelta(minutes=1))
+
+
+# --- Crear y obtener -------------------------------------------------------------------
+
+
+def test_crear_y_obtener_devuelve_lo_mismo(repositorio: RepositorioDeTransacciones) -> None:
+    transaccion = nueva(nota="Cena", etiquetas=["viaje", "café"])
+    repositorio.crear(USUARIO, transaccion)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == transaccion
+
+
+def test_un_ingreso_sin_naturaleza_ni_nota_ni_etiquetas(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    ingreso = nueva(
+        tipo="INGRESO", categoria="NOMINA", naturaleza_gasto=None, etiquetas=[], nota=None
+    )
+    repositorio.crear(USUARIO, ingreso)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == ingreso
+
+
+def test_crear_dos_veces_no_duplica(repositorio: RepositorioDeTransacciones) -> None:
+    repositorio.crear(USUARIO, nueva())
+
+    with pytest.raises(TransaccionYaExiste):
+        repositorio.crear(USUARIO, nueva(nota="otra"))
+
+    guardada = repositorio.obtener(USUARIO, DIA, ID)
+    assert guardada is not None
+    assert guardada.datos.nota is None  # no se ha sobrescrito
+
+
+def test_obtener_lo_que_no_existe_o_es_de_otro(repositorio: RepositorioDeTransacciones) -> None:
+    repositorio.crear(USUARIO, nueva())
+
+    assert repositorio.obtener(USUARIO, OTRO_DIA, ID) is None
+    assert repositorio.obtener(OTRO_USUARIO, DIA, ID) is None
+
+
+# --- Editar sin cambiar la fecha ---------------------------------------------------------
+
+
+def test_editar_con_la_version_esperada(repositorio: RepositorioDeTransacciones) -> None:
+    original = nueva()
+    repositorio.crear(USUARIO, original)
+    cambiada = editada(original, metodo_pago="BIZUM")
+
+    repositorio.guardar_edicion(USUARIO, DIA, cambiada, 1)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == cambiada
+
+
+def test_editar_con_una_version_vieja(repositorio: RepositorioDeTransacciones) -> None:
+    original = nueva()
+    repositorio.crear(USUARIO, original)
+    repositorio.guardar_edicion(USUARIO, DIA, editada(original, nota="primera"), 1)
+
+    with pytest.raises(VersionDistinta):
+        repositorio.guardar_edicion(USUARIO, DIA, editada(original, nota="segunda"), 1)
+
+    guardada = repositorio.obtener(USUARIO, DIA, ID)
+    assert guardada is not None
+    assert guardada.datos.nota == "primera"
+
+
+def test_editar_lo_que_no_existe(repositorio: RepositorioDeTransacciones) -> None:
+    with pytest.raises(TransaccionNoEncontrada):
+        repositorio.guardar_edicion(USUARIO, DIA, editada(nueva()), 1)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) is None  # no la ha creado
+
+
+# --- Editar cambiando la fecha (mover, ADR 0002) -----------------------------------------
+
+
+def test_mover_quita_la_vieja_y_pone_la_nueva(repositorio: RepositorioDeTransacciones) -> None:
+    original = nueva()
+    repositorio.crear(USUARIO, original)
+    movida = editada(original, fecha=OTRO_DIA.isoformat())
+
+    repositorio.guardar_edicion(USUARIO, DIA, movida, 1)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) is None
+    assert repositorio.obtener(USUARIO, OTRO_DIA, ID) == movida
+    assert repositorio.listar_mes(USUARIO, Mes(2026, 12)) == []
+    assert repositorio.listar_mes(USUARIO, Mes(2026, 11)) == [movida]
+
+
+def test_mover_con_una_version_vieja_no_toca_nada(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    original = nueva()
+    repositorio.crear(USUARIO, original)
+    repositorio.guardar_edicion(USUARIO, DIA, editada(original, nota="primera"), 1)
+
+    with pytest.raises(VersionDistinta):
+        repositorio.guardar_edicion(USUARIO, DIA, editada(original, fecha="2026-11-28"), 1)
+
+    assert repositorio.obtener(USUARIO, OTRO_DIA, ID) is None
+    assert repositorio.obtener(USUARIO, DIA, ID) is not None
+
+
+def test_mover_lo_que_no_existe(repositorio: RepositorioDeTransacciones) -> None:
+    with pytest.raises(TransaccionNoEncontrada):
+        repositorio.guardar_edicion(USUARIO, DIA, editada(nueva(), fecha="2026-11-28"), 1)
+
+    assert repositorio.obtener(USUARIO, OTRO_DIA, ID) is None
+
+
+def test_mover_a_una_ruta_ocupada_no_toca_nada(repositorio: RepositorioDeTransacciones) -> None:
+    original = nueva()
+    ocupante = nueva(fecha="2026-11-28", nota="ocupante")
+    repositorio.crear(USUARIO, original)
+    repositorio.crear(USUARIO, ocupante)
+
+    with pytest.raises(TransaccionYaExiste):
+        repositorio.guardar_edicion(USUARIO, DIA, editada(original, fecha="2026-11-28"), 1)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == original
+    assert repositorio.obtener(USUARIO, OTRO_DIA, ID) == ocupante
+
+
+# --- Eliminar ------------------------------------------------------------------------------
+
+
+def test_eliminar(repositorio: RepositorioDeTransacciones) -> None:
+    repositorio.crear(USUARIO, nueva())
+
+    repositorio.eliminar(USUARIO, DIA, ID, 1)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) is None
+
+
+def test_eliminar_con_una_version_vieja(repositorio: RepositorioDeTransacciones) -> None:
+    original = nueva()
+    repositorio.crear(USUARIO, original)
+    repositorio.guardar_edicion(USUARIO, DIA, editada(original), 1)
+
+    with pytest.raises(VersionDistinta):
+        repositorio.eliminar(USUARIO, DIA, ID, 1)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) is not None
+
+
+def test_eliminar_lo_que_no_existe(repositorio: RepositorioDeTransacciones) -> None:
+    with pytest.raises(TransaccionNoEncontrada):
+        repositorio.eliminar(USUARIO, DIA, ID, 1)
+
+
+# --- Listar el mes -------------------------------------------------------------------------
+
+
+def test_listar_solo_el_mes_y_el_usuario_pedidos(repositorio: RepositorioDeTransacciones) -> None:
+    primer_dia = nueva(ID, fecha="2026-12-01")
+    ultimo_dia = nueva(OTRO_ID, fecha="2026-12-31")
+    for transaccion in (primer_dia, ultimo_dia):
+        repositorio.crear(USUARIO, transaccion)
+    repositorio.crear(USUARIO, nueva("1a2b3c4d-0000-4000-8000-000000000001", fecha="2026-11-30"))
+    repositorio.crear(USUARIO, nueva("1a2b3c4d-0000-4000-8000-000000000002", fecha="2027-01-01"))
+    repositorio.crear(OTRO_USUARIO, nueva(fecha="2026-12-15"))
+
+    resultado = repositorio.listar_mes(USUARIO, Mes(2026, 12))
+
+    assert sorted(t.id for t in resultado) == sorted([ID, OTRO_ID])
+
+
+def test_listar_un_mes_vacio(repositorio: RepositorioDeTransacciones) -> None:
+    assert repositorio.listar_mes(USUARIO, Mes(2026, 12)) == []
