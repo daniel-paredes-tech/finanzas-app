@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 3, Cognito (**sin empezar**)
-- **Última etapa cerrada:** 2, Transacciones (API, sin login aún) (2026-12-03, rama `etapa/02-transacciones`; pendiente de PR)
+- **Etapa actual:** 3, Cognito (**en curso**, rama `etapa/03-cognito`, empezada el 2026-12-03)
+- **Última etapa cerrada:** 2, Transacciones (API, sin login aún) (2026-12-03, PR #3 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **sin autenticación real hasta la etapa 3**: solo datos ficticios
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -156,9 +156,31 @@
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Siguiente: etapa 3, Cognito
-- User Pool (login con email, sin auto-registro) y App Client público con SRP.
-- Authorizer JWT en todas las rutas y eliminar la cabecera temporal.
-- Crear el usuario, sacar un token desde la CLI y probar: sin token, 401; con token, solo mis datos. La contraseña temporal **no** va a `docs/comandos/` (`<CONTRASEÑA_TEMPORAL>`).
-- Condiciones de salida de la revisión de seguridad de la etapa 2: ver "Pendiente".
-- Empezar con `/empezar-etapa 3` en la rama `etapa/03-cognito`, desde `main` actualizado tras fusionar el PR de la etapa 2.
+## Etapa 3 en curso: Cognito
+Objetivo: autenticación real. El usuario sale solo de `requestContext.authorizer.jwt.claims.sub`; sin token, 401; con token, solo los datos propios. Cubre las condiciones de salida de la etapa 2 (ver "Pendiente").
+
+**Decisiones del usuario (2026-12-03):**
+- **A.** Tokens desde la CLI con un segundo App Client, `finanzas-pruebas`, solo con `ALLOW_ADMIN_USER_PASSWORD_AUTH` (exige credenciales IAM). El cliente web sigue siendo solo SRP.
+- **B.** Sin `LeadingKeys` por usuario: la Lambda usa un rol común y IAM no conoce al usuario final (`${cognito-identity.amazonaws.com:sub}` solo vale con Identity Pool). El aislamiento lo da el código (PK desde el `sub`) y lo comprueba la prueba E2E. Se documenta en el ADR 0011.
+- **C.** MFA `OPTIONAL`, solo TOTP (nunca SMS), activado y preferido **solo para el usuario propietario**. El resto de usuarios, sin MFA. La etapa 4 debe atender el reto TOTP al iniciar sesión.
+- **D.** Usuarios de prueba ficticios (`@example.com`, sin email) con contraseña aleatoria en cada ejecución del script (`admin-set-user-password --permanent`), solo en memoria. La contraseña y la clave TOTP del propietario las gestiona él con comandos `!`; nunca pasan por Claude ni van a `docs/`.
+- **Política de contraseñas:** mínimo 8 caracteres, con mayúscula, minúscula y número; símbolos no obligatorios. Riesgo aceptado (cuentas sin MFA protegidas solo por la contraseña y el bloqueo temporal de Cognito), a documentar en el ADR 0011.
+
+**Plan:**
+1. [ ] **Contrato:** `openapi.yaml` con `bearerAuth` (JWT) en lugar de `usuarioPrueba`; 401 con formato de API Gateway o `problem+json`. `docs/api.md`.
+2. [ ] **Tests que fallan:** `usuario()` solo desde los claims; 401 con `x-usuario-prueba` sin JWT, sin claims, con `sub` sin forma de UUID y con `token_use` distinto de `access`. `eventos_http.py` con claims. Tests de contrato.
+3. [ ] **Código:** `usuario(evento)` desde los claims, borrar `CABECERA_USUARIO`. `make lint test contratos`.
+4. [ ] **AWS** (con confirmación y `/registrar-recurso`):
+   - a. User Pool `finanzas-usuarios`: login con email, `AllowAdminCreateUserOnly`, plan LITE, política de contraseñas de arriba, MFA `OPTIONAL` solo TOTP, recuperación por email verificado, protección contra borrado, sin dominio gestionado.
+   - b. App Client `finanzas-web`: sin secreto, SRP y refresh, `PreventUserExistenceErrors`, revocación de tokens, access 60 min, refresh 30 días.
+   - c. App Client `finanzas-pruebas`: solo `ALLOW_ADMIN_USER_PASSWORD_AUTH` y refresh.
+   - d. Authorizer JWT en `finanzas-api` (issuer del pool, audiencia con los dos clientes).
+   - e. Las 5 rutas con el authorizer (`update-route`), comprobado con `get-routes`.
+   - f. CORS: quitar `x-usuario-prueba`, añadir `authorization`.
+   - g. Lambda: código nuevo, comprobado con `CodeSha256` (después del authorizer).
+   - h. Usuarios: dos de prueba y el del propietario (`<EMAIL>`, `<CONTRASEÑA_TEMPORAL>`), con su TOTP. Los usuarios son datos: no van al registro para Terraform.
+5. [ ] **Limpieza:** contar ítems `USER#` ficticios de la etapa 2 (`scan` de solo lectura) y borrarlos si queda alguno.
+6. [ ] **E2E:** `probar-api-transacciones.sh` con tokens: las 29 comprobaciones con `Authorization: Bearer`; 401 sin token, solo con `x-usuario-prueba`, con ID token y con firma manipulada; aislamiento entre las usuarias A y B (404 y fuera del listado). Dos ejecuciones y prueba manual con la cuenta del propietario.
+7. [ ] **Aviso de commit** (los hace el usuario).
+
+**ADRs:** 0011 (autenticación con Cognito: plan Lite, dos clientes, access frente a ID token, `token_use`, duración de tokens, MFA, contraseñas, sin `LeadingKeys` por usuario, token revocado válido hasta caducar); 0008, decisión 7 sustituida por la 0011.
