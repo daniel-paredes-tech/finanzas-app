@@ -168,8 +168,8 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
 
 **Plan:**
 1. [x] **Contrato:** `openapi.yaml` con `bearerAuth` (JWT) en lugar de `usuarioPrueba`; 401 con formato de API Gateway o `problem+json`. `docs/api.md`.
-2. [ ] **Tests que fallan:** `usuario()` solo desde los claims; 401 con `x-usuario-prueba` sin JWT, sin claims, con `sub` sin forma de UUID y con `token_use` distinto de `access`. `eventos_http.py` con claims. Tests de contrato.
-3. [ ] **Código:** `usuario(evento)` desde los claims, borrar `CABECERA_USUARIO`. `make lint test contratos`.
+2. [x] **Tests que fallan:** `usuario()` solo desde los claims; 401 con `x-usuario-prueba` sin JWT, sin claims, con `sub` sin forma de UUID y con `token_use` distinto de `access`. `eventos_http.py` con claims. Tests de contrato.
+3. [x] **Código:** `usuario(evento)` desde los claims, borrar `CABECERA_USUARIO`. `make lint test contratos`.
 4. [ ] **AWS** (con confirmación y `/registrar-recurso`):
    - a. User Pool `finanzas-usuarios`: login con email, `AllowAdminCreateUserOnly`, plan LITE, política de contraseñas de arriba, MFA `OPTIONAL` solo TOTP, recuperación por email verificado, protección contra borrado, sin dominio gestionado.
    - b. App Client `finanzas-web`: sin secreto, SRP y refresh, `PreventUserExistenceErrors`, revocación de tokens, access 60 min, refresh 30 días.

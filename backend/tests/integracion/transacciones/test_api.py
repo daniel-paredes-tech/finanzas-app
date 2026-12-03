@@ -20,7 +20,12 @@ from contextos.transacciones.entrada.dependencias import (
     PREFIJO_IDEMPOTENCIA,
     SEGUNDOS_IDEMPOTENCIA,
 )
-from tests.integracion.transacciones.eventos_http import Respuesta
+from tests.integracion.transacciones.eventos_http import (
+    TOKEN,
+    USUARIO,
+    Respuesta,
+    claims_de_acceso,
+)
 
 Llamar = Callable[..., Respuesta]
 Errores = Callable[[str, Any], list[str]]
@@ -157,22 +162,65 @@ def test_las_claves_de_idempotencia_llevan_el_prefijo_del_contexto(
     assert clave.startswith(f"{PREFIJO_IDEMPOTENCIA}#")
 
 
+# --- Identidad (etapa 3, ADR 0011) ---------------------------------------------------------
+# Sin token, o con uno inválido, responde el authorizer de API Gateway y la Lambda no se
+# invoca. Estos casos son los que sí llegan a la Lambda: defensa en profundidad.
+
+
 @pytest.mark.parametrize(
-    ("cabeceras", "usuario"),
-    [({}, None), ({"x-usuario-prueba": "no-es-uuid"}, "ignorado")],
+    ("caso", "opciones"),
+    [
+        ("sin authorizer", {"usuario": None}),
+        # La cabecera temporal de la etapa 2 ya no da identidad, aunque traiga un UUID válido.
+        (
+            "solo la cabecera de prueba",
+            {"usuario": None, "cabeceras": {"x-usuario-prueba": USUARIO}},
+        ),
+        ("ID token", {"claims": claims_de_acceso(USUARIO) | {"token_use": "id"}}),
+        ("sub sin forma de UUID", {"claims": claims_de_acceso("no-es-un-uuid")}),
+    ],
 )
-def test_sin_usuario_valido_es_401(
-    llamar: Llamar, errores_de_esquema: Errores, cabeceras: dict[str, str], usuario: str | None
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "extra"),
+    [
+        ("GET", "/v1/transacciones", {"query": {"mes": "2026-12"}}),
+        ("POST", "/v1/transacciones", {"cuerpo": gasto()}),
+        ("GET", RUTA, {}),
+        ("PUT", RUTA, {"cuerpo": sin_id(gasto()), "cabeceras": {"If-Match": '"1"'}}),
+        ("DELETE", RUTA, {"cabeceras": {"If-Match": '"1"'}}),
+    ],
+)
+def test_sin_identidad_valida_es_401_en_todas_las_rutas(
+    llamar: Llamar,
+    errores_de_esquema: Errores,
+    caso: str,
+    opciones: dict[str, Any],
+    metodo: str,
+    ruta: str,
+    extra: dict[str, Any],
 ) -> None:
-    respuesta = llamar(
+    # Sin mutar los diccionarios del parametrize: pytest los comparte entre combinaciones.
+    cabeceras = {"Idempotency-Key": CLAVE, **extra.get("cabeceras", {})}
+    cabeceras |= opciones.get("cabeceras", {})
+    resto = {k: v for k, v in (extra | opciones).items() if k != "cabeceras"}
+
+    respuesta = llamar(metodo, ruta, cabeceras=cabeceras, **resto)
+
+    assert es_problema(respuesta, errores_de_esquema, 401, "no-autenticado")
+
+
+def test_la_cabecera_de_prueba_no_suplanta_al_usuario_del_token(llamar: Llamar) -> None:
+    # Con un token válido de USUARIO y la cabecera vieja con OTRO_USUARIO, manda el token.
+    creada = llamar(
         "POST",
         "/v1/transacciones",
         cuerpo=gasto(),
-        cabeceras={"Idempotency-Key": CLAVE} | cabeceras,
-        usuario=None if usuario is None else usuario,
+        cabeceras={"Idempotency-Key": CLAVE, "x-usuario-prueba": OTRO_USUARIO},
     )
+    assert creada.status == 201
 
-    assert es_problema(respuesta, errores_de_esquema, 401, "no-autenticado")
+    assert llamar("GET", RUTA).status == 200
+    assert llamar("GET", RUTA, usuario=OTRO_USUARIO).status == 404
 
 
 @pytest.mark.parametrize("clave", [None, "no-es-uuid"])
@@ -518,7 +566,7 @@ def logs() -> Iterator[io.StringIO]:
     logging.getLogger(api.logger.name).removeHandler(manejador)
 
 
-def test_los_logs_no_llevan_importes_ni_notas(
+def test_los_logs_no_llevan_importes_notas_ni_tokens(
     llamar: Llamar, tabla_datos: Table, logs: io.StringIO, capsys: pytest.CaptureFixture[str]
 ) -> None:
     registrar(llamar, importeCentimos=987654, nota="nota muy privada")
@@ -536,6 +584,9 @@ def test_los_logs_no_llevan_importes_ni_notas(
     assert "Error no previsto" in todo  # el log existe: el test no pasa por estar vacío
     assert "987654" not in todo
     assert "nota muy privada" not in todo
+    # Cada petición lleva el token en Authorization: si el Logger registrara el evento
+    # (log_event=True), aparecería aquí (privacidad, docs/producto.md; seguridad, R9).
+    assert TOKEN not in todo
 
 
 def test_el_arranque_en_frio_registra_las_versiones_de_las_bibliotecas(
