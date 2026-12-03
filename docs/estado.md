@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-- **Etapa actual:** 3, Cognito (**en curso**, rama `etapa/03-cognito`, empezada el 2026-12-03)
-- **Última etapa cerrada:** 2, Transacciones (API, sin login aún) (2026-12-03, PR #3 fusionado en `main`)
-- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **sin autenticación real hasta la etapa 3**: solo datos ficticios
+- **Etapa actual:** 4, Frontend y registro en 5 segundos (**sin empezar**)
+- **Última etapa cerrada:** 3, Cognito (2026-12-03, rama `etapa/03-cognito`; pendiente de PR)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 5 rutas (ADR 0011) · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
 ## Etapa 0: qué quedó hecho
@@ -74,6 +74,19 @@
   - El resto está en "Pendiente".
 - **Decisiones del usuario:** categorías y métodos de pago (sin `DOMICILIACION`); importe máximo de 1.000.000,00 €; 428 sin `If-Match`; `GET` de una transacción; API sin autenticación hasta la etapa 3, con throttling y datos ficticios; logs de acceso; boto3 alineado con el runtime. Claude escribe todo el código; los commits los hace el usuario.
 
+## Etapa 3: qué quedó hecho
+- **AWS** (registro de recursos y `docs/comandos/etapa-3.sh`):
+  - User Pool `finanzas-usuarios` (plan Lite, login con email sin distinguir mayúsculas, solo lo crea el administrador, invitación en español, contraseña de 8 con mayúscula, minúscula y número, MFA TOTP opcional sin activar, protección contra borrado).
+  - Clientes `finanzas-web` (SRP) y `finanzas-pruebas` (`ADMIN_USER_PASSWORD_AUTH`), sin secreto, **sin escribir el email** (solo `locale`).
+  - Authorizer JWT `finanzas-cognito` en las 5 rutas; CORS con `authorization` y sin `x-usuario-prueba`; Lambda redesplegada.
+  - Usuarios de prueba `prueba-a`/`prueba-b@example.com`, desactivados entre ejecuciones. El del propietario pasa a la etapa 4.
+- **Código:** `compartido/identidad.py` (`usuario_de_claims`: solo access token y `sub` con forma de UUID, sin exigir v4; `NoAutenticado` con motivo, que el handler registra como aviso sin el claim). Contrato con `bearerAuth` y 401 en dos formatos.
+- **Tests:** 520 (319 unitarios, 145 de integración y 56 de contrato). Pruebas de mutación de `token_use` y de `log_event=True`.
+- **Criterio de "terminado":** `scripts/probar-api-transacciones.sh` **45/45 dos veces** (401 de API Gateway en las 5 rutas, ID token rechazado por la Lambda, firma manipulada, aislamiento entre A y B, todo lo de la etapa 2 con token). Sin tokens ni emails en los logs.
+- **ADRs:** 0011 (autenticación con Cognito); 0008, decisión 7 sustituida.
+- **Revisores:** ninguno con bloqueantes. Seguridad encontró un fallo real (con `email` escribible, un token robado bastaba para quedarse la cuenta), corregido. Aplicadas casi todas las recomendaciones; el resto, en "Pendiente".
+- **Decisiones del usuario:** contraseña de 8; MFA opcional para todos y sin activar; sin `LeadingKeys` por usuario; su propio usuario, a la etapa 4.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -121,16 +134,22 @@
   - Validar las respuestas del handler contra el contrato encontró un fallo real (`problem+json` sin serializar).
 - (Etapa 2) **El guardián** también da falsos positivos con la aritmética de la shell (`$((...))`) y con paréntesis dentro de comillas. Se esquivan calculando antes los valores o sin paréntesis en las descripciones.
 
+- (Etapa 3) **Cognito:**
+  - User Pool (directorio que emite JWT) frente a Identity Pool (cambia JWT por credenciales de AWS). Con una Lambda intermedia basta el primero.
+  - Access token para APIs (sin email); ID token para el cliente; refresh para renovar. El authorizer acepta los dos primeros: la Lambda comprueba `token_use`.
+  - Los `sub` **no son UUID v4**: no validar más de lo que el proveedor promete.
+  - `WriteAttributes` omitido = todos escribibles. Un atributo escribible por el usuario puede ser una vía de robo de cuenta: el email solo lo cambia el administrador.
+  - `create-user-pool` no activa TOTP: va con `set-user-pool-mfa-config`. `update-user-pool-client` y `update-user-pool` **sustituyen** la configuración entera.
+- (Etapa 3) **Authorizer JWT de HTTP API:** valida firma (JWKS), emisor, audiencia (`aud` o `client_id`) y caducidad sin invocar la Lambda; se asigna **ruta a ruta**; es sin estado, así que un token revocado vale hasta caducar. El preflight CORS no pasa por él. Los cambios de CORS tardan unos segundos en propagarse.
+- (Etapa 3) **IAM no conoce al usuario final** cuando la Lambda usa su propio rol: el aislamiento por usuario es del código y hay que probarlo.
+- (Etapa 3) **Shell:** zsh expande `!` entre comillas dobles (comillas simples en los mensajes de commit); `read -rs` para secretos; el bash de macOS (3.2) falla con arrays vacíos y `set -u`; `base64 -d` de macOS necesita el relleno de los JWT. CloudWatch tarda en mostrar los logs: no concluir antes de tiempo.
+- (Etapa 3) **El guardián** también da falsos positivos con `;` y paréntesis dentro de textos entre comillas, y con la palabra suelta en un heredoc.
+
 ## Pendiente
 - **ADR 0005** (transacciones creadas por otros contextos): decidir **antes de la etapa 4**.
-- **Etapa 3 (condiciones de salida, revisión de seguridad de la etapa 2):**
-  - `usuario()` lee **solo** `requestContext.authorizer.jwt.claims.sub`; la cabecera `x-usuario-prueba` no se lee en ningún caso. Test: con la cabecera y sin JWT → 401.
-  - Authorizer JWT en **las 5 rutas** (en HTTP API se asigna ruta a ruta), comprobado con `get-routes`.
-  - Quitar `x-usuario-prueba` de CORS (`AllowHeaders`) y del contrato, y añadir `authorization`.
-  - Antes de dar acceso a nadie, comprobar que no quedan ítems `USER#` de usuarios ficticios. Las pruebas los borran, pero conviene asegurarse.
-  - `scripts/probar-api-transacciones.sh`: pasar de la cabecera de prueba al token.
-  - Afinar `LeadingKeys` a `USER#${jwt:sub}`, si el authorizer lo permite, para que cada persona solo alcance su partición.
 - **Etapa 4:**
+  - **Antes de las invitaciones:** bajar la contraseña temporal de 7 a 2-3 días (seguridad, revisión de la etapa 3). `update-user-pool` **sustituye toda la configuración del pool**: leerla antes con `describe-user-pool` y reenviarla entera. Si caduca: `admin-create-user --message-action RESEND`.
+  - Amplify guarda los tokens en `localStorage` por defecto (al alcance de un XSS): decidir dónde guardarlos (p. ej. `sessionStorage`). Un access token robado permite activar TOTP ajeno o `DeleteUser` (ADR 0011).
   - **Usuario del propietario** (movido desde la etapa 3): crearlo con invitación y entrar desde la web (`docs/etapas.md`, etapa 4, paso 6).
   - MFA opcional (etapa 3): pantalla para activar TOTP en la cuenta propia (Amplify `setUpTOTP`) y atender el reto del código al iniciar sesión.
   - **Listado del mes sin tope:** hoy lee el mes entero con lectura fuerte. Paginación con `Limit` y un token en el contrato, o un tope de ítems por listado (seguridad, R1). El techo de capacidad ya acota el coste.
@@ -149,6 +168,7 @@
 - **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`).
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
+- **Revisión de la etapa 3 (cuando convenga):** `"authorizerError":"$context.authorizer.error"` en el formato de los logs de acceso (sin claims); regla TID251 que impida importar `compartido.identidad` desde `dominio/` y `aplicacion/`; **(lo edita el usuario)** añadir `identidad`, `mes`, `etag` y `enteros` a la lista de `compartido/` de CLAUDE.md, sección 5.
 - **Harness (lo edita el usuario):**
   - Añadir a `PROHIBIDOS` en el guardián: `delete-user-policy`, `put-user-policy`, `detach-user-policy`, `create-access-key`, el paso del plan gratuito a pago (verificar el nombre del comando) y `CreateProvisionedModelThroughput` de Bedrock.
   - Valorar que `aws logs filter-log-events` y `aws logs tail` pidan confirmación.
@@ -158,36 +178,7 @@
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Etapa 3 en curso: Cognito
-Objetivo: autenticación real. El usuario sale solo de `requestContext.authorizer.jwt.claims.sub`; sin token, 401; con token, solo los datos propios. Cubre las condiciones de salida de la etapa 2 (ver "Pendiente").
-
-**Decisiones del usuario (2026-12-03):**
-- **A.** Tokens desde la CLI con un segundo App Client, `finanzas-pruebas`, solo con `ALLOW_ADMIN_USER_PASSWORD_AUTH` (exige credenciales IAM). El cliente web sigue siendo solo SRP.
-- **B.** Sin `LeadingKeys` por usuario: la Lambda usa un rol común y IAM no conoce al usuario final (`${cognito-identity.amazonaws.com:sub}` solo vale con Identity Pool). El aislamiento lo da el código (PK desde el `sub`) y lo comprueba la prueba E2E. Se documenta en el ADR 0011.
-- **C.** MFA `OPTIONAL` para todos, solo TOTP (nunca SMS). **No se activa en ninguna cuenta**, tampoco en la del propietario (cambio de decisión del 2026-12-03): cada persona podrá activarlo en la suya más adelante.
-- **D.** Usuarios de prueba ficticios (`@example.com`, sin email) con contraseña aleatoria en cada ejecución del script (`admin-set-user-password --permanent`), solo en memoria. La contraseña y la clave TOTP del propietario las gestiona él con comandos `!`; nunca pasan por Claude ni van a `docs/`.
-- **Política de contraseñas:** mínimo 8 caracteres, con mayúscula, minúscula y número; símbolos no obligatorios. Riesgo aceptado (cuentas sin MFA protegidas solo por la contraseña y el bloqueo temporal de Cognito), a documentar en el ADR 0011.
-
-**DÓNDE RETOMAR (cierre de la etapa 3, `/cerrar-etapa 3` a medias, 2026-12-03):**
-- Hecho: pasos 1-5 de la DoD en verde; ambos revisores **sin bloqueantes**; aplicadas sus correcciones acordadas: clientes con `--write-attributes locale` (AWS, comprobado con diff), aviso `Identidad rechazada` con motivo (Lambda `aVX0jeW9...Z1o=` desplegada), E2E con 401 de API Gateway en las 5 rutas y usuarios de prueba desactivados entre ejecuciones (**45/45 dos veces**), ADR 0011 corregido (el email solo lo cambia el administrador; riesgos de token robado, cliente de pruebas en la audiencia y throttling compartido), criterio "Terminado cuando" de la etapa 3, ADR 0008 y registro.
-- Falta: anotar en `docs/comandos/etapa-3.sh` los dos `update-user-pool-client` (con `--write-attributes locale` y el resto de opciones iguales) y el nuevo despliegue; actualizar este archivo (etapa cerrada, lo aprendido, pendientes de los revisores: contraseña temporal a 2-3 días antes de las invitaciones, dónde guarda Amplify los tokens, `authorizerError` en los logs de acceso, regla de ruff para `compartido.identidad`, la lista de `compartido/` en CLAUDE.md, y quitar de "Pendiente" las condiciones de salida de la etapa 3 y el punto de `LeadingKeys`; corregir la línea 5); commits; PR; resumen en `~/Documents/resumen_etapa3.txt`.
-- Comprobar en los logs que el aviso `token-use` aparece una vez por ejecución de la E2E (se vio 1 tras dos ejecuciones; posible retraso de CloudWatch).
-
-1. [x] **Contrato:** `openapi.yaml` con `bearerAuth` (JWT) en lugar de `usuarioPrueba`; 401 con formato de API Gateway o `problem+json`. `docs/api.md`.
-2. [x] **Tests que fallan:** `usuario()` solo desde los claims; 401 con `x-usuario-prueba` sin JWT, sin claims, con `sub` sin forma de UUID y con `token_use` distinto de `access`. `eventos_http.py` con claims. Tests de contrato.
-3. [x] **Código:** `usuario(evento)` desde los claims, borrar `CABECERA_USUARIO`. `make lint test contratos`.
-4. [x] **AWS** (con confirmación y `/registrar-recurso`). El usuario del propietario pasa a la etapa 4 (4h):
-   - a. User Pool `finanzas-usuarios`: login con email, `AllowAdminCreateUserOnly`, plan LITE, política de contraseñas de arriba, MFA `OPTIONAL` solo TOTP, recuperación por email verificado, protección contra borrado, sin dominio gestionado.
-   - b. App Client `finanzas-web`: sin secreto, SRP y refresh, `PreventUserExistenceErrors`, revocación de tokens, access 60 min, refresh 30 días.
-   - c. App Client `finanzas-pruebas`: solo `ALLOW_ADMIN_USER_PASSWORD_AUTH` y refresh.
-   - d. Authorizer JWT en `finanzas-api` (issuer del pool, audiencia con los dos clientes).
-   - e. Las 5 rutas con el authorizer (`update-route`), comprobado con `get-routes`.
-   - f. CORS: quitar `x-usuario-prueba`, añadir `authorization`.
-   - g. Lambda: código nuevo, comprobado con `CodeSha256` (después del authorizer).
-   - h. Usuarios: dos de prueba y el del propietario (`<EMAIL>`, `<CONTRASEÑA_TEMPORAL>`), sin MFA. Los usuarios son datos: no van al registro para Terraform.
-     - El usuario del propietario **pasa a la etapa 4** (decisión del 2026-12-03): se creará con invitación y entrará desde la web. `docs/etapas.md` actualizado (criterio de la etapa 3 con los usuarios de prueba; etapa 4, paso 6 y su "terminado").
-5. [x] **Limpieza:** (2026-12-03: ningún ítem `USER#` en `finanzas-datos`, solo `SISTEMA`.) contar ítems `USER#` ficticios de la etapa 2 (`scan` de solo lectura) y borrarlos si queda alguno.
-6. [x] **E2E:** (2026-12-03: **41/41 dos veces**, tabla limpia después, sin tokens ni emails en los logs de la Lambda; la prueba con la cuenta del propietario pasa a la etapa 4, ver 4h.) `probar-api-transacciones.sh` con tokens: las 29 comprobaciones con `Authorization: Bearer`; 401 sin token, solo con `x-usuario-prueba`, con ID token y con firma manipulada; aislamiento entre las usuarias A y B (404 y fuera del listado). Dos ejecuciones y prueba manual con la cuenta del propietario.
-7. [ ] **Aviso de commit** (los hace el usuario).
-
-**ADRs** (hechos el 2026-12-03, con `arquitectura.md` y `producto.md` al día): 0011 (autenticación con Cognito: plan Lite, dos clientes, access frente a ID token, `token_use`, duración de tokens, MFA, contraseñas, sin `LeadingKeys` por usuario, token revocado válido hasta caducar); 0008, decisión 7 sustituida por la 0011.
+## Siguiente: etapa 4, Frontend y registro en 5 segundos
+- **Antes de empezar:** decidir el ADR 0005 (creación de transacciones desde otros contextos).
+- Plan en `docs/etapas.md`, etapa 4, incluido el paso 6 (el usuario del propietario, movido desde la etapa 3) y los pendientes de "Etapa 4" de arriba.
+- Empezar con `/empezar-etapa 4` en la rama `etapa/04-frontend`, desde `main` actualizado tras fusionar el PR de la etapa 3.

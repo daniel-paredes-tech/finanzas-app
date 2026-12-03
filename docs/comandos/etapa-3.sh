@@ -135,3 +135,27 @@ aws cognito-idp list-users --user-pool-id eu-south-2_EVKzVxutg --profile finanza
 DESDE="$(date -v-20M +%s)000"
 aws logs filter-log-events --log-group-name /aws/lambda/finanzas-transacciones-api --start-time "$DESDE" --filter-pattern '"eyJ"' --profile finanzas --query 'length(events)' --output text
 aws logs filter-log-events --log-group-name /aws/apigateway/finanzas-api --start-time "$DESDE" --filter-pattern '"eyJ"' --profile finanzas --query 'length(events)' --output text
+
+# ---------------------------------------------------------------------------
+# 7. Correcciones de la revisión de cierre (revisores de arquitectura y seguridad)
+# ---------------------------------------------------------------------------
+# a. Ningún cliente escribe el email: con email escribible, un token robado bastaba para
+#    cambiarlo (el código de verificación va al email NUEVO) y quedarse la cuenta. Lista
+#    explícita con locale: si se omite WriteAttributes, Cognito deja escribir todos.
+#    update-user-pool-client SUSTITUYE la configuración: se reenvía todo, igual que estaba.
+#    Comprobado con diff de describe-user-pool-client antes y después: solo cambia
+#    WriteAttributes.
+aws cognito-idp update-user-pool-client --user-pool-id eu-south-2_EVKzVxutg --client-id 36jurarn0e47hgdkc05t0igvbm --client-name finanzas-web --explicit-auth-flows ALLOW_USER_SRP_AUTH ALLOW_REFRESH_TOKEN_AUTH --prevent-user-existence-errors ENABLED --enable-token-revocation --access-token-validity 60 --id-token-validity 60 --refresh-token-validity 30 --token-validity-units AccessToken=minutes,IdToken=minutes,RefreshToken=days --auth-session-validity 3 --read-attributes email email_verified --write-attributes locale --profile finanzas --output text --query UserPoolClient.ClientName
+aws cognito-idp update-user-pool-client --user-pool-id eu-south-2_EVKzVxutg --client-id 3a1c7839i5pnvgeejjh5qk07mk --client-name finanzas-pruebas --explicit-auth-flows ALLOW_ADMIN_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH --prevent-user-existence-errors ENABLED --enable-token-revocation --access-token-validity 15 --id-token-validity 15 --refresh-token-validity 60 --token-validity-units AccessToken=minutes,IdToken=minutes,RefreshToken=minutes --auth-session-validity 3 --read-attributes email email_verified --write-attributes locale --profile finanzas --output text --query UserPoolClient.ClientName
+
+# b. Lambda con el aviso "Identidad rechazada" (motivo, sin el claim).
+make empaquetar
+# → sha256 (base64) aVX0jeW9e9Y+KA+kmXnPDhFpDyh4vtl0yh6lCPnLZ1o=
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --profile finanzas --query CodeSha256 --output text
+aws lambda wait function-updated-v2 --function-name finanzas-transacciones-api --profile finanzas
+aws lambda get-function --function-name finanzas-transacciones-api --profile finanzas --query '[Configuration.CodeSha256,Configuration.LastUpdateStatus]' --output text
+
+# c. E2E (45 comprobaciones: 401 de API Gateway en las 5 rutas; usuarios de prueba
+#    desactivados entre ejecuciones): 45/45 dos veces. Usuarios de prueba con Enabled=False.
+#    En los logs, un aviso motivo token-use por ejecución (tardan en llegar) y ningún eyJ.
+aws logs filter-log-events --log-group-name /aws/lambda/finanzas-transacciones-api --start-time "$DESDE" --filter-pattern '"Identidad rechazada"' --profile finanzas --query 'events[].message' --output text
