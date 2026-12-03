@@ -91,3 +91,21 @@ aws lambda add-permission --function-name finanzas-transacciones-api --statement
 # Comprobación rápida: GET del mes (200, lista vacía) y una ruta que no existe (404).
 curl -i "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/transacciones?mes=2026-12" -H "x-usuario-prueba: 00000000-0000-4000-8000-000000000001"
 curl -i "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/otra-cosa"
+
+# ---------------------------------------------------------------------------
+# 5. Prueba de extremo a extremo (criterio de "terminado" de la etapa 2)
+# ---------------------------------------------------------------------------
+# Antes: el código desplegado es el del repositorio (mismo CodeSha256 que make empaquetar).
+aws lambda get-function --function-name finanzas-transacciones-api --profile finanzas --query Configuration.CodeSha256
+# 29 comprobaciones con curl, datos ficticios y un usuario nuevo; borra lo que crea.
+# Resultado (2026-12-03): 29/29. Crear, repetir con la misma clave (no duplica), misma clave y
+# otro cuerpo (422), mismo id y otra clave (409), If-Match viejo (412), sin If-Match (428),
+# If-Match * (400), mover de fecha (Location nueva, 404 en la vieja, fuera del mes viejo),
+# validación (400 problem+json), sin usuario (401), CORS y DELETE (412, 204, 404).
+API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com scripts/probar-api-transacciones.sh
+# Después (solo lectura): 0 ítems del usuario de prueba, métrica TransaccionesRegistradas
+# publicada, ni la nota ni el importe en los logs de la Lambda, y los logs de acceso sin IP
+# (llegan con unos minutos de retraso).
+aws cloudwatch list-metrics --namespace finanzas --profile finanzas
+aws logs filter-log-events --log-group-name /aws/lambda/finanzas-transacciones-api --filter-pattern '"Dato ficticio"' --profile finanzas
+aws logs filter-log-events --log-group-name /aws/apigateway/finanzas-api --limit 1 --profile finanzas
