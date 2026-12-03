@@ -1,7 +1,8 @@
 # Estado del proyecto
 
-- **Etapa actual:** 2, Transacciones (API, sin login aún) (**en curso** desde 2026-12-03, rama `etapa/02-transacciones`)
-- **Última etapa cerrada:** 1, Datos y versionado (2026-12-03, rama `etapa/01-datos`, fusionada en `main` con el PR #2)
+- **Etapa actual:** 3, Cognito (**sin empezar**)
+- **Última etapa cerrada:** 2, Transacciones (API, sin login aún) (2026-12-03, rama `etapa/02-transacciones`; pendiente de PR)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **sin autenticación real hasta la etapa 3**: solo datos ficticios
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
 ## Etapa 0: qué quedó hecho
@@ -27,6 +28,52 @@
 - **Revisores:** arquitectura sin bloqueantes; seguridad con un bloqueante (`migrar.sh` no fijaba la región que usa boto3: boto3 no lee `AWS_REGION` fuera de Lambda), corregido con test y verificado por el propio revisor.
 - **Práctica del usuario:** comando `describe-time-to-live` (tras un `NoRegion` por olvidar `--profile finanzas`). El test de `Dinero` para `"0,1"` lo escribió Claude a petición del usuario.
 
+## Etapa 2: qué quedó hecho
+- **AWS** (19 filas en `docs/registro-recursos.md`, comandos en `docs/comandos/etapa-2.sh`):
+  - Lambda `finanzas-transacciones-api`: python3.13, arm64, 256 MB, 10 s, X-Ray, capa de Powertools 3.41.0. Su grupo de logs (7 días), creado antes que la función.
+  - Rol `finanzas-transacciones-api` con política en línea (`infra/politicas/`):
+    - `LeadingKeys` `USER#*` en `finanzas-datos` y `transacciones-api.*` en `finanzas-idempotencia`.
+    - Logs solo en su grupo y X-Ray con `*` justificado.
+    - Validada con Access Analyzer y comprobada con el simulador de IAM.
+  - HTTP API `finanzas-api` (`z95mnpns7e`):
+    - CORS con `ExposeHeaders` `etag` y `location`.
+    - Stage `$default` con throttling 5/s (ráfaga 10) y logs de acceso sin IP (7 días).
+    - Integración `AWS_PROXY` 2.0, 5 rutas explícitas y permiso de invocación limitado a la API.
+  - **Techos de capacidad bajo demanda**: `finanzas-datos` 50 lecturas y 25 escrituras por segundo; `GSI1` y `finanzas-idempotencia` 25 y 25.
+- **Código** (hexagonal, `contextos/transacciones/`):
+  - Dominio `Transaccion` con sus listas y reglas.
+  - 5 casos de uso con puerto `Protocol`.
+  - Repositorio DynamoDB:
+    - Escrituras condicionales, `PutItem` completo y mover con `TransactWriteItems`.
+    - `ALL_OLD` para distinguir 404 de 412.
+    - Reintentos de boto3 tratados como éxito y `TransactionConflict` → 412.
+  - Handler con Powertools:
+    - Idempotencia de 24 h con prefijo fijo.
+    - Logs sin importes y trazas sin respuesta.
+    - Límites en el borde: 16 KB, 20 errores y 10 etiquetas.
+  - En `compartido/`: `Mes`, `enteros`, `etag` y `problemas` (RFC 9457).
+- **Contrato** `contratos/api/openapi.yaml` (OpenAPI 3.1) con tests:
+  - El contrato es válido, y sus esquemas aceptan y rechazan lo que deben.
+  - Sus listas coinciden con las del dominio y con los tipos de error.
+  - Cada respuesta del handler lo cumple.
+- **Herramientas:**
+  - `pylock.toml` (PEP 751) con hashes y `pip` instalado con hash.
+  - Powertools fijado a la versión de la capa y boto3 a la del runtime (1.42.97).
+  - Zip reproducible con prueba de humo (`make empaquetar`).
+  - Test que impide que un contexto importe otro.
+- **Tests:** 473 (298 unitarios, 123 de integración y 52 de contrato).
+  - Una misma batería de comportamiento se ejecuta contra el repositorio en memoria y contra DynamoDB (moto).
+- **Criterio de "terminado":** `scripts/probar-api-transacciones.sh` contra AWS, **29/29**, dos veces (la última, con las correcciones de la revisión). Cubre:
+  - Crear, repetir con la misma clave sin duplicar, 422, 409.
+  - 412 con `If-Match` viejo, 428 sin él y 400 con `*`.
+  - Mover de fecha sin duplicar.
+  - 400 y 401, CORS y borrar.
+- **ADRs:** 0008 (API HTTP), 0009 (concurrencia e idempotencia) y 0010 (empaquetado y dependencias).
+- **Revisores:** ninguno con bloqueantes.
+  - Se aplicaron casi todas sus recomendaciones; entre ellas, cuatro fallos reales: etiquetas como `"-viaje"`, `AttributeError` con una nota que no es texto, cuerpos en base64 y 409/412/500 falsos.
+  - El resto está en "Pendiente".
+- **Decisiones del usuario:** categorías y métodos de pago (sin `DOMICILIACION`); importe máximo de 1.000.000,00 €; 428 sin `If-Match`; `GET` de una transacción; API sin autenticación hasta la etapa 3, con throttling y datos ficticios; logs de acceso; boto3 alineado con el runtime. Claude escribe todo el código; los commits los hace el usuario.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -40,70 +87,78 @@
 - (Etapa 1) DynamoDB: tabla única con PK/SK genéricas; GSI disperso; `ConsistentRead` para leer lo recién escrito (doble coste, solo tabla base); el TTL va en una llamada aparte, usa segundos desde epoch y sus borrados también salen por el stream; `attribute_not_exists(PK)` para escribir una sola vez; IAM (`LeadingKeys`) solo restringe la PK, no los prefijos de la SK.
 - (Etapa 1) Versionado: `schemaVersion` (forma) no es `version` (ediciones). Upcaster si se arregla al leer; migración si afecta a claves o índices. Registrar la migración **después** de ejecutarla obliga a que sea idempotente.
 - (Etapa 1) TDD: si un test falla, mirar los dos lados (el test también puede estar mal). Un test con un valor de referencia fijo protege formatos que no deben cambiar nunca (el hash de importación).
+- (Etapa 2) **HTTP API:**
+  - Payload 2.0 y rutas explícitas: una ruta desconocida da 404 sin invocar la Lambda.
+  - CORS necesita `ExposeHeaders` para que el navegador deje leer `ETag` y `Location`.
+  - **El throttling limita peticiones, no capacidad:** para acotar el coste de DynamoDB hace falta un techo bajo demanda (`--on-demand-throughput`, gratis).
+  - Los 429 y los fallos de integración solo se ven en los logs de acceso, que llegan con minutos de retraso.
+- (Etapa 2) **Lambda:**
+  - El grupo de logs se crea antes que la función: si lo crea ella, nace con retención infinita.
+  - `CodeSha256` (base64) permite comprobar que el código desplegado es el del repositorio, si el zip es reproducible.
+  - La capa gestionada de Powertools se busca en SSM (`/aws/service/powertools/...`).
+  - El boto3 del runtime iba **por detrás** del de desarrollo: se alinea desarrollo con el runtime.
+  - La cuenta solo tiene 10 de concurrencia y no se puede reservar nada.
+- (Etapa 2) **IAM:**
+  - `LeadingKeys` limita qué particiones toca un rol.
+  - `TransactWriteItems` se autoriza con los permisos de cada operación (Put y Delete).
+  - `accessanalyzer validate-policy` revisa una política antes de aplicarla, y `simulate-principal-policy` comprueba lo que permite y lo que no.
+  - `implicitDeny` (ningún `Allow` lo permite) no es un `Deny` explícito (que gana siempre).
+- (Etapa 2) **DynamoDB:**
+  - `ReturnValuesOnConditionCheckFailure=ALL_OLD` distingue "no existe" (404) de "otra versión" (412) con una sola escritura.
+  - `CancellationReasons` trae un motivo por operación, en orden.
+  - **botocore reintenta un `PutItem` cuya respuesta se perdió**, y el reintento choca con su propia condición: hay que reconocer la escritura propia. `TransactWriteItems` no lo necesita, porque lleva `ClientRequestToken`.
+  - `TransactionConflict` aparece cuando otra escritura toca el mismo ítem a la vez.
+- (Etapa 2) **Powertools:**
+  - La idempotencia caduca en 1 h por defecto, y su prefijo de clave por defecto incluye la ruta interna del código: hay que fijar los dos.
+  - Solo serializa a JSON con `content-type: application/json`.
+  - El `Logger` escribe en el stdout que había al importarlo.
+  - Sus decoradores no tienen tipos (mypy `--strict`): se registran llamándolos como funciones.
+  - `logger.exception` imprime toda la cadena de excepciones: `from None` para no filtrar valores.
+- (Etapa 2) **Tests:**
+  - Un test que no puede fallar no protege nada: se comprueba con una **prueba de mutación** (estropear el código y ver que falla).
+  - Un test de "no aparece X" debe demostrar que mira donde X aparecería.
+  - Una misma batería contra el falso y el real evita que el falso mienta.
+  - Validar las respuestas del handler contra el contrato encontró un fallo real (`problem+json` sin serializar).
+- (Etapa 2) **El guardián** también da falsos positivos con la aritmética de la shell (`$((...))`) y con paréntesis dentro de comillas. Se esquivan calculando antes los valores o sin paréntesis en las descripciones.
 
 ## Pendiente
 - **ADR 0005** (transacciones creadas por otros contextos): decidir **antes de la etapa 4**.
-- **Etapa 2:**
-  - Con la primera Lambda: imprimir `boto3.__version__` y `botocore.__version__` en el runtime `python3.13` de `eu-south-2` y alinear el `==` de `pyproject.toml` si difiere mucho de 1.44.16.
-  - Powertools: añadirlo a las dependencias; idempotencia con `expires_after_seconds=86400` (24 h, CLAUDE.md 3.5) y un test (su valor por defecto es menor). Verificar ese valor por defecto.
-  - Archivo de bloqueo **con hashes** (`uv lock` o `pip-compile --generate-hashes`) y `pip` fijado: el entorno se ejecuta con credenciales de administrador (revisión de seguridad, R4).
-  - `Dinero.desde_texto`: límite de dígitos (DynamoDB admite 38) y `None` → `DineroInvalido` (seguridad, R5). Máximo por transacción: regla del dominio de transacciones.
-  - Repositorio editable: al guardar un ítem actualizado por upcasters, `PutItem` completo con `version = :esperada` (o `UpdateItem` con `REMOVE` de los atributos renombrados), para no dejar ítems híbridos; test "leer v1, editar, releer" (arquitectura, R4).
-  - Adaptadores: convertir los `Decimal` de DynamoDB a `int` comprobando que sean enteros (como `_leer_version`); valorar una utilidad en `compartido/`.
-  - Imports de `mypy_boto3_*` siempre dentro de `if TYPE_CHECKING:` (ya es así en `migraciones/`). Cada servicio nuevo: añadir su `mypy_boto3_<servicio>` a `banned-api`.
+- **Etapa 3 (condiciones de salida, revisión de seguridad de la etapa 2):**
+  - `usuario()` lee **solo** `requestContext.authorizer.jwt.claims.sub`; la cabecera `x-usuario-prueba` no se lee en ningún caso. Test: con la cabecera y sin JWT → 401.
+  - Authorizer JWT en **las 5 rutas** (en HTTP API se asigna ruta a ruta), comprobado con `get-routes`.
+  - Quitar `x-usuario-prueba` de CORS (`AllowHeaders`) y del contrato, y añadir `authorization`.
+  - Antes de dar acceso a nadie, comprobar que no quedan ítems `USER#` de usuarios ficticios. Las pruebas los borran, pero conviene asegurarse.
+  - `scripts/probar-api-transacciones.sh`: pasar de la cabecera de prueba al token.
+  - Afinar `LeadingKeys` a `USER#${jwt:sub}`, si el authorizer lo permite, para que cada persona solo alcance su partición.
+- **Etapa 4:**
+  - **Listado del mes sin tope:** hoy lee el mes entero con lectura fuerte. Paginación con `Limit` y un token en el contrato, o un tope de ítems por listado (seguridad, R1). El techo de capacidad ya acota el coste.
+  - Cliente:
+    - Ante un 412 o un 404 tras un reintento, releer con `GET` y comparar antes de mostrar un error (ADR 0009).
+    - Pintar la nota siempre como texto, nunca con `innerHTML` (seguridad, R8).
+    - Añadir el dominio de CloudFront a CORS.
+- **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
 - **Antes de la etapa 5:**
   - Decidir (ADR 0006 o uno nuevo) **quién aplica los upcasters a ítems de otro contexto**: el publicador lee `TX#`/`SUMMARY#` y una migración puede reescribir `TX#`. Opciones: cadena pública del contexto dueño importable solo por `plataforma` y `migraciones/`, o el publicador emite `schemaVersion` y la conversión va en el contrato. Añadir a `modelo-datos.md` que las migraciones son una excepción aceptada a "solo el dueño escribe" (arquitectura, R3).
-  - **Techo de capacidad bajo demanda** (`update-table --on-demand-throughput`) en `finanzas-datos` y `GSI1`: gratis, y frena un bucle del stream que Budgets solo avisaría (seguridad, R3).
+  - **ADR sobre el `correlationId` en los eventos** (arquitectura, revisión de la etapa 2). Con el outbox por Streams, el publicador solo ve el ítem: guardar un `correlationId` en cada `Put` (con un upcaster que ponga un valor por defecto) y aceptar que en los `REMOVE` la `OldImage` trae el de la última escritura, no el del borrado.
+  - Cada Lambda nueva que use idempotencia: su propio prefijo fijo (`key_prefix`) y su `LeadingKeys` en `finanzas-idempotencia`.
+  - Los techos de capacidad ya están puestos (etapa 2). Revisar si bastan cuando el stream empiece a generar escrituras.
   - Publicador: permiso solo sobre el ARN del stream y no registrar `NewImage`/`OldImage` en los logs.
 - **Antes de la primera migración que reescriba datos:** comprobar la cuenta esperada (sin escribirla en el repositorio) y pedir `[s/N]` en `migrar.sh` (seguridad, R1); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse.
 - **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`).
-- **Etapa 9:** `borrar-usuario.sh` debe tener en cuenta que `finanzas-idempotencia` guarda respuestas de la API (con importes) durante 24 h.
-- **Cuando convenga:** test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
+- **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
+- **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
 - **Harness (lo edita el usuario):**
   - Añadir a `PROHIBIDOS` en el guardián: `delete-user-policy`, `put-user-policy`, `detach-user-policy`, `create-access-key`, el paso del plan gratuito a pago (verificar el nombre del comando) y `CreateProvisionedModelThroughput` de Bedrock.
   - Valorar que `aws logs filter-log-events` y `aws logs tail` pidan confirmación.
-  - El guardián da falsos positivos con `aws`/`git` como palabras sueltas (también entre comillas invertidas dentro de un texto) y con comandos `aws` partidos con `\` en varias líneas. También con un **paréntesis dentro de un texto entre comillas** (`--description "... (etapa 2)"`): lo toma por una subexpresión y corta el comando antes de `--profile` (etapa 2), y con `aws login` entre comillas invertidas dentro de un heredoc.
+  - El guardián da falsos positivos con `aws`/`git` como palabras sueltas (también entre comillas invertidas dentro de un texto) y con comandos `aws` partidos con `\` en varias líneas. También con un **paréntesis dentro de un texto entre comillas** (`--description "... (etapa 2)"`): lo toma por una subexpresión y corta el comando antes de `--profile` (etapa 2), y con `aws login` entre comillas invertidas dentro de un heredoc. También con la aritmética de la shell (`$((...))`, etapa 2).
 - **Política `finanzas-denegar-pago`:** valorar ampliar el Deny a Provisioned Throughput de Bedrock, Shield Advanced, Savings Plans y compras de reservas. No incluir `aws-marketplace:Subscribe`, que hará falta en la etapa 8.
 - **Cost Anomaly Detection** (gratis): opcional, para tener un aviso además de Budgets.
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## En curso: etapa 2, Transacciones (API, sin login aún)
-
-### Decisiones aprobadas por el usuario (2026-12-03)
-1. **Categorías** (lista según el `tipo`):
-   - Gastos: `VIVIENDA, SUMINISTROS, ALIMENTACION, RESTAURANTES, TRANSPORTE, SALUD, OCIO, ROPA, SUSCRIPCIONES, EDUCACION, REGALOS, OTROS_GASTOS`.
-   - Ingresos: `NOMINA, FREELANCE, VENTAS, REGALOS_RECIBIDOS, OTROS_INGRESOS`.
-2. **Métodos de pago:** `EFECTIVO, TARJETA, BIZUM, TRANSFERENCIA` (sin `DOMICILIACION`).
-3. **Reglas del dominio:** importe > 0 y como máximo 1.000.000,00 €; `naturalezaGasto` obligatoria en gastos y ausente en ingresos; etiquetas sin `#` inicial, `[a-z0-9ñáéíóúü-]`, máx. 10 de 30 caracteres; nota de 500 caracteres como máximo; solo `EUR`.
-4. **`If-Match` ausente → 428** (RFC 6585); versión vieja → 412; no existe → 404.
-5. **`GET /v1/transacciones/{fecha}/{id}`** nueva, con `ETag`. El listado lleva `version` en cada elemento.
-6. **API sin autenticación hasta la etapa 3:** throttling bajo (5 peticiones/s, ráfaga 10), solo datos ficticios y `x-usuario-prueba` validada como UUID v4. Descartado de momento: authorizer `AWS_IAM` con `curl --aws-sigv4`.
-- El usuario no hará funciones de práctica: el código lo escribe Claude.
-
-### Plan
-0. **Pendientes de la etapa 1:** archivo de bloqueo con hashes y `pip` fijado; dependencias de desarrollo (`aws-lambda-powertools` en la versión de la capa, `openapi-spec-validator`); `Dinero.desde_texto` con límite de dígitos y `None` → `DineroInvalido`; utilidad `Decimal` → `int` en `compartido/`.
-1. **Contrato:** `contratos/api/openapi.yaml` (5 rutas, `Problema` RFC 9457, cabeceras `Idempotency-Key`, `If-Match`, `ETag`, `Location`; 400, 404, 409, 412, 422, 428, 500).
-2. **Tests que fallan** del dominio y de los casos de uso (repositorio falso en memoria).
-3. **Código** en `contextos/transacciones/`:
-   - `dominio/`: `Transaccion`, categorías, métodos de pago, etiquetas, errores.
-   - `aplicacion/`: `RegistrarTransaccion`, `EditarTransaccion`, `EliminarTransaccion`, `ListarTransaccionesDelMes`, `ObtenerTransaccion` y el puerto del repositorio.
-   - `infraestructura/`: repositorio DynamoDB (alta con `attribute_not_exists(PK)`, edición con `PutItem` completo y `version = :esperada`, cambio de fecha con `TransactWriteItems`, `ReturnValuesOnConditionCheckFailure=ALL_OLD` para 404 frente a 412, upcasters de `Transaccion` v1; test "leer v1, editar, releer").
-   - `entrada/api.py`: router de Powertools, `Logger` con `correlation_id` y sin importes, `Tracer`, `Metrics`, idempotencia del `POST` con clave `[usuario, Idempotency-Key]`, validación del cuerpo (422) y `expires_after_seconds=86400` con test.
-   - Tests de integración con moto y de contrato (`tests/contratos` sale de `PERMITIR_SIN_TESTS`).
-   - `scripts/empaquetar-lambda.sh` y `make empaquetar`.
-4. `make lint test contratos`.
-5. **Recursos AWS** (con confirmación y `/registrar-recurso`). Antes, en solo lectura: capa de Powertools para `python3.13`/arm64 en `eu-south-2` y versiones de `boto3`/`botocore` del runtime.
-   - Grupo de logs `/aws/lambda/finanzas-transacciones-api` (7 días), antes que la función.
-   - Rol `finanzas-transacciones-api` con política en línea de mínimo privilegio (sin `AWSLambdaBasicExecutionRole`; X-Ray con `*` justificado).
-   - Función `finanzas-transacciones-api` (python3.13, arm64, 256 MB, 10 s, tracing `Active`, capa de Powertools, variables de entorno).
-   - HTTP API `finanzas-api` con CORS (`http://localhost:5173`), stage `$default` con throttling (logs de acceso opcionales), integración `AWS_PROXY` 2.0, 5 rutas y `add-permission` limitado a la API.
-6. **Extremo a extremo con `curl`:** crear; repetir con la misma clave (un solo ítem); misma clave y otro cuerpo (422); listar; `PUT` válido (`ETag` nuevo); `If-Match` viejo (412); sin `If-Match` (428); cambio de fecha (`Location` nueva y fuera del mes viejo); `DELETE`; validación (400 `problem+json`).
-7. Aviso de commit tras cada paso en verde. Los commits los hace el usuario.
-
-### ADRs previstos
-- **0008:** API HTTP de transacciones (HTTP API frente a REST API, una Lambda por contexto con router, payload 2.0, RFC 9457, rutas `{fecha}/{id}`, identidad temporal y su riesgo).
-- **0009:** concurrencia e idempotencia en la API (`ETag`, 428/412/404, clave por usuario, 422, 24 h).
-- **0010:** empaquetado y dependencias de las Lambdas (capa gestionada de Powertools, arm64, bloqueo con hashes).
-
-También se actualizan `api.md` (428 y `GET` de una transacción), `modelo-datos.md` (listas y reglas de `Transaccion`), `registro-recursos.md` y `docs/comandos/etapa-2.sh`.
+## Siguiente: etapa 3, Cognito
+- User Pool (login con email, sin auto-registro) y App Client público con SRP.
+- Authorizer JWT en todas las rutas y eliminar la cabecera temporal.
+- Crear el usuario, sacar un token desde la CLI y probar: sin token, 401; con token, solo mis datos. La contraseña temporal **no** va a `docs/comandos/` (`<CONTRASEÑA_TEMPORAL>`).
+- Condiciones de salida de la revisión de seguridad de la etapa 2: ver "Pendiente".
+- Empezar con `/empezar-etapa 3` en la rama `etapa/03-cognito`, desde `main` actualizado tras fusionar el PR de la etapa 2.
