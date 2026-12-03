@@ -131,6 +131,7 @@
   - `scripts/probar-api-transacciones.sh`: pasar de la cabecera de prueba al token.
   - Afinar `LeadingKeys` a `USER#${jwt:sub}`, si el authorizer lo permite, para que cada persona solo alcance su partición.
 - **Etapa 4:**
+  - **Usuario del propietario** (movido desde la etapa 3): crearlo con invitación y entrar desde la web (`docs/etapas.md`, etapa 4, paso 6).
   - MFA opcional (etapa 3): pantalla para activar TOTP en la cuenta propia (Amplify `setUpTOTP`) y atender el reto del código al iniciar sesión.
   - **Listado del mes sin tope:** hoy lee el mes entero con lectura fuerte. Paginación con `Limit` y un token en el contrato, o un tope de ítems por listado (seguridad, R1). El techo de capacidad ya acota el coste.
   - Cliente:
@@ -171,7 +172,7 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
 1. [x] **Contrato:** `openapi.yaml` con `bearerAuth` (JWT) en lugar de `usuarioPrueba`; 401 con formato de API Gateway o `problem+json`. `docs/api.md`.
 2. [x] **Tests que fallan:** `usuario()` solo desde los claims; 401 con `x-usuario-prueba` sin JWT, sin claims, con `sub` sin forma de UUID y con `token_use` distinto de `access`. `eventos_http.py` con claims. Tests de contrato.
 3. [x] **Código:** `usuario(evento)` desde los claims, borrar `CABECERA_USUARIO`. `make lint test contratos`.
-4. [x] **AWS** (con confirmación y `/registrar-recurso`). Hecho salvo el usuario del propietario (4h):
+4. [x] **AWS** (con confirmación y `/registrar-recurso`). El usuario del propietario pasa a la etapa 4 (4h):
    - a. User Pool `finanzas-usuarios`: login con email, `AllowAdminCreateUserOnly`, plan LITE, política de contraseñas de arriba, MFA `OPTIONAL` solo TOTP, recuperación por email verificado, protección contra borrado, sin dominio gestionado.
    - b. App Client `finanzas-web`: sin secreto, SRP y refresh, `PreventUserExistenceErrors`, revocación de tokens, access 60 min, refresh 30 días.
    - c. App Client `finanzas-pruebas`: solo `ALLOW_ADMIN_USER_PASSWORD_AUTH` y refresh.
@@ -180,9 +181,9 @@ Objetivo: autenticación real. El usuario sale solo de `requestContext.authorize
    - f. CORS: quitar `x-usuario-prueba`, añadir `authorization`.
    - g. Lambda: código nuevo, comprobado con `CodeSha256` (después del authorizer).
    - h. Usuarios: dos de prueba y el del propietario (`<EMAIL>`, `<CONTRASEÑA_TEMPORAL>`), sin MFA. Los usuarios son datos: no van al registro para Terraform.
-     - **Pendiente:** el usuario del propietario, pospuesto por decisión suya (2026-12-03). El criterio de "terminado" de `docs/etapas.md` lo exige: crearlo antes de `/cerrar-etapa` (comandos en `docs/comandos/etapa-3.sh`, en otra terminal y con `read -rs`) o decidir moverlo a la etapa 4.
+     - El usuario del propietario **pasa a la etapa 4** (decisión del 2026-12-03): se creará con invitación y entrará desde la web. `docs/etapas.md` actualizado (criterio de la etapa 3 con los usuarios de prueba; etapa 4, paso 6 y su "terminado").
 5. [x] **Limpieza:** (2026-12-03: ningún ítem `USER#` en `finanzas-datos`, solo `SISTEMA`.) contar ítems `USER#` ficticios de la etapa 2 (`scan` de solo lectura) y borrarlos si queda alguno.
-6. [x] **E2E:** (2026-12-03: **41/41 dos veces**, tabla limpia después, sin tokens ni emails en los logs de la Lambda; falta la prueba manual con la cuenta del propietario, ver 4h.) `probar-api-transacciones.sh` con tokens: las 29 comprobaciones con `Authorization: Bearer`; 401 sin token, solo con `x-usuario-prueba`, con ID token y con firma manipulada; aislamiento entre las usuarias A y B (404 y fuera del listado). Dos ejecuciones y prueba manual con la cuenta del propietario.
+6. [x] **E2E:** (2026-12-03: **41/41 dos veces**, tabla limpia después, sin tokens ni emails en los logs de la Lambda; la prueba con la cuenta del propietario pasa a la etapa 4, ver 4h.) `probar-api-transacciones.sh` con tokens: las 29 comprobaciones con `Authorization: Bearer`; 401 sin token, solo con `x-usuario-prueba`, con ID token y con firma manipulada; aislamiento entre las usuarias A y B (404 y fuera del listado). Dos ejecuciones y prueba manual con la cuenta del propietario.
 7. [ ] **Aviso de commit** (los hace el usuario).
 
 **ADRs** (hechos el 2026-12-03, con `arquitectura.md` y `producto.md` al día): 0011 (autenticación con Cognito: plan Lite, dos clientes, access frente a ID token, `token_use`, duración de tokens, MFA, contraseñas, sin `LeadingKeys` por usuario, token revocado válido hasta caducar); 0008, decisión 7 sustituida por la 0011.
