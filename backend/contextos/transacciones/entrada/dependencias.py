@@ -34,6 +34,11 @@ if TYPE_CHECKING:
 # CLAUDE.md 3.5: las respuestas de los POST se guardan 24 h. El valor por defecto de
 # Powertools es 1 h (comprobado en su código, versión 3.41.0), así que hay que fijarlo.
 SEGUNDOS_IDEMPOTENCIA = 24 * 60 * 60
+# Prefijo fijo de las claves de idempotencia (`<prefijo>#<hash>`). La política IAM del rol
+# solo deja a esta Lambda usar las claves que empiezan así (`dynamodb:LeadingKeys`): cuando
+# otras Lambdas compartan finanzas-idempotencia, ninguna podrá leer ni pisar las de otra.
+# Si se cambia, hay que cambiar también infra/politicas/finanzas-transacciones-api/.
+PREFIJO_IDEMPOTENCIA = "transacciones-api.registrar"
 
 
 @dataclass(frozen=True, slots=True)

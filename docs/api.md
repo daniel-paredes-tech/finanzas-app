@@ -1,6 +1,6 @@
 # API
 
-Todas las rutas con authorizer JWT. Prefijo `/v1` (**versionado de la API**). Contrato en `contratos/api/openapi.yaml`, que se escribe **antes** que el código.
+Todas las rutas con authorizer JWT **desde la etapa 3** (en la etapa 2, identidad temporal `x-usuario-prueba`: ver abajo). Prefijo `/v1` (**versionado de la API**). Contrato en `contratos/api/openapi.yaml`, que se escribe **antes** que el código.
 
 | Método | Ruta | Notas |
 |---|---|---|

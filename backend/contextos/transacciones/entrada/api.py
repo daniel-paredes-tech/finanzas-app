@@ -42,7 +42,7 @@ from contextos.transacciones.dominio.errores import (
     VersionDistinta,
 )
 from contextos.transacciones.entrada import peticion
-from contextos.transacciones.entrada.dependencias import Dependencias
+from contextos.transacciones.entrada.dependencias import PREFIJO_IDEMPOTENCIA, Dependencias
 from contextos.transacciones.entrada.respuestas import (
     problema_de_validacion,
     ruta_de,
@@ -81,6 +81,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
         data_keyword_argument="datos_peticion",
         persistence_store=dependencias.persistencia_idempotencia,
         config=dependencias.config_idempotencia,
+        key_prefix=PREFIJO_IDEMPOTENCIA,
     )(registrar_sin_repeticiones)
 
     # --- Rutas ---------------------------------------------------------------------------
@@ -106,7 +107,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
         cabeceras_peticion = cabeceras()
         usuario = peticion.usuario(cabeceras_peticion)
         clave = peticion.clave_de_idempotencia(cabeceras_peticion)
-        cuerpo = peticion.cuerpo_json(app.current_event.body)
+        cuerpo = peticion.cuerpo_json(app.current_event.decoded_body)
         # Powertools usa el tiempo que le queda a la Lambda para caducar los "en curso".
         dependencias.config_idempotencia.register_lambda_context(app.lambda_context)
         creada = registrar(datos_peticion={"usuario": usuario, "clave": clave, "cuerpo": cuerpo})
@@ -132,7 +133,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
         version = peticion.version_esperada(cabeceras_peticion)
         fecha_ruta = peticion.fecha_de_ruta(fecha)
         id_ruta = peticion.id_de_ruta(id_)
-        cuerpo = peticion.cuerpo_json(app.current_event.body)
+        cuerpo = peticion.cuerpo_json(app.current_event.decoded_body)
         peticion.comprobar_campos(cuerpo, peticion.CAMPOS_OBLIGATORIOS)
 
         editada = dependencias.editar.ejecutar(

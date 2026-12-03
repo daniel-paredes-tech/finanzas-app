@@ -26,6 +26,14 @@ CABECERA_USUARIO = "x-usuario-prueba"
 _FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _ID_TRANSACCION = re.compile(r"[A-Za-z0-9-]{1,128}")
 
+# Una transacción válida ocupa como mucho unos 2 KB (una nota de 500 caracteres con tildes y
+# 10 etiquetas). 16 KB deja margen y evita procesar cuerpos de hasta 6 MB (seguridad, R3).
+MAX_BYTES_CUERPO = 16 * 1024
+# Las respuestas de error no crecen con la petición: como mucho 20 errores, y los nombres de
+# campo que manda el cliente, recortados.
+MAX_ERRORES = 20
+MAX_LONGITUD_CAMPO = 64
+
 # Campos del cuerpo, con los nombres de la API (contratos/api/openapi.yaml).
 CAMPOS_OBLIGATORIOS = frozenset({"fecha", "tipo", "importeCentimos", "categoria", "metodoPago"})
 CAMPOS_OPCIONALES = frozenset({"naturalezaGasto", "etiquetas", "nota"})
@@ -102,6 +110,8 @@ def metodo_pago_de_query(texto: str | None) -> MetodoPago | None:
 
 
 def cuerpo_json(texto: str | None) -> dict[str, Any]:
+    if texto is not None and len(texto.encode("utf-8")) > MAX_BYTES_CUERPO:
+        raise PeticionInvalida(("cuerpo", f"Como máximo {MAX_BYTES_CUERPO // 1024} KB."))
     try:
         cuerpo = json.loads(texto) if texto else None
     except ValueError:  # JSONDecodeError, o un número de miles de cifras
@@ -115,9 +125,16 @@ def comprobar_campos(cuerpo: Mapping[str, Any], obligatorios: frozenset[str]) ->
     """Que no falte ningún obligatorio ni sobre ninguno desconocido (additionalProperties)."""
     admitidos = obligatorios | CAMPOS_OPCIONALES
     errores = [(campo, "Es obligatorio.") for campo in sorted(obligatorios - cuerpo.keys())]
-    errores += [(campo, "No se admite.") for campo in sorted(cuerpo.keys() - admitidos)]
+    errores += [(_recortar(campo), "No se admite.") for campo in sorted(cuerpo.keys() - admitidos)]
     if errores:
-        raise PeticionInvalida(*errores)
+        raise PeticionInvalida(*errores[:MAX_ERRORES])
+
+
+def _recortar(campo: str) -> str:
+    """El nombre de un campo que manda el cliente, recortado para no reflejarlo entero."""
+    if len(campo) <= MAX_LONGITUD_CAMPO:
+        return campo
+    return campo[: MAX_LONGITUD_CAMPO - 1] + "…"
 
 
 def datos_de_cuerpo(cuerpo: Mapping[str, Any]) -> DatosTransaccion:

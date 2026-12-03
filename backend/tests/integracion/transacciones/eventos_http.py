@@ -1,5 +1,6 @@
 """Eventos de API Gateway HTTP API (payload 2.0) para invocar el handler en los tests."""
 
+import base64
 import json
 from dataclasses import dataclass
 from typing import Any
@@ -18,6 +19,7 @@ def evento(
     cabeceras: dict[str, str] | None = None,
     query: dict[str, str] | None = None,
     usuario: str | None = USUARIO,
+    en_base64: bool = False,
 ) -> dict[str, Any]:
     todas = {"content-type": "application/json"}
     if usuario is not None:
@@ -25,6 +27,9 @@ def evento(
     todas |= {nombre.lower(): valor for nombre, valor in (cabeceras or {}).items()}
     if cuerpo_crudo is None and cuerpo is not None:
         cuerpo_crudo = json.dumps(cuerpo)
+    if en_base64 and cuerpo_crudo is not None:
+        # API Gateway entrega así los cuerpos que no reconoce como texto.
+        cuerpo_crudo = base64.b64encode(cuerpo_crudo.encode("utf-8")).decode("ascii")
     return {
         "version": "2.0",
         "routeKey": "$default",
@@ -50,7 +55,7 @@ def evento(
             "timeEpoch": 1796292000000,
         },
         "body": cuerpo_crudo,
-        "isBase64Encoded": False,
+        "isBase64Encoded": en_base64,
     }
 
 

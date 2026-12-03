@@ -16,7 +16,10 @@ import pytest
 from mypy_boto3_dynamodb.service_resource import Table
 
 from contextos.transacciones.entrada import api
-from contextos.transacciones.entrada.dependencias import SEGUNDOS_IDEMPOTENCIA
+from contextos.transacciones.entrada.dependencias import (
+    PREFIJO_IDEMPOTENCIA,
+    SEGUNDOS_IDEMPOTENCIA,
+)
 from tests.integracion.transacciones.eventos_http import Respuesta
 
 Llamar = Callable[..., Respuesta]
@@ -120,7 +123,9 @@ def test_la_misma_clave_en_otro_usuario_no_choca(llamar: Llamar) -> None:
 def test_el_mismo_id_con_otra_clave_es_409(llamar: Llamar, errores_de_esquema: Errores) -> None:
     registrar(llamar)
 
-    respuesta = registrar(llamar, clave=OTRA_CLAVE)
+    # Otro contenido: si fuera idéntico y en el mismo segundo, sería indistinguible de un
+    # reintento de boto3 y no daría 409 (ADR 0009).
+    respuesta = registrar(llamar, clave=OTRA_CLAVE, nota="Otra")
 
     assert es_problema(respuesta, errores_de_esquema, 409, "conflicto")
 
@@ -138,6 +143,18 @@ def test_las_respuestas_se_guardan_24_horas(llamar: Llamar, tabla_idempotencia: 
     caduca = registro["expiration"]
     assert isinstance(caduca, Decimal)
     assert abs(int(caduca) - (int(time.time()) + SEGUNDOS_IDEMPOTENCIA)) < 60
+
+
+def test_las_claves_de_idempotencia_llevan_el_prefijo_del_contexto(
+    llamar: Llamar, tabla_idempotencia: Table
+) -> None:
+    # La política IAM solo deja a esta Lambda usar las claves con este prefijo (LeadingKeys):
+    # si cambia, la Lambda no podría escribir sus registros.
+    registrar(llamar)
+
+    clave = tabla_idempotencia.scan()["Items"][0]["id"]
+    assert isinstance(clave, str)
+    assert clave.startswith(f"{PREFIJO_IDEMPOTENCIA}#")
 
 
 @pytest.mark.parametrize(
@@ -188,6 +205,50 @@ def test_campos_que_faltan_o_sobran(llamar: Llamar, errores_de_esquema: Errores)
 
     assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
     assert campos(respuesta) == ["fecha", "tipo", "origen"]
+
+
+def test_un_cuerpo_en_base64(llamar: Llamar) -> None:
+    respuesta = llamar(
+        "POST",
+        "/v1/transacciones",
+        cuerpo=gasto(),
+        cabeceras={"Idempotency-Key": CLAVE},
+        en_base64=True,
+    )
+
+    assert respuesta.status == 201
+
+
+def test_una_nota_de_mas_de_500_tras_quitar_espacios(
+    llamar: Llamar, errores_de_esquema: Errores
+) -> None:
+    assert registrar(llamar, nota=f"  {'x' * 500}  ").status == 201
+    respuesta = registrar(llamar, clave=OTRA_CLAVE, id=OTRO_ID, nota="x" * 501)
+
+    assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
+    assert campos(respuesta) == ["nota"]
+
+
+def test_un_cuerpo_de_mas_de_16_kb(llamar: Llamar, errores_de_esquema: Errores) -> None:
+    respuesta = registrar(llamar, nota="x" * 17_000)
+
+    assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
+    assert campos(respuesta) == ["cuerpo"]
+
+
+def test_los_errores_de_un_cuerpo_abusivo_estan_acotados(
+    llamar: Llamar, errores_de_esquema: Errores
+) -> None:
+    # Cientos de campos desconocidos con nombres largos: como mucho 20 errores y nombres
+    # recortados, para que la respuesta no crezca con la petición (seguridad, R3).
+    cuerpo = gasto() | {f"{'z' * 30}{n:03d}": 1 for n in range(300)}
+    respuesta = llamar(
+        "POST", "/v1/transacciones", cuerpo=cuerpo, cabeceras={"Idempotency-Key": CLAVE}
+    )
+
+    assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
+    assert len(respuesta.cuerpo["errores"]) == 20
+    assert all(len(campo) <= 64 for campo in campos(respuesta))
 
 
 @pytest.mark.parametrize("crudo", ["", "no es json", "[1, 2]", '"texto"', "{"])
