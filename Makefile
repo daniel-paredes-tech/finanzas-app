@@ -2,11 +2,11 @@
 #   make instalar   → crea backend/.venv con Python 3.13 e instala las herramientas
 #                     desde backend/pylock.toml (versiones y hashes bloqueados)
 #   make bloquear   → regenera backend/pylock.toml tras cambiar el grupo dev de pyproject
-#   make lint      → ruff (estilo e imports) + mypy estricto
+#   make lint       → ruff (estilo e imports) + mypy estricto
 #   make test       → tests unitarios y de integración
 #   make test-unit  → solo unitarios (rápidos, sin AWS)
 #   make contratos  → eventos y API contra sus esquemas
-#   make empaquetar → zip de una Lambda (etapa 2)
+#   make empaquetar → dist/<contexto>.zip para Lambda (CONTEXTO=transacciones por defecto)
 
 PYTHON  ?= python3.13
 BACKEND := backend
@@ -74,5 +74,8 @@ test-unit: ## Solo tests unitarios
 contratos: ## Tests de contrato (eventos y API contra sus esquemas)
 	$(call pytest,tests/contratos)
 
-empaquetar: ## Empaqueta una Lambda (se implementa en la etapa 2)
-	@echo "make empaquetar se implementa en la etapa 2 (scripts/empaquetar-lambda.sh)." >&2; exit 1
+# Contexto que se empaqueta (nombre del paquete Python, con guion bajo).
+CONTEXTO ?= transacciones
+
+empaquetar: ## Zip reproducible de un contexto en dist/ (CONTEXTO=transacciones)
+	scripts/empaquetar-lambda.sh $(CONTEXTO)
