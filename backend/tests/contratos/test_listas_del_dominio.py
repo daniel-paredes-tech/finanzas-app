@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from compartido.problemas import TipoDeProblema
 from contextos.transacciones.dominio.categoria import categorias_de
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.naturaleza_gasto import NaturalezaGasto
@@ -40,3 +41,9 @@ def test_categorias_por_tipo_iguales(openapi: dict[str, Any]) -> None:
     assert enum_del_contrato(openapi, "CategoriaIngreso") == {
         c.value for c in categorias_de(Tipo.INGRESO)
     }
+
+
+def test_tipos_de_problema_iguales(openapi: dict[str, Any]) -> None:
+    tipos = openapi["components"]["schemas"]["Problema"]["properties"]["type"]["enum"]
+
+    assert set(tipos) == {tipo.urn for tipo in TipoDeProblema}
