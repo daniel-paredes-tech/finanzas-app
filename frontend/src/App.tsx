@@ -1,4 +1,5 @@
-// La aplicación: sin sesión, la pantalla de entrada; con sesión, la principal y "Mi cuenta".
+// La aplicación: sin sesión, la pantalla de entrada; con sesión, Inicio (registro y lista del
+// mes), Plantillas y Mi cuenta.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -8,10 +9,17 @@ import { PantallaEntrada } from "./autenticacion/PantallaEntrada";
 import type { ServicioAuth, Usuario } from "./autenticacion/servicio";
 import { mesLocal } from "./fechas";
 import { ListaDelMes } from "./lista/ListaDelMes";
+import { PantallaPlantillas } from "./plantillas/PantallaPlantillas";
 import { PantallaRegistro } from "./registro/PantallaRegistro";
 
 type Sesion = { estado: "comprobando" } | { estado: "fuera" } | { estado: "dentro"; usuario: Usuario };
-type Vista = "inicio" | "cuenta";
+type Vista = "inicio" | "plantillas" | "cuenta";
+
+const VISTAS: readonly { vista: Vista; nombre: string }[] = [
+  { vista: "inicio", nombre: "Inicio" },
+  { vista: "plantillas", nombre: "Plantillas" },
+  { vista: "cuenta", nombre: "Mi cuenta" },
+];
 
 interface Props {
   servicio: ServicioAuth;
@@ -51,27 +59,33 @@ export function App({ servicio, cliente, hoy = () => new Date() }: Props) {
       <header className="cabecera">
         <h1>finanzas-app</h1>
         <nav aria-label="Principal">
-          <button type="button" aria-current={vista === "inicio" ? "page" : undefined} onClick={() => { setVista("inicio"); }}>
-            Inicio
-          </button>
-          <button type="button" aria-current={vista === "cuenta" ? "page" : undefined} onClick={() => { setVista("cuenta"); }}>
-            Mi cuenta
-          </button>
+          {VISTAS.map(({ vista: destino, nombre }) => (
+            <button
+              key={destino}
+              type="button"
+              aria-current={vista === destino ? "page" : undefined}
+              onClick={() => {
+                setVista(destino);
+              }}
+            >
+              {nombre}
+            </button>
+          ))}
           <button type="button" onClick={() => void salir()}>
             Salir
           </button>
         </nav>
       </header>
       <main>
-        {vista === "inicio" ? (
+        {vista === "inicio" && (
           <PantallaRegistro
             cliente={cliente}
             hoy={hoy()}
             lista={(version) => <ListaDelMes cliente={cliente} mesInicial={mesLocal(hoy())} version={version} />}
           />
-        ) : (
-          <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />
         )}
+        {vista === "plantillas" && <PantallaPlantillas cliente={cliente} />}
+        {vista === "cuenta" && <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />}
       </main>
     </>
   );

@@ -56,12 +56,16 @@ describe("App", () => {
     expect(alertas.every((a) => a.textContent.includes("Tu sesión ha caducado"))).toBe(true);
   });
 
-  it("va a Mi cuenta y sale", async () => {
+  it("va a Plantillas y a Mi cuenta, y sale", async () => {
     const { servicio, cliente } = preparar(new ApiFalsa().fetch);
     servicio.usuarioActual.mockResolvedValue({ email: "yo@example.com" });
     render(<App servicio={servicio} cliente={cliente} hoy={HOY} />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Plantillas" }));
+    expect(screen.getByRole("heading", { name: "Plantillas" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plantillas" })).toHaveAttribute("aria-current", "page");
+
+    await userEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
     expect(screen.getByRole("heading", { name: "Mi cuenta" })).toBeInTheDocument();
     expect(screen.getByText("yo@example.com")).toBeInTheDocument();
 
