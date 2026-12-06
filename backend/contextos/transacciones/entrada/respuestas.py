@@ -17,6 +17,7 @@ _CAMPOS_API = {
     "naturaleza_gasto": "naturalezaGasto",
     "creado_en": "creadoEn",
     "actualizado_en": "actualizadoEn",
+    "origen_id": "origenId",
 }
 
 
@@ -34,6 +35,7 @@ def transaccion_a_json(transaccion: Transaccion) -> dict[str, Any]:
         "etiquetas": list(datos.etiquetas),
         "nota": datos.nota,
         "origen": transaccion.origen.value,
+        "origenId": transaccion.origen_id,
         "version": transaccion.version,
         "creadoEn": _instante(transaccion.creado_en),
         "actualizadoEn": _instante(transaccion.actualizado_en),

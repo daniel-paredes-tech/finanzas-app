@@ -1,0 +1,203 @@
+// Una API falsa en memoria para probar las pantallas: guarda plantillas y transacciones,
+// aplica la idempotencia como la real (misma Idempotency-Key → misma respuesta, sin duplicar;
+// mismo id con otra clave → 409) y el bloqueo optimista (If-Match → 412 o 404).
+//
+// No sustituye a la prueba de extremo a extremo contra AWS: solo permite comprobar que la web
+// hace las peticiones correctas, y cuántas.
+
+import type { components } from "../api/esquema";
+
+type Plantilla = components["schemas"]["Plantilla"];
+type Transaccion = components["schemas"]["Transaccion"];
+
+export interface PeticionRegistrada {
+  metodo: string;
+  ruta: string;
+  cabeceras: Headers;
+  cuerpo: unknown;
+}
+
+const AHORA = "2026-12-07T10:00:00Z";
+
+function json(status: number, cuerpo: unknown): Response {
+  const tipo = status >= 400 ? "application/problem+json" : "application/json";
+  return new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": tipo } });
+}
+
+function problema(status: number, codigo: string, errores?: { campo: string; mensaje: string }[]): Response {
+  return json(status, { type: `urn:finanzas:problema:${codigo}`, title: codigo, status, ...(errores && { errores }) });
+}
+
+export class ApiFalsa {
+  plantillas: Plantilla[] = [];
+  transacciones: Transaccion[] = [];
+  peticiones: PeticionRegistrada[] = [];
+  /** Respuestas preparadas para la siguiente petición que coincida: un fallo de red o una respuesta. */
+  private preparadas: { metodo: string; ruta: RegExp; respuesta: "fallo-de-red" | (() => Response) }[] = [];
+  private respuestasPorClave = new Map<string, { cuerpo: string; status: number; respuesta: unknown }>();
+  private retenidas: (() => void)[] = [];
+  private retener = false;
+
+  /** Las siguientes peticiones no responden hasta llamar a soltar(). */
+  pausar(): void {
+    this.retener = true;
+  }
+
+  soltar(): void {
+    this.retener = false;
+    this.retenidas.splice(0).forEach((seguir) => {
+      seguir();
+    });
+  }
+
+  /** La próxima petición que coincida con el método y la ruta tendrá esta respuesta. */
+  preparar(metodo: string, ruta: RegExp, respuesta: "fallo-de-red" | (() => Response)): void {
+    this.preparadas.push({ metodo, ruta, respuesta });
+  }
+
+  peticionesA(metodo: string, ruta: RegExp): PeticionRegistrada[] {
+    return this.peticiones.filter((p) => p.metodo === metodo && ruta.test(p.ruta));
+  }
+
+  readonly fetch = async (entrada: RequestInfo | URL): Promise<Response> => {
+    const peticion = entrada instanceof Request ? entrada : new Request(entrada);
+    const url = new URL(peticion.url);
+    const texto = await peticion.text();
+    const registrada: PeticionRegistrada = {
+      metodo: peticion.method,
+      ruta: url.pathname + url.search,
+      cabeceras: peticion.headers,
+      cuerpo: texto === "" ? null : JSON.parse(texto),
+    };
+    this.peticiones.push(registrada);
+    if (this.retener) {
+      await new Promise<void>((seguir) => this.retenidas.push(seguir));
+    }
+    const indice = this.preparadas.findIndex((p) => p.metodo === registrada.metodo && p.ruta.test(registrada.ruta));
+    if (indice >= 0) {
+      const [preparada] = this.preparadas.splice(indice, 1);
+      if (preparada?.respuesta === "fallo-de-red") throw new TypeError("Failed to fetch");
+      if (preparada) return preparada.respuesta();
+    }
+    return this.responder(registrada, url, texto);
+  };
+
+  private responder(p: PeticionRegistrada, url: URL, texto: string): Response {
+    const partes = url.pathname.split("/").filter(Boolean); // ["v1", "transacciones", fecha, id]
+    if (partes[1] === "plantillas") return this.plantillasRuta(p, partes[2], texto);
+    if (partes[1] === "transacciones") return this.transaccionesRuta(p, url, partes[2], partes[3], texto);
+    return problema(404, "no-encontrada");
+  }
+
+  /** `crear` devuelve un Response (error) o el recurso creado (201), que se guarda con la clave. */
+  private conIdempotencia(p: PeticionRegistrada, texto: string, crear: () => Response | object): Response {
+    const clave = p.cabeceras.get("idempotency-key") ?? "";
+    const previa = this.respuestasPorClave.get(`${p.ruta}#${clave}`);
+    if (previa) {
+      return previa.cuerpo === texto ? json(previa.status, previa.respuesta) : problema(422, "clave-de-idempotencia-reutilizada");
+    }
+    const resultado = crear();
+    if (resultado instanceof Response) {
+      return resultado; // los errores no se guardan: se puede corregir y reintentar
+    }
+    this.respuestasPorClave.set(`${p.ruta}#${clave}`, { cuerpo: texto, status: 201, respuesta: resultado });
+    return json(201, resultado);
+  }
+
+  private transaccionesRuta(p: PeticionRegistrada, url: URL, fecha?: string, id?: string, texto = ""): Response {
+    if (p.metodo === "GET" && fecha === undefined) {
+      const mes = url.searchParams.get("mes") ?? "";
+      // Los filtros, como la API: la etiqueta se normaliza igual que al guardar (simplificado).
+      const etiqueta = url.searchParams.get("etiqueta")?.replace(/^#/, "").trim().toLowerCase();
+      const metodo = url.searchParams.get("metodoPago");
+      const delMes = this.transacciones
+        .filter((t) => t.fecha.startsWith(mes))
+        .filter((t) => etiqueta === undefined || t.etiquetas.includes(etiqueta))
+        .filter((t) => metodo === null || t.metodoPago === metodo)
+        .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creadoEn.localeCompare(a.creadoEn));
+      return json(200, { mes, transacciones: delMes, truncado: false });
+    }
+    if (p.metodo === "POST") {
+      return this.conIdempotencia(p, texto, () => {
+        const nueva = p.cuerpo as components["schemas"]["TransaccionNueva"];
+        // Más estricta que la real (que comprueba fecha e id): aquí basta el id. Los tests no ven,
+        // por tanto, el caso raro del mismo id en otra fecha (ADR 0013, decisión 10).
+        if (this.transacciones.some((t) => t.id === nueva.id)) return problema(409, "conflicto");
+        const creada: Transaccion = {
+          id: nueva.id,
+          fecha: nueva.fecha,
+          tipo: nueva.tipo,
+          importeCentimos: nueva.importeCentimos,
+          categoria: nueva.categoria as Transaccion["categoria"],
+          metodoPago: nueva.metodoPago,
+          naturalezaGasto: nueva.naturalezaGasto ?? null,
+          etiquetas: nueva.etiquetas.map((e) => e.replace(/^#/, "").trim().toLowerCase()),
+          nota: nueva.nota?.trim() ? nueva.nota.trim() : null,
+          origen: nueva.origen ?? "MANUAL",
+          origenId: nueva.origenId ?? null,
+          version: 1,
+          creadoEn: `${AHORA.slice(0, -1)}.${String(this.transacciones.length).padStart(3, "0")}Z`,
+          actualizadoEn: AHORA,
+        };
+        this.transacciones.push(creada);
+        return creada;
+      });
+    }
+    const actual = this.transacciones.find((t) => t.id === id && t.fecha === fecha);
+    if (!actual) return problema(404, "no-encontrada");
+    if (p.metodo === "GET") return json(200, actual);
+    if (p.cabeceras.get("if-match") !== `"${String(actual.version)}"`) return problema(412, "version-distinta");
+    if (p.metodo === "DELETE") {
+      this.transacciones = this.transacciones.filter((t) => t !== actual);
+      return new Response(null, { status: 204 });
+    }
+    return problema(400, "validacion");
+  }
+
+  private plantillasRuta(p: PeticionRegistrada, id?: string, texto = ""): Response {
+    if (p.metodo === "GET" && id === undefined) {
+      const ordenadas = [...this.plantillas].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
+      return json(200, { plantillas: ordenadas });
+    }
+    if (p.metodo === "POST") {
+      return this.conIdempotencia(p, texto, () => {
+        const nueva = p.cuerpo as components["schemas"]["PlantillaNueva"];
+        if (this.plantillas.length >= 30) return problema(409, "limite-alcanzado");
+        if (this.plantillas.some((x) => x.id === nueva.id)) return problema(409, "conflicto");
+        const creada = this.aPlantilla(nueva.id, nueva, 1);
+        this.plantillas.push(creada);
+        return creada;
+      });
+    }
+    const actual = this.plantillas.find((x) => x.id === id);
+    if (!actual) return problema(404, "no-encontrada");
+    if (p.metodo === "GET") return json(200, actual);
+    if (p.cabeceras.get("if-match") !== `"${String(actual.version)}"`) return problema(412, "version-distinta");
+    if (p.metodo === "DELETE") {
+      this.plantillas = this.plantillas.filter((x) => x !== actual);
+      return new Response(null, { status: 204 });
+    }
+    const editada = this.aPlantilla(actual.id, p.cuerpo as components["schemas"]["DatosPlantilla"], actual.version + 1);
+    this.plantillas = this.plantillas.map((x) => (x === actual ? editada : x));
+    return json(200, editada);
+  }
+
+  private aPlantilla(id: string, datos: components["schemas"]["DatosPlantilla"], version: number): Plantilla {
+    return {
+      id,
+      nombre: datos.nombre.trim(),
+      tipo: datos.tipo,
+      importeCentimos: datos.importeCentimos ?? null,
+      categoria: datos.categoria as Plantilla["categoria"],
+      metodoPago: datos.metodoPago ?? null,
+      naturalezaGasto: datos.naturalezaGasto ?? null,
+      etiquetas: datos.etiquetas,
+      orden: datos.orden ?? 0,
+      version,
+      creadoEn: AHORA,
+      actualizadoEn: AHORA,
+    };
+  }
+}
+
+export { problema as problemaFalso };

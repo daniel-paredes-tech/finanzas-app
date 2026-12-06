@@ -48,3 +48,7 @@ coverage/
 # Sistema y Claude Code
 .DS_Store
 .claude/settings.local.json
+
+# Frontend: tipos generados desde contratos/api/openapi.yaml en cada lint, test y build (ADR 0013)
+frontend/src/api/esquema.d.ts
+frontend/dist/

@@ -14,7 +14,7 @@ os.environ["POWERTOOLS_SERVICE_NAME"] = "transacciones"
 os.environ["POWERTOOLS_METRICS_NAMESPACE"] = "finanzas-test"
 
 from contextos.transacciones.entrada import api  # noqa: E402
-from tests.integracion.transacciones.eventos_http import Respuesta, evento  # noqa: E402
+from tests.integracion.eventos_http import Respuesta, evento  # noqa: E402
 
 Llamar = Callable[..., Respuesta]
 

@@ -34,10 +34,13 @@ class Transaccion:
     version: int
     creado_en: datetime
     actualizado_en: datetime
+    # De qué plantilla, recurrente, ticket o importación viene. None en MANUAL (ADR 0005).
+    origen_id: str | None = None
 
     def __post_init__(self) -> None:
         errores = [
             *_errores_id(self.id, self.origen),
+            *_errores_origen_id(self.origen_id, self.origen),
             *_errores_version(self.version),
             *_errores_instante(self.creado_en, "creado_en"),
             *_errores_instante(self.actualizado_en, "actualizado_en"),
@@ -48,22 +51,30 @@ class Transaccion:
             raise TransaccionInvalida(tuple(errores))
 
     @classmethod
-    def registrar(cls, id_: str, datos: DatosTransaccion, ahora: datetime) -> Transaccion:
-        """Una transacción nueva registrada a mano (por la API): versión 1."""
+    def registrar(
+        cls,
+        id_: str,
+        datos: DatosTransaccion,
+        ahora: datetime,
+        origen: Origen = Origen.MANUAL,
+        origen_id: str | None = None,
+    ) -> Transaccion:
+        """Una transacción nueva: versión 1. Por defecto, registrada a mano."""
         return cls(
             id=id_,
             datos=datos,
-            origen=Origen.MANUAL,
+            origen=origen,
             version=1,
             creado_en=ahora,
             actualizado_en=ahora,
+            origen_id=origen_id,
         )
 
     def editar(self, datos: DatosTransaccion, ahora: datetime) -> Transaccion:
         """Devuelve la transacción con los datos nuevos y la versión siguiente.
 
-        Conserva `id`, `origen` y `creado_en`. Si cambia la fecha, el repositorio se encarga
-        de moverla (ADR 0002): para el dominio es una edición más.
+        Conserva `id`, `origen`, `origen_id` y `creado_en`. Si cambia la fecha, el repositorio
+        se encarga de moverla (ADR 0002): para el dominio es una edición más.
         """
         return replace(self, datos=datos, version=self.version + 1, actualizado_en=ahora)
 
@@ -79,13 +90,31 @@ class Transaccion:
         return etiqueta in self.datos.etiquetas
 
 
+# Orígenes cuyo id genera el cliente (la API): siempre UUID v4.
+_ORIGENES_DEL_CLIENTE = frozenset({Origen.MANUAL, Origen.PLANTILLA})
+
+
 def _errores_id(id_: object, origen: Origen) -> list[ErrorDeCampo]:
     if not isinstance(id_, str):
         return [ErrorDeCampo("id", "Debe ser un texto.")]
-    if origen is Origen.MANUAL and not es_uuid_v4(id_):
+    if origen in _ORIGENES_DEL_CLIENTE and not es_uuid_v4(id_):
         return [ErrorDeCampo("id", "Debe ser un UUID v4 en minúsculas.")]
     if not _ID_SEGURO.fullmatch(id_):
         return [ErrorDeCampo("id", "Solo letras, números y guiones (de 1 a 128).")]
+    return []
+
+
+def _errores_origen_id(origen_id: object, origen: Origen) -> list[ErrorDeCampo]:
+    if origen is Origen.MANUAL:
+        if origen_id is not None:
+            return [ErrorDeCampo("origen_id", "Una transacción manual no tiene origen.")]
+        return []
+    if not isinstance(origen_id, str):
+        return [ErrorDeCampo("origen_id", "Es obligatorio si el origen no es MANUAL.")]
+    if origen is Origen.PLANTILLA and not es_uuid_v4(origen_id):
+        return [ErrorDeCampo("origen_id", "Debe ser el UUID v4 de la plantilla.")]
+    if not _ID_SEGURO.fullmatch(origen_id):
+        return [ErrorDeCampo("origen_id", "Solo letras, números y guiones (de 1 a 128).")]
     return []
 
 

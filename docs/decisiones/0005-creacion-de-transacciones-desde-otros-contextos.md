@@ -1,33 +1,53 @@
-# 0005 — Creación de transacciones desde otros contextos
+# 0005: Creación de transacciones desde otros contextos
 
-- **Estado:** pendiente (se decide antes de empezar la etapa 4)
-- **Fecha:** — (abierto el 2026-12-01 en el cierre de la etapa 0)
+- **Estado:** aceptada
+- **Fecha:** 2026-12-06 (abierto el 2026-12-01 en el cierre de la etapa 0)
+- **Decidida por:** Claude, con la aprobación del usuario ("haz lo que creas mejor")
 
 ## Contexto
-La transacción (`TX#`) es del contexto **transacciones** y la regla general dice que solo el dueño escribe sus ítems (ADR 0001, `docs/modelo-datos.md`). Pero varios contextos necesitan **crear** transacciones:
+La transacción (`TX#`) es del contexto **transacciones**, y la regla general dice que solo el dueño escribe sus ítems (ADR 0001, `docs/modelo-datos.md`). Pero varios contextos necesitan **crear** transacciones:
 
 | Contexto | Cuándo | Etapa |
 |---|---|---|
 | plantillas | "Un toque = movimiento registrado" | 4 |
-| importacion | Cada fila del CSV, con ID por hash; además **lee** los `TX#` manuales para avisar de posibles duplicadas | 6 |
-| recurrentes | El cron diario, con ID `REC-<id>-<YYYY-MM>` y `ultimoMesGenerado` en la **misma** `TransactWriteItems` (CLAUDE.md 3.5) | 7 |
+| importacion | Cada fila del CSV, con ID por hash; además quiere avisar de posibles duplicadas con los movimientos manuales | 6 |
+| recurrentes | El cron diario, con ID `REC-<id>-<YYYY-MM>` y la marca `ultimoMesGenerado` | 7 |
 | tickets | Al confirmar un ticket revisado | 8 |
 
-CLAUDE.md 3.2 ("ningún contexto escribe ítems de otro") y 3.5 (recurrentes escribe el `TX#` en su transacción) se contradicen. Lo detectó el `revisor-arquitectura` al cerrar la etapa 0.
-
-## Opciones a valorar
-**A. Solo transacciones escribe `TX#`.** Los demás contextos piden la transacción y transacciones la crea:
-- Recurrentes e importación: emiten un evento (p. ej. `TransaccionSolicitada`) con un **ID determinista**; un consumidor de transacciones la crea con `attribute_not_exists(PK)`, así que es naturalmente idempotente. Recurrentes marca `ultimoMesGenerado` de forma condicional **antes** de emitir (cambia CLAUDE.md 3.5).
-- Plantillas y tickets: puede bastar con que el **frontend** llame a `POST /transacciones` con los datos de la plantilla o del ticket (sin acoplamiento entre contextos en el backend).
-- Las posibles duplicadas de importación necesitan una proyección propia o que la detección la haga transacciones.
-- Más puro y menos acoplado; más piezas (una Lambda consumidora) y consistencia eventual.
-
-**B. Escritores autorizados.** `TX#` tiene un esquema de escritura publicado en `contratos/` y `docs/modelo-datos.md` lista a sus escritores (recurrentes, importacion, plantillas, tickets) con `origen`/`origenId`. Más simple y mantiene la `TransactWriteItems` de recurrentes; más acoplado (un cambio en `TX#` afecta a cinco contextos).
-
-**Híbrido A/B**: a decidir según el caso.
+CLAUDE.md 3.2 ("ningún contexto escribe ítems de otro") y 3.5 (recurrentes escribía el `TX#` en su propia `TransactWriteItems`) se contradecían. Lo detectó el `revisor-arquitectura` al cerrar la etapa 0.
 
 ## Decisión
-— (pendiente)
+**Solo el contexto transacciones escribe `TX#`. Los demás contextos piden transacciones; nunca las escriben.** Hay dos formas de pedirlas, según quién inicia la creación:
+
+1. **La inicia una persona en la web (plantillas, tickets): el frontend compone la petición.**
+   - El frontend lee la plantilla (o el ticket revisado) y llama a `POST /v1/transacciones` con los datos, `origen` (`PLANTILLA`, `TICKET`) y `origenId` (el ID de la plantilla o del ticket).
+   - En el backend no hay ninguna relación entre contextos: el frontend ya conoce las dos APIs.
+   - La ruta `POST /v1/plantillas/{id}/registrar` **desaparece**.
+   - La idempotencia es la de cualquier alta: `id` UUID v4 generado por el cliente con `attribute_not_exists(PK)` e `Idempotency-Key` (CLAUDE.md 3.5).
+   - `origenId` es informativo: transacciones no comprueba que la plantilla exista, porque no puede leer ítems de plantillas.
+
+2. **La inicia el sistema (recurrentes, importacion): un evento de solicitud.**
+   - El contexto solicitante escribe **solo en su tabla** un ítem propio del que nace la solicitud (recurrentes: la marca `ultimoMesGenerado` en `REC#`, con su condición; importacion: lo que decida su ADR en la etapa 6).
+   - El `publicador-eventos` traduce esa escritura en un evento `TransaccionSolicitada` (outbox por Streams, CLAUDE.md 3.2): no hay "marqué pero no pedí".
+   - El evento lleva un **ID de transacción determinista** (`REC-<idRecurrente>-<YYYY-MM>`, hash de la fila del CSV).
+   - Un consumidor del contexto transacciones crea el `TX#` con `attribute_not_exists(PK)`: es **naturalmente idempotente**. Si el evento llega dos veces, la segunda escritura falla la condición y se da por hecha.
+
+3. **La API solo acepta los orígenes que puede iniciar una persona:** `MANUAL` y `PLANTILLA` (y `TICKET` en la etapa 8). `RECURRENTE` e `IMPORTACION` dan **400** en la API: solo los usa el consumidor de eventos. Así un cliente no puede hacerse pasar por el sistema.
+
+4. **`origen` y `origenId` no se editan.** Un `PUT` los conserva, igual que el `id`.
+
+## Alternativas descartadas
+- **B. Escritores autorizados:** `TX#` con un esquema de escritura publicado y una lista de contextos que pueden escribirlo. Es más simple hoy y mantiene la `TransactWriteItems` de recurrentes, pero cinco contextos conocerían la estructura de `TX#` y sus reglas (validación, `schemaVersion`, upcasters): cualquier cambio en la transacción obligaría a tocarlos todos. Rompe la regla que más protege el bajo acoplamiento.
+- **Híbrido (A para unos, B para otros):** deja la regla con excepciones, que es justo lo que el revisor no puede comprobar de forma mecánica.
+- **Llamada síncrona entre contextos** (la Lambda de plantillas invoca a la de transacciones): acopla en tiempo de ejecución y CLAUDE.md 3.2 lo prohíbe.
 
 ## Consecuencias
-— (pendiente). Sea cual sea, hay que actualizar CLAUDE.md 3.2 y 3.5, `docs/modelo-datos.md` (columna "Dueño" y reglas), `docs/eventos.md` si hay eventos nuevos, y las instrucciones del `revisor-arquitectura`.
+- La regla "solo el dueño escribe" queda **sin excepciones** para `TX#`. CLAUDE.md 3.2 y 3.5 y `docs/modelo-datos.md` se actualizan.
+- **Consistencia eventual** en recurrentes e importación: la transacción aparece unos segundos después de la marca. Es aceptable en procesos que nadie mira en tiempo real.
+- **Una Lambda más** en el contexto transacciones (consumidora de `TransaccionSolicitada`), con su cola de mensajes fallidos. Se crea en la etapa en que llegue el primer solicitante por eventos (6 o 7).
+- **Recurrentes** ya no escribe el `TX#` en su `TransactWriteItems`: marca `ultimoMesGenerado` con `attribute_not_exists(ultimoMesGenerado) OR ultimoMesGenerado <> :mes`, y de esa escritura sale el evento. Cambiar `diaDelMes` a mitad de mes sigue sin duplicar: la marca lo impide y, aunque el evento se repita, el ID determinista también.
+- El **filtro del mapeo de Streams** del publicador (etapa 5) tendrá que ampliarse a los ítems que originan solicitudes (`REC#` en la etapa 7, lo que corresponda en la 6).
+- **Posibles duplicadas de importación:** importacion no puede leer los `TX#` manuales. Opciones para su ADR de la etapa 6: una proyección propia alimentada por `TransaccionRegistrada` (fecha, importe y origen) o que el consumidor de transacciones detecte la coincidencia y lo comunique con un evento.
+- **Contador `usos` de las plantillas:** como plantillas no se entera de los registros, se mantiene en la etapa 5 con un consumidor de `TransaccionRegistrada` con `origen = PLANTILLA` (deduplicado por `idEvento`). Hasta entonces las plantillas se ordenan por `orden`.
+- **Tickets (etapa 8):** el ticket se marca como confirmado con su propia ruta o consumiendo `TransaccionRegistrada` con `origen = TICKET`. Se decide en esa etapa.
+- Se actualizan `docs/api.md` (sin `/registrar`, `origen` en el alta), `docs/eventos.md` (`TransaccionSolicitada`), `docs/arquitectura.md` (la Lambda consumidora) y `docs/etapas.md` (etapas 6 y 7). El `revisor-arquitectura` ya comprueba la propiedad con la columna "Dueño" de `docs/modelo-datos.md`, así que sus instrucciones no cambian.

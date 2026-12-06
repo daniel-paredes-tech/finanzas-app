@@ -8,7 +8,7 @@ La app tiene varias áreas de negocio que cambian a ritmos distintos: transaccio
 
 ## Decisión
 1. **Contextos delimitados.** El backend se divide en contextos (`backend/contextos/<contexto>/`). Cada uno es dueño de sus ítems en DynamoDB (`docs/modelo-datos.md`) y nadie más los lee ni los escribe. Hay dos casos que esta regla todavía no resuelve:
-   - **Transacciones creadas por otros contextos** (recurrentes, importacion, plantillas, tickets): CLAUDE.md 3.5 hace que recurrentes escriba un `TX#` en su propia `TransactWriteItems`, en contra de esta regla. **Pendiente del ADR 0005**, que se decide antes de la etapa 4.
+   - **Transacciones creadas por otros contextos** (recurrentes, importacion, plantillas, tickets): resuelto en el **ADR 0005** (2026-12-06): solo transacciones escribe `TX#`; los demás contextos la piden desde el frontend o con el evento `TransaccionSolicitada`.
    - **`publicador-eventos` (plataforma)** lee las imágenes del stream de `TX#` y `SUMMARY#`: es el único acoplamiento aceptado con el formato de los ítems de otro contexto, porque es la pieza que traduce ese formato a eventos de dominio (outbox).
 2. **Arquitectura hexagonal (puertos y adaptadores) dentro de cada contexto:**
    - `dominio/`: entidades y reglas puras. Sin AWS. Se prueban sin mocks.

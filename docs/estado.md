@@ -1,8 +1,9 @@
 # Estado del proyecto
 
-- **Etapa actual:** 4, Frontend y registro en 5 segundos (**sin empezar**)
-- **Última etapa cerrada:** 3, Cognito (2026-12-03, rama `etapa/03-cognito`; pendiente de PR)
-- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 5 rutas (ADR 0011) · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Etapa actual:** 5, Eventos y resumen mensual (**sin empezar**)
+- **Última etapa cerrada:** 4, Frontend y registro en 5 segundos (2026-12-07, rama `etapa/04-frontend`; pendiente de PR)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 10 rutas (transacciones y plantillas, ADR 0011) · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
 ## Etapa 0: qué quedó hecho
@@ -87,6 +88,25 @@
 - **Revisores:** ninguno con bloqueantes. Seguridad encontró un fallo real (con `email` escribible, un token robado bastaba para quedarse la cuenta), corregido. Aplicadas casi todas las recomendaciones; el resto, en "Pendiente".
 - **Decisiones del usuario:** contraseña de 8; MFA opcional para todos y sin activar; sin `LeadingKeys` por usuario; su propio usuario, a la etapa 4.
 
+## Etapa 4: qué quedó hecho
+- **Web:** `https://d2p2v3xreq3qqe.cloudfront.net`. El propietario entra con su usuario, registra desde una plantilla con un toque y un doble toque no duplica (criterio de "terminado"), en ordenador y móvil.
+- **ADR 0005 decidido:** solo transacciones escribe `TX#`. Plantillas (y tickets) registran desde el frontend con `origen = PLANTILLA`; recurrentes e importación pedirán con el evento `TransaccionSolicitada` (etapas 6 y 7). CLAUDE.md 3.2 y 3.5 actualizados.
+- **Backend:**
+  - Transacciones: `origen`/`origenId` en el alta (la API solo admite `MANUAL` y `PLANTILLA`) y tope de 500 en el listado con `truncado` (ADR 0008, decisiones 9 y 10).
+  - Contexto **plantillas** completo (ADR 0012): CRUD, límite blando de 30, importe y método opcionales; catálogos y etiquetas **copiados** de transacciones con tests de contrato que los mantienen iguales.
+  - `compartido/peticion_http.py` (borde HTTP común) y `compartido/texto.py` (sin control ni bidi, con escapes).
+- **AWS** (registro de recursos y `docs/comandos/etapa-4.sh`):
+  - Lambda `finanzas-plantillas-api`, su rol (simulador: solo `plantillas-api.*` y `USER#*`), integración, permiso y 5 rutas creadas ya con el authorizer.
+  - Bucket privado `finanzas-web-79d2d087`, OAC, política de cabeceras (CSP estricta con Trusted Types, HSTS...), distribución `E11JG4XWC1ZG0Q` (sin 403/404 → `index.html`), política del bucket solo para la distribución (ADR 0014).
+  - CORS con el origen de CloudFront; contraseña temporal a 3 días con la URL en la invitación; usuario del propietario (MFA opcional, sin activar).
+- **Frontend** (ADR 0013): React 19, Vite 8, TypeScript 5.9, ESLint estricto (prohíbe `innerHTML` y `localStorage`), cliente tipado desde `openapi.yaml`, Amplify Auth detrás de un puerto (tokens en `sessionStorage`, nueva contraseña, TOTP, mostrar la contraseña, recuperarla por email), registro con un toque, formulario rápido, lista del mes, gestión de plantillas, `<dialog>` nativo, aviso accesible con Deshacer.
+- **Tests:** backend 434 unitarios, 251 de integración y 117 de contrato; frontend 162 (con una API falsa en memoria). E2E: `probar-api-transacciones.sh` (0 fallos, con `WEB_ORIGEN`) y `probar-api-plantillas.sh` (40/40 dos veces, con el doble toque a la vez).
+- **ADRs:** 0005 (decidido), 0012, 0013 y 0014 nuevos; 0001, 0008 y 0011 actualizados.
+- **Revisores:**
+  - Seguridad: sin bloqueantes. Aplicadas: caracteres invisibles como escapes (y LRM, RLM, ALM, U+200B y U+FEFF), ESLint con `window.localStorage`, test de que plantillas solo escribe `TEMPLATE#`. Riesgos aceptados documentados (TLS mínimo, CORS con `localhost`, abuso de "he olvidado mi contraseña").
+  - Arquitectura: **un bloqueante (B1)**, corregido y confirmado en una segunda revisión: el envío idempotente cambiaba `id` y clave tras cualquier error (un 409 en curso o un 5xx podían acabar en un movimiento duplicado). Ahora los conserva ante la duda, reintenta el 409 en curso y trata el 409 `conflicto` como hecho. El resto de recomendaciones, aplicadas o en "Pendiente".
+- **Decisiones del usuario:** opción A del ADR 0005, tope de 500, tokens en `sessionStorage` (delegadas en Claude); dejar fuera editar movimientos; "Cómo lo recibes" por defecto transferencia en los ingresos; mostrar la contraseña y recuperarla; MFA opcional sin activar.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -145,20 +165,27 @@
 - (Etapa 3) **Shell:** zsh expande `!` entre comillas dobles (comillas simples en los mensajes de commit); `read -rs` para secretos; el bash de macOS (3.2) falla con arrays vacíos y `set -u`; `base64 -d` de macOS necesita el relleno de los JWT. CloudWatch tarda en mostrar los logs: no concluir antes de tiempo.
 - (Etapa 3) **El guardián** también da falsos positivos con `;` y paréntesis dentro de textos entre comillas, y con la palabra suelta en un heredoc.
 
+- (Etapa 4) **Diseño entre contextos:** que un contexto *pida* (desde el frontend o con un evento) en vez de escribir ítems de otro mantiene la regla "solo el dueño escribe" sin excepciones. Lo técnico se comparte (`compartido/`); las reglas de negocio se copian con un test que las mantiene iguales.
+- (Etapa 4) **IAM no conoce el prefijo de la SK:** `LeadingKeys` solo limita la PK. Que plantillas solo toque `TEMPLATE#` lo garantiza el código, y un test.
+- (Etapa 4) **Idempotencia en el cliente:** el `id` y la clave se preparan antes del primer intento y se **conservan ante la duda** (red, 409 en curso, 5xx, 400: la API no guarda los errores). Solo se cambian cuando están gastados (éxito, 422, 409 `conflicto`). Un doble toque tiene dos defensas: el botón desactivado y la promesa compartida en vuelo.
+- (Etapa 4) **S3 + CloudFront:** bucket privado con OAC y política con `AWS:SourceArn`; el certificado `*.cloudfront.net` da HTTPS sin dominio propio; `immutable` para los archivos con *hash* y `no-cache` para `index.html`; las cabeceras de seguridad, en una política de respuesta (CSP, HSTS...). Una distribución tarda unos minutos en existir en DNS.
+- (Etapa 4) **CSP en una SPA estática:** `script-src 'self'` basta si el origen solo sirve nuestros archivos; Trusted Types funciona con React 19 y Amplify (comprobado en Safari 26+, que lo aplica).
+- (Etapa 4) **React:** dos formularios en la misma posición de un `? :` comparten sus `<input>` si no llevan `key`; poner estado de "cargando" dentro de un efecto pinta dos veces (mejor derivarlo); los tests con Testing Library pintan tras cada evento, así que un doble clic no prueba una guarda que actúa antes de pintar.
+- (Etapa 4) **Herramientas:** TypeScript 7 aún no lo admiten typescript-eslint ni openapi-typescript (5.9); `ignore-scripts` en `.npmrc`; jsdom no implementa `<dialog>`; `update-user-pool` y `update-api --cors-configuration` **sustituyen** toda la configuración (leerla antes y comparar con un `diff`); la terminal del usuario es zsh (`read -r "VAR?Texto: "`).
+- (Etapa 4) **Pruebas de mutación** encontraron tests que no protegían nada (el doble toque en la pantalla, la regla de 40 caracteres de las etiquetas) y una revisión independiente encontró un fallo de diseño que los tests no veían (B1): revisar con ojos ajenos sirve.
+
 ## Pendiente
-- **ADR 0005** (transacciones creadas por otros contextos): decidir **antes de la etapa 4**.
-- **Etapa 4:**
-  - **Antes de las invitaciones:** bajar la contraseña temporal de 7 a 2-3 días (seguridad, revisión de la etapa 3). `update-user-pool` **sustituye toda la configuración del pool**: leerla antes con `describe-user-pool` y reenviarla entera. Si caduca: `admin-create-user --message-action RESEND`.
-  - Amplify guarda los tokens en `localStorage` por defecto (al alcance de un XSS): decidir dónde guardarlos (p. ej. `sessionStorage`). Un access token robado permite activar TOTP ajeno o `DeleteUser` (ADR 0011).
-  - **Usuario del propietario** (movido desde la etapa 3): crearlo con invitación y entrar desde la web (`docs/etapas.md`, etapa 4, paso 6).
-  - MFA opcional (etapa 3): pantalla para activar TOTP en la cuenta propia (Amplify `setUpTOTP`) y atender el reto del código al iniciar sesión.
-  - **Listado del mes sin tope:** hoy lee el mes entero con lectura fuerte. Paginación con `Limit` y un token en el contrato, o un tope de ítems por listado (seguridad, R1). El techo de capacidad ya acota el coste.
-  - Cliente:
-    - Ante un 412 o un 404 tras un reintento, releer con `GET` y comparar antes de mostrar un error (ADR 0009).
-    - Pintar la nota siempre como texto, nunca con `innerHTML` (seguridad, R8).
-    - Añadir el dominio de CloudFront a CORS.
+- **De la etapa 4 (abiertos):**
+  - **Editar un movimiento** desde la lista (fuera de la etapa por decisión del usuario).
+  - **MFA:** la pantalla de activación y el reto TOTP existen y tienen tests, pero no se han probado contra Cognito: el propietario no quiere activarlo aún. Probarlo cuando alguien lo active.
+  - Si caduca una invitación (3 días): `admin-create-user --message-action RESEND`.
+- **CSP (revisión de seguridad de la etapa 4, R2):** añadir `trusted-types 'none'` a la política de cabeceras, tras comprobar en Safari y Chrome que ni React ni Amplify crean ninguna política de Trusted Types. Si Amplify crea una, `trusted-types <nombre>`.
+- **Frontend (revisión de seguridad de la etapa 4):** `esErrorDeRed` toma cualquier `TypeError` por un fallo de red; un fallo de programación de ese tipo acabaría en reintentos (inocuos, con la misma clave, pero esconden el error). Marcar los errores que salen de `fetch`.
+- **CORS (R4 de seguridad):** valorar quitar `http://localhost:5173` de `AllowOrigins` cuando no se desarrolle (riesgo aceptado en el ADR 0014).
 - **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
 - **Antes de la etapa 5:**
+  - **Contador `usos` de las plantillas** (revisión de arquitectura de la etapa 4, R5): decidirlo en un ADR. Con `ADD usos :1` sería una proyección incrementada (CLAUDE.md 3.5 lo prohíbe salvo deduplicando por `idEvento`), no bajaría al borrar la transacción, y el `PutItem` completo de `guardar_edicion` pisaría un `usos` escrito entre la lectura y la escritura. Opciones: un ítem aparte (`TEMPLATEUSE#<id>`) recalculado o deduplicado; consumir también `TransaccionEliminada`; o editar con `UpdateItem` sin tocar `usos`.
+  - Los contratos de los eventos de transacción, con `origen` y `origenId` desde la v1 (`docs/eventos.md`).
   - Decidir (ADR 0006 o uno nuevo) **quién aplica los upcasters a ítems de otro contexto**: el publicador lee `TX#`/`SUMMARY#` y una migración puede reescribir `TX#`. Opciones: cadena pública del contexto dueño importable solo por `plataforma` y `migraciones/`, o el publicador emite `schemaVersion` y la conversión va en el contrato. Añadir a `modelo-datos.md` que las migraciones son una excepción aceptada a "solo el dueño escribe" (arquitectura, R3).
   - **ADR sobre el `correlationId` en los eventos** (arquitectura, revisión de la etapa 2). Con el outbox por Streams, el publicador solo ve el ítem: guardar un `correlationId` en cada `Put` (con un upcaster que ponga un valor por defecto) y aceptar que en los `REMOVE` la `OldImage` trae el de la última escritura, no el del borrado.
   - Cada Lambda nueva que use idempotencia: su propio prefijo fijo (`key_prefix`) y su `LeadingKeys` en `finanzas-idempotencia`.
@@ -178,7 +205,6 @@
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Siguiente: etapa 4, Frontend y registro en 5 segundos
-- **Antes de empezar:** decidir el ADR 0005 (creación de transacciones desde otros contextos).
-- Plan en `docs/etapas.md`, etapa 4, incluido el paso 6 (el usuario del propietario, movido desde la etapa 3) y los pendientes de "Etapa 4" de arriba.
-- Empezar con `/empezar-etapa 4` en la rama `etapa/04-frontend`, desde `main` actualizado tras fusionar el PR de la etapa 3.
+## Siguiente: etapa 5, Eventos y resumen mensual
+- Empezar con `/empezar-etapa 5` en la rama `etapa/05-eventos`, desde `main` actualizado tras fusionar el PR de la etapa 4.
+- Antes de empezar, los pendientes de "Antes de la etapa 5" (upcasters de ítems de otro contexto, `correlationId` en los eventos, contador `usos`, contratos con `origen`/`origenId`).

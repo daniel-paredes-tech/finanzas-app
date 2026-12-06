@@ -1,0 +1,88 @@
+"""Construcción de los adaptadores y los casos de uso de la Lambda `finanzas-plantillas-api`.
+
+Es el único sitio donde se eligen las implementaciones (DynamoDB, reloj del sistema) y se
+inyectan en los casos de uso. La configuración llega por variables de entorno (CLAUDE.md 3.3).
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import boto3
+from aws_lambda_powertools.utilities.idempotency import (
+    DynamoDBPersistenceLayer,
+    IdempotencyConfig,
+)
+
+from contextos.plantillas.aplicacion.crear_plantilla import CrearPlantilla
+from contextos.plantillas.aplicacion.editar_plantilla import EditarPlantilla
+from contextos.plantillas.aplicacion.eliminar_plantilla import EliminarPlantilla
+from contextos.plantillas.aplicacion.listar_plantillas import ListarPlantillas
+from contextos.plantillas.aplicacion.obtener_plantilla import ObtenerPlantilla
+from contextos.plantillas.infraestructura.reloj_sistema import ahora_utc
+from contextos.plantillas.infraestructura.repositorio_dynamodb import (
+    RepositorioDePlantillasDynamoDB,
+)
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.client import DynamoDBClient
+
+# CLAUDE.md 3.5: las respuestas de los POST se guardan 24 h (Powertools usa 1 h por defecto).
+SEGUNDOS_IDEMPOTENCIA = 24 * 60 * 60
+# Prefijo fijo de las claves de idempotencia (`<prefijo>#<hash>`). La política IAM del rol
+# solo deja a esta Lambda usar las claves que empiezan así (`dynamodb:LeadingKeys`), igual que
+# `transacciones-api.*` a la de transacciones: ninguna lee ni pisa las de la otra.
+# Si se cambia, hay que cambiar también infra/politicas/finanzas-plantillas-api/.
+PREFIJO_IDEMPOTENCIA = "plantillas-api.crear"
+
+
+@dataclass(frozen=True, slots=True)
+class Dependencias:
+    crear: CrearPlantilla
+    obtener: ObtenerPlantilla
+    editar: EditarPlantilla
+    eliminar: EliminarPlantilla
+    listar: ListarPlantillas
+    persistencia_idempotencia: DynamoDBPersistenceLayer
+    config_idempotencia: IdempotencyConfig
+
+    @classmethod
+    def desde_entorno(cls) -> Dependencias:
+        # Sin region_name: en Lambda, boto3 toma la región del entorno (AWS_REGION).
+        return cls.con_cliente(
+            boto3.client("dynamodb"),
+            tabla_datos=_variable("TABLA_DATOS"),
+            tabla_idempotencia=_variable("TABLA_IDEMPOTENCIA"),
+        )
+
+    @classmethod
+    def con_cliente(
+        cls, cliente: DynamoDBClient, tabla_datos: str, tabla_idempotencia: str
+    ) -> Dependencias:
+        repositorio = RepositorioDePlantillasDynamoDB(cliente, tabla_datos)
+        return cls(
+            crear=CrearPlantilla(repositorio, ahora_utc),
+            obtener=ObtenerPlantilla(repositorio),
+            editar=EditarPlantilla(repositorio, ahora_utc),
+            eliminar=EliminarPlantilla(repositorio),
+            listar=ListarPlantillas(repositorio),
+            persistencia_idempotencia=DynamoDBPersistenceLayer(
+                table_name=tabla_idempotencia, boto3_client=cliente
+            ),
+            config_idempotencia=IdempotencyConfig(
+                # La clave es (usuario, Idempotency-Key); el cuerpo se compara aparte (422).
+                event_key_jmespath="[usuario, clave]",
+                payload_validation_jmespath="cuerpo",
+                raise_on_no_idempotency_key=True,
+                expires_after_seconds=SEGUNDOS_IDEMPOTENCIA,
+            ),
+        )
+
+
+def _variable(nombre: str) -> str:
+    valor = os.environ.get(nombre)
+    if not valor:
+        raise RuntimeError(f"Falta la variable de entorno {nombre}.")
+    return valor

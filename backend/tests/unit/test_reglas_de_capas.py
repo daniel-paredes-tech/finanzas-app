@@ -38,7 +38,8 @@ def test_ningun_contexto_importa_otro() -> None:
 
 
 def test_el_comprobador_detecta_las_tres_formas_de_importar() -> None:
-    # Hoy solo hay un contexto: sin este test, el anterior pasaría sin demostrar nada.
+    # Prueba que el comprobador detecta las tres formas: si no, el test anterior podría pasar
+    # sin demostrar nada.
     codigo = (
         "import contextos.plantillas.dominio\n"
         "from contextos.plantillas.dominio.plantilla import Plantilla\n"

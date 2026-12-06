@@ -10,6 +10,12 @@ from typing import Any
 import pytest
 
 from compartido.problemas import TipoDeProblema
+from contextos.plantillas.dominio import categoria as categoria_plantillas
+from contextos.plantillas.dominio.metodo_pago import MetodoPago as MetodoPagoPlantillas
+from contextos.plantillas.dominio.naturaleza_gasto import (
+    NaturalezaGasto as NaturalezaGastoPlantillas,
+)
+from contextos.plantillas.dominio.tipo import Tipo as TipoPlantillas
 from contextos.transacciones.dominio.categoria import categorias_de
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.naturaleza_gasto import NaturalezaGasto
@@ -28,6 +34,10 @@ def enum_del_contrato(openapi: dict[str, Any], esquema: str) -> set[str]:
         ("MetodoPago", MetodoPago),
         ("NaturalezaGasto", NaturalezaGasto),
         ("Origen", Origen),
+        # Las copias de plantillas (ADR 0012): mismas listas que el contrato.
+        ("Tipo", TipoPlantillas),
+        ("MetodoPago", MetodoPagoPlantillas),
+        ("NaturalezaGasto", NaturalezaGastoPlantillas),
     ],
 )
 def test_enums_iguales(openapi: dict[str, Any], esquema: str, lista: type[StrEnum]) -> None:
@@ -41,6 +51,16 @@ def test_categorias_por_tipo_iguales(openapi: dict[str, Any]) -> None:
     assert enum_del_contrato(openapi, "CategoriaIngreso") == {
         c.value for c in categorias_de(Tipo.INGRESO)
     }
+
+
+def test_categorias_por_tipo_de_plantillas_iguales(openapi: dict[str, Any]) -> None:
+    for tipo, esquema in (
+        (TipoPlantillas.GASTO, "CategoriaGasto"),
+        (TipoPlantillas.INGRESO, "CategoriaIngreso"),
+    ):
+        assert enum_del_contrato(openapi, esquema) == {
+            c.value for c in categoria_plantillas.categorias_de(tipo)
+        }
 
 
 def test_tipos_de_problema_iguales(openapi: dict[str, Any]) -> None:

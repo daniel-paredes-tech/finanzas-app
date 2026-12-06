@@ -51,6 +51,7 @@ El detalle vive en `docs/`. **Antes de trabajar en algo, lee el documento que le
   - `infraestructura/`: **adaptadores** que implementan los puertos (repositorio DynamoDB, cliente Bedrock, publicador de eventos).
   - `entrada/`: handlers de Lambda. Aquí se construyen los adaptadores y se inyectan en los casos de uso.
 - **Los contextos no se llaman entre sí.** Se comunican **solo mediante eventos de dominio** en un bus de EventBridge propio. Ningún contexto lee ni escribe ítems de otro contexto en DynamoDB. El dueño de cada ítem está en `docs/modelo-datos.md`.
+- **Solo transacciones escribe `TX#`** (ADR 0005). Los demás contextos piden transacciones: desde el frontend con `POST /v1/transacciones` (plantillas, tickets) o con el evento `TransaccionSolicitada` (recurrentes, importacion).
 - **Patrón outbox mediante DynamoDB Streams**: los casos de uso solo escriben en su tabla; la Lambda `publicador-eventos` lee el stream y publica los eventos. Así nunca hay un "guardé pero no publiqué".
 - Los **contratos de eventos** viven en `contratos/eventos/` como JSON Schema versionados. Son lo único que comparten productor y consumidor.
 - El frontend solo conoce la API (contrato OpenAPI en `contratos/api/openapi.yaml`), nunca la estructura de DynamoDB.
@@ -77,7 +78,7 @@ Todo se diseña asumiendo que **cualquier mensaje puede llegar dos veces** (los 
 - **IDs generados por el cliente**: la transacción se crea con un UUID del frontend y `attribute_not_exists(PK)`. Crear dos veces no duplica.
 - **Consumidores de eventos**: registran el `id` del evento procesado (con TTL) mediante una escritura condicional antes de aplicar efectos, o bien son **naturalmente idempotentes**.
 - **Proyecciones recalculadas, nunca incrementadas**: el resumen mensual se **recalcula** desde las transacciones del mes, no con `ADD importe`. Recalcular dos veces da el mismo resultado; sumar dos veces, no.
-- **Recurrentes**: el ID de la transacción generada es determinista (`REC-<idRecurrente>-<YYYY-MM>`) y, en la misma `TransactWriteItems`, se marca `ultimoMesGenerado` en el recurrente con una condición. Así el cron puede ejecutarse dos veces sin duplicar, aunque cambie `diaDelMes` a mitad de mes.
+- **Recurrentes** (ADR 0005): el cron marca `ultimoMesGenerado` en el recurrente con una escritura condicional; de ella sale (outbox) `TransaccionSolicitada` con un ID determinista (`REC-<idRecurrente>-<YYYY-MM>`), y transacciones la crea con `attribute_not_exists(PK)`. Así el cron puede ejecutarse dos veces sin duplicar, aunque cambie `diaDelMes` a mitad de mes.
 - **Avisos y emails**: escritura condicional de una marca (`ultimoAvisoMes`, `RESUMENIA#YYYY-MM`) **antes** de enviar.
 - **Importación CSV**: el ID de cada fila es el SHA-256 de la lista JSON `[fecha, importe, concepto, ocurrencia]` (`compartido.ids.id_por_hash`), no de un texto unido con `|`, que colisiona si el concepto contiene `|`. Reimportar el mismo archivo no duplica nada.
 - **Tickets**: la transición `PROCESANDO → PENDIENTE` es condicional al estado actual.

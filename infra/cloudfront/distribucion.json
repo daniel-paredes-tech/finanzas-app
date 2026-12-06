@@ -1,0 +1,43 @@
+{
+  "DistributionConfig": {
+    "CallerReference": "finanzas-web-etapa-4",
+    "Comment": "Web de finanzas-app, etapa 4, ADR 0014",
+    "Enabled": true,
+    "DefaultRootObject": "index.html",
+    "PriceClass": "PriceClass_100",
+    "HttpVersion": "http2and3",
+    "IsIPV6Enabled": true,
+    "Origins": {
+      "Quantity": 1,
+      "Items": [
+        {
+          "Id": "finanzas-web-s3",
+          "DomainName": "finanzas-web-79d2d087.s3.eu-south-2.amazonaws.com",
+          "OriginAccessControlId": "EK6DOQ3WRDS51",
+          "S3OriginConfig": { "OriginAccessIdentity": "" }
+        }
+      ]
+    },
+    "DefaultCacheBehavior": {
+      "TargetOriginId": "finanzas-web-s3",
+      "ViewerProtocolPolicy": "redirect-to-https",
+      "AllowedMethods": {
+        "Quantity": 2,
+        "Items": ["GET", "HEAD"],
+        "CachedMethods": { "Quantity": 2, "Items": ["GET", "HEAD"] }
+      },
+      "Compress": true,
+      "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+      "ResponseHeadersPolicyId": "71f2626b-236c-4ed1-8e63-ecca3f37871b"
+    },
+    "Logging": { "Enabled": false, "IncludeCookies": false, "Bucket": "", "Prefix": "" }
+  },
+  "Tags": {
+    "Items": [
+      { "Key": "Proyecto", "Value": "finanzas-app" },
+      { "Key": "Etapa", "Value": "4" },
+      { "Key": "Contexto", "Value": "plataforma" },
+      { "Key": "GestionadoPor", "Value": "cli" }
+    ]
+  }
+}

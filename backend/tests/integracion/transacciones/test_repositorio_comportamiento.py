@@ -17,6 +17,7 @@ from contextos.transacciones.dominio.errores import (
     TransaccionYaExiste,
     VersionDistinta,
 )
+from contextos.transacciones.dominio.origen import Origen
 from contextos.transacciones.dominio.transaccion import Transaccion
 from contextos.transacciones.infraestructura.repositorio_dynamodb import (
     RepositorioDeTransaccionesDynamoDB,
@@ -162,8 +163,8 @@ def test_mover_quita_la_vieja_y_pone_la_nueva(repositorio: RepositorioDeTransacc
 
     assert repositorio.obtener(USUARIO, DIA, ID) is None
     assert repositorio.obtener(USUARIO, OTRO_DIA, ID) == movida
-    assert repositorio.listar_mes(USUARIO, Mes(2026, 12)) == []
-    assert repositorio.listar_mes(USUARIO, Mes(2026, 11)) == [movida]
+    assert repositorio.listar_mes(USUARIO, Mes(2026, 12), limite=100) == []
+    assert repositorio.listar_mes(USUARIO, Mes(2026, 11), limite=100) == [movida]
 
 
 def test_mover_con_una_version_vieja_no_toca_nada(
@@ -239,7 +240,7 @@ def test_listar_solo_el_mes_y_el_usuario_pedidos(repositorio: RepositorioDeTrans
     repositorio.crear(USUARIO, nueva("1a2b3c4d-0000-4000-8000-000000000002", fecha="2027-01-01"))
     repositorio.crear(OTRO_USUARIO, nueva(fecha="2026-12-15"))
 
-    resultado = repositorio.listar_mes(USUARIO, Mes(2026, 12))
+    resultado = repositorio.listar_mes(USUARIO, Mes(2026, 12), limite=100)
 
     assert sorted(t.id for t in resultado) == sorted([ID, OTRO_ID])
 
@@ -248,8 +249,37 @@ def test_listar_febrero_de_un_bisiesto(repositorio: RepositorioDeTransacciones) 
     repositorio.crear(USUARIO, nueva(ID, fecha="2028-02-29"))
     repositorio.crear(USUARIO, nueva(OTRO_ID, fecha="2028-03-01"))
 
-    assert [t.id for t in repositorio.listar_mes(USUARIO, Mes(2028, 2))] == [ID]
+    assert [t.id for t in repositorio.listar_mes(USUARIO, Mes(2028, 2), limite=100)] == [ID]
 
 
 def test_listar_un_mes_vacio(repositorio: RepositorioDeTransacciones) -> None:
-    assert repositorio.listar_mes(USUARIO, Mes(2026, 12)) == []
+    assert repositorio.listar_mes(USUARIO, Mes(2026, 12), limite=100) == []
+
+
+def test_listar_con_limite_devuelve_las_de_fecha_mas_reciente(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    repositorio.crear(USUARIO, nueva(ID, fecha="2026-12-01"))
+    repositorio.crear(USUARIO, nueva(OTRO_ID, fecha="2026-12-31"))
+    tercera = "1a2b3c4d-0000-4000-8000-000000000003"
+    repositorio.crear(USUARIO, nueva(tercera, fecha="2026-12-15"))
+
+    resultado = repositorio.listar_mes(USUARIO, Mes(2026, 12), limite=2)
+
+    assert sorted(t.id for t in resultado) == sorted([OTRO_ID, tercera])
+
+
+# --- Origen (ADR 0005) ---------------------------------------------------------------------
+
+
+def test_una_transaccion_desde_plantilla_conserva_su_origen(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    plantilla = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
+    transaccion = Transaccion.registrar(
+        ID, datos(), INICIO, origen=Origen.PLANTILLA, origen_id=plantilla
+    )
+    repositorio.crear(USUARIO, transaccion)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == transaccion
+    assert repositorio.listar_mes(USUARIO, Mes(2026, 12), limite=100) == [transaccion]
