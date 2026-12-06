@@ -35,23 +35,25 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Registrar con un toque" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Nuevo movimiento" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Movimientos de diciembre de 2026" })).toBeInTheDocument();
+    // Plantillas y mes para el registro (último método usado), y el mes para la lista.
     expect(api.peticiones.map((p) => `${p.metodo} ${p.ruta}`).sort()).toEqual([
       "GET /v1/plantillas",
+      "GET /v1/transacciones?mes=2026-12",
       "GET /v1/transacciones?mes=2026-12",
     ]);
     expect(api.peticiones.every((p) => p.cabeceras.get("authorization") === "Bearer token-de-prueba")).toBe(true);
   });
 
   it("con la sesión caducada, lo dice", async () => {
-    const falso = crearFetchFalso(
-      respuestaJson(401, { message: "Unauthorized" }),
-      respuestaJson(401, { message: "Unauthorized" }),
-    );
+    const noAutorizado = () => respuestaJson(401, { message: "Unauthorized" });
+    const falso = crearFetchFalso(noAutorizado(), noAutorizado(), noAutorizado());
     const { servicio, cliente } = preparar(falso.fetch);
     servicio.usuarioActual.mockResolvedValue({ email: "yo@example.com" });
     render(<App servicio={servicio} cliente={cliente} hoy={HOY} />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Tu sesión ha caducado");
+    const alertas = await screen.findAllByRole("alert");
+    expect(alertas.every((a) => a.textContent.includes("Tu sesión ha caducado"))).toBe(true);
   });
 
   it("va a Mi cuenta y sale", async () => {

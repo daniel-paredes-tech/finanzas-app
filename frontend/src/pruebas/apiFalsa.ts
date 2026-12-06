@@ -107,8 +107,13 @@ export class ApiFalsa {
   private transaccionesRuta(p: PeticionRegistrada, url: URL, fecha?: string, id?: string, texto = ""): Response {
     if (p.metodo === "GET" && fecha === undefined) {
       const mes = url.searchParams.get("mes") ?? "";
+      // Los filtros, como la API: la etiqueta se normaliza igual que al guardar (simplificado).
+      const etiqueta = url.searchParams.get("etiqueta")?.replace(/^#/, "").trim().toLowerCase();
+      const metodo = url.searchParams.get("metodoPago");
       const delMes = this.transacciones
         .filter((t) => t.fecha.startsWith(mes))
+        .filter((t) => etiqueta === undefined || t.etiquetas.includes(etiqueta))
+        .filter((t) => metodo === null || t.metodoPago === metodo)
         .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creadoEn.localeCompare(a.creadoEn));
       return json(200, { mes, transacciones: delMes, truncado: false });
     }

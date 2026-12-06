@@ -6,6 +6,8 @@ import type { ClienteApi } from "./api/cliente";
 import { PantallaCuenta } from "./autenticacion/PantallaCuenta";
 import { PantallaEntrada } from "./autenticacion/PantallaEntrada";
 import type { ServicioAuth, Usuario } from "./autenticacion/servicio";
+import { mesLocal } from "./fechas";
+import { ListaDelMes } from "./lista/ListaDelMes";
 import { PantallaRegistro } from "./registro/PantallaRegistro";
 
 type Sesion = { estado: "comprobando" } | { estado: "fuera" } | { estado: "dentro"; usuario: Usuario };
@@ -62,7 +64,11 @@ export function App({ servicio, cliente, hoy = () => new Date() }: Props) {
       </header>
       <main>
         {vista === "inicio" ? (
-          <PantallaRegistro cliente={cliente} hoy={hoy()} />
+          <PantallaRegistro
+            cliente={cliente}
+            hoy={hoy()}
+            lista={(version) => <ListaDelMes cliente={cliente} mesInicial={mesLocal(hoy())} version={version} />}
+          />
         ) : (
           <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />
         )}

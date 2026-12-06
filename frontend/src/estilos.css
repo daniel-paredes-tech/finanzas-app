@@ -182,3 +182,85 @@ button.secundario {
 .avisos p {
   margin-block: 0.5rem;
 }
+
+/* --- Lista del mes --------------------------------------------------------------------- */
+
+.filtros {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 36rem) {
+  .filtros {
+    grid-template-columns: auto 1fr auto 1fr auto;
+    align-items: center;
+  }
+}
+
+.movimientos {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.movimientos li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.15rem 0.75rem;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--suave);
+}
+
+.movimientos .importe {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: end;
+}
+
+.movimientos .ingreso .importe {
+  color: var(--acento);
+}
+
+.movimientos .detalle,
+.movimientos .nota {
+  grid-column: 2 / 4;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere; /* una etiqueta o nota larga no desborda en el móvil */
+}
+
+.movimientos button {
+  grid-column: 3;
+  min-height: 2.75rem;
+}
+
+.nota-truncado {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--error);
+}
+
+/* Diálogo de confirmación (Modern Web Guidance: sin desplazar la página de detrás). */
+dialog {
+  border: 0;
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  max-width: min(28rem, 90vw);
+  color: var(--texto);
+  background: var(--fondo);
+}
+
+dialog h1 {
+  font-size: 1.2rem;
+  margin-top: 0;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
