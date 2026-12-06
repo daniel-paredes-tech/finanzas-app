@@ -7,7 +7,13 @@
     "Envoltura": {
       "type": "object",
       "description": "Campos que el publicador añade a todo evento (ADR 0015).",
-      "required": ["version", "idEvento", "ocurridoEn", "correlationId", "usuarioId"],
+      "required": [
+        "version",
+        "idEvento",
+        "ocurridoEn",
+        "correlationId",
+        "usuarioId"
+      ],
       "properties": {
         "version": {
           "type": "integer",
@@ -18,7 +24,9 @@
           "$ref": "#/$defs/IdOpaco",
           "description": "El `eventID` del registro del stream: el mismo en cada reintento de publicación."
         },
-        "ocurridoEn": { "$ref": "#/$defs/Instante" },
+        "ocurridoEn": {
+          "$ref": "#/$defs/Instante"
+        },
         "correlationId": {
           "$ref": "#/$defs/IdOpaco",
           "description": "El de la petición que hizo la última escritura del ítem; si no lo guardó, el `idEvento`."
@@ -50,47 +58,111 @@
         "origen"
       ],
       "properties": {
-        "id": { "$ref": "#/$defs/IdTransaccion" },
-        "fecha": { "$ref": "#/$defs/Fecha" },
+        "id": {
+          "$ref": "#/$defs/IdTransaccion"
+        },
+        "fecha": {
+          "$ref": "#/$defs/Fecha"
+        },
         "version": {
           "type": "integer",
           "minimum": 1,
           "description": "La `version` de la transacción (bloqueo optimista). Los consumidores la usan como `versionTx` para descartar eventos atrasados (ADR 0017)."
         },
-        "tipo": { "$ref": "#/$defs/Tipo" },
-        "importeCentimos": { "$ref": "#/$defs/ImporteCentimos" },
-        "moneda": { "const": "EUR" },
-        "categoria": { "type": "string" },
-        "metodoPago": { "$ref": "#/$defs/MetodoPago" },
-        "naturalezaGasto": { "$ref": "#/$defs/NaturalezaGasto" },
+        "tipo": {
+          "$ref": "#/$defs/Tipo"
+        },
+        "importeCentimos": {
+          "$ref": "#/$defs/ImporteCentimos"
+        },
+        "moneda": {
+          "const": "EUR"
+        },
+        "categoria": {
+          "type": "string"
+        },
+        "metodoPago": {
+          "$ref": "#/$defs/MetodoPago"
+        },
+        "naturalezaGasto": {
+          "$ref": "#/$defs/NaturalezaGasto"
+        },
         "etiquetas": {
           "type": "array",
           "maxItems": 10,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/Etiqueta" }
+          "items": {
+            "$ref": "#/$defs/Etiqueta"
+          }
         },
-        "origen": { "$ref": "#/$defs/Origen" },
-        "origenId": { "$ref": "#/$defs/IdOrigen" }
+        "origen": {
+          "$ref": "#/$defs/Origen"
+        },
+        "origenId": {
+          "$ref": "#/$defs/IdOrigen"
+        }
       },
       "allOf": [
         {
-          "if": { "properties": { "tipo": { "const": "GASTO" } } },
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "GASTO"
+              }
+            }
+          },
           "then": {
-            "required": ["naturalezaGasto"],
-            "properties": { "categoria": { "$ref": "#/$defs/CategoriaGasto" } }
+            "required": [
+              "naturalezaGasto"
+            ],
+            "properties": {
+              "categoria": {
+                "$ref": "#/$defs/CategoriaGasto"
+              }
+            }
           }
         },
         {
-          "if": { "properties": { "tipo": { "const": "INGRESO" } } },
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "INGRESO"
+              }
+            }
+          },
           "then": {
-            "not": { "required": ["naturalezaGasto"] },
-            "properties": { "categoria": { "$ref": "#/$defs/CategoriaIngreso" } }
+            "not": {
+              "required": [
+                "naturalezaGasto"
+              ]
+            },
+            "properties": {
+              "categoria": {
+                "$ref": "#/$defs/CategoriaIngreso"
+              }
+            }
           }
         },
         {
-          "if": { "properties": { "origen": { "const": "MANUAL" } } },
-          "then": { "not": { "required": ["origenId"] } },
-          "else": { "required": ["origenId"] }
+          "if": {
+            "properties": {
+              "origen": {
+                "const": "MANUAL"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "origenId"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "origenId"
+            ]
+          }
         }
       ],
       "unevaluatedProperties": false
@@ -111,7 +183,10 @@
     },
     "Tipo": {
       "type": "string",
-      "enum": ["GASTO", "INGRESO"]
+      "enum": [
+        "GASTO",
+        "INGRESO"
+      ]
     },
     "CategoriaGasto": {
       "type": "string",
@@ -132,19 +207,39 @@
     },
     "CategoriaIngreso": {
       "type": "string",
-      "enum": ["NOMINA", "FREELANCE", "VENTAS", "REGALOS_RECIBIDOS", "OTROS_INGRESOS"]
+      "enum": [
+        "NOMINA",
+        "FREELANCE",
+        "VENTAS",
+        "REGALOS_RECIBIDOS",
+        "OTROS_INGRESOS"
+      ]
     },
     "MetodoPago": {
       "type": "string",
-      "enum": ["EFECTIVO", "TARJETA", "BIZUM", "TRANSFERENCIA"]
+      "enum": [
+        "EFECTIVO",
+        "TARJETA",
+        "BIZUM",
+        "TRANSFERENCIA"
+      ]
     },
     "NaturalezaGasto": {
       "type": "string",
-      "enum": ["FIJO", "VARIABLE"]
+      "enum": [
+        "FIJO",
+        "VARIABLE"
+      ]
     },
     "Origen": {
       "type": "string",
-      "enum": ["MANUAL", "PLANTILLA", "RECURRENTE", "TICKET", "IMPORTACION"]
+      "enum": [
+        "MANUAL",
+        "PLANTILLA",
+        "RECURRENTE",
+        "TICKET",
+        "IMPORTACION"
+      ]
     },
     "IdOrigen": {
       "type": "string",
@@ -158,6 +253,20 @@
     "Etiqueta": {
       "type": "string",
       "pattern": "^[a-z0-9ñáéíóúü](?:[a-z0-9ñáéíóúü-]{0,28}[a-z0-9ñáéíóúü])?$"
+    },
+    "Mes": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+    },
+    "Codigo": {
+      "type": "string",
+      "description": "Una categoría o un método de pago. Informes no copia los catálogos (ADR 0017): solo exige la forma.",
+      "pattern": "^[A-Z][A-Z_]{0,39}$"
+    },
+    "Centimos": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Una suma de importes, en céntimos. Puede pasar del máximo de un importe."
     }
   }
 }

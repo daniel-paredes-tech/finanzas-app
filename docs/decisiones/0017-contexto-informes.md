@@ -1,0 +1,74 @@
+# 0017: Contexto informes: modelo de lectura, resumen mensual y etiquetas
+
+- **Estado:** aceptada
+- **Fecha:** 2026-12-06
+- **Decidida por:** Claude, con la aprobación del usuario (decisión D1 del plan de la etapa 5 y plan del bloque C)
+
+## Contexto
+La etapa 5 trae el resumen mensual (tasa de ahorro, fijos y variables, por categoría y por método de pago) y la evolución de la tasa de ahorro. Los datos salen de las transacciones, que son del contexto transacciones. CLAUDE.md 3.2 prohíbe que un contexto lea ítems de otro, y CLAUDE.md 3.5 exige que las proyecciones se **recalculen**, nunca se incrementen.
+
+Los eventos llegan "al menos una vez" y **en cualquier orden**: EventBridge invoca las Lambdas de forma asíncrona, con reintentos, y no garantiza el orden. Un cambio de fecha llega como `TransaccionEliminada` + `TransaccionRegistrada` (ADR 0002), y dos ediciones seguidas pueden llegar al revés.
+
+## Decisión
+
+### 1. Modelo de lectura propio (decisión D1, opción A)
+Informes **no lee `TX#`**. Guarda una **copia mínima** de cada movimiento, escrita desde los eventos:
+- **Clave:** `PK = USER#<sub>`, `SK = INFTX#<YYYY-MM>#<id>`. Así el mes de un movimiento se recorre con una sola `Query`.
+- **Atributos:** `tipoEntidad = CopiaTransaccion`, `versionTx`, `fecha`, `tipo`, `importeCentimos`, `categoria`, `metodoPago` y `naturalezaGasto` (solo en los gastos). Sin etiquetas, sin nota y sin origen: el resumen no los usa.
+- **`TransaccionRegistrada` y `TransaccionModificada`** (el `despues`): `Put` con `attribute_not_exists(PK) OR versionTx < :v`.
+- **`TransaccionEliminada`:** `Put` de una **lápida** (`eliminada = true`, `expiraEn` a 30 días, sin importes) con `attribute_not_exists(PK) OR versionTx <= :v`. Una `TransaccionRegistrada` atrasada de la misma versión o anterior ya no resucita el movimiento.
+- Si la condición falla, el evento es repetido o atrasado: la copia no cambia.
+- La `version` de la transacción sube en cada edición y también al moverla de fecha, así que `versionTx` crece siempre para un mismo `id`. En un movimiento, la lápida queda en la clave del mes viejo y la copia nueva en la del mes nuevo.
+
+### 2. Resumen mensual recalculado, con bloqueo optimista
+- `SK = SUMMARY#<YYYY-MM>`, `tipoEntidad = ResumenMensual`, con `ingresos`, `gastos`, `fijos`, `variables`, `porCategoria` (mapa), `porMetodoPago` (mapa), `tasaAhorroPuntosBasicos`, `numTransacciones`, `recalculadoEn` y `version`.
+- **Tras cada evento se recalcula el mes afectado, aunque la copia no haya cambiado.** Si la copia se escribió y la Lambda murió antes de recalcular, el reintento encuentra la copia ya escrita: si solo se recalculara cuando cambia, el resumen quedaría mal para siempre. Recalcular dos veces da lo mismo, así que es seguro.
+- **Recálculo:**
+  1. se lee el `SUMMARY` (su `version`, o que no existe);
+  2. se leen las copias vivas del mes (`Query` por `INFTX#<mes>#`, `ConsistentRead`, sin las lápidas);
+  3. se calcula;
+  4. si el resultado es **igual** al guardado, no se escribe nada, así no sale un `ResumenMensualRecalculado` repetido;
+  5. si no, `Put` con `version = :leida` (o `attribute_not_exists(PK)`) y `version + 1`.
+
+  Si la condición falla, otro recálculo escribió entre medias: se repite desde el paso 1, hasta 3 veces. Si siguiera fallando, la Lambda falla y EventBridge reintenta.
+- Así dos recálculos simultáneos del mismo mes no pueden dejar el resultado del que leyó antes.
+- **Un mes que se queda sin movimientos** guarda un resumen con ceros. No se borra: así su evento dice "ahora es cero".
+
+### 3. Cálculos (funciones puras en `informes/dominio/`)
+- `gastos = fijos + variables`; `numTransacciones` cuenta las copias vivas.
+- `porCategoria`: céntimos por categoría, de gastos **e** ingresos (las categorías de unos y otros no se repiten). `porMetodoPago`: céntimos por método, **solo de los gastos** (la pregunta es "¿cómo pago?").
+- **Tasa de ahorro** = `(ingresos − gastos) / ingresos`, en **puntos básicos enteros** (`tasaAhorroPuntosBasicos`, 10000 = 100 %), redondeada al más cercano y con los .5 lejos del cero. Sin ingresos, `null`. Ni en DynamoDB ni en JSON hay decimales.
+- Informes **no copia los catálogos** de categorías y métodos: agrupa por esos textos tal como llegan, ya validados por el contrato del evento. Solo conoce `tipo` (`GASTO`/`INGRESO`) y `naturalezaGasto` (`FIJO`/`VARIABLE`), que cambian la forma de calcular. Añadir una categoría no obliga a tocar informes.
+
+### 4. Índice de etiquetas (`proyector-etiquetas`)
+- `SK = TAG#<etiqueta>#<YYYY-MM-DD>#<id>`, `tipoEntidad = IndiceEtiqueta`, con `importeCentimos`, `tipo` y `versionTx`. Lo leerá la API de etiquetas (etapa 6).
+- Registrada: `Put` de cada etiqueta (`versionTx < :v`). Modificada: `Put` de las de `despues` y **lápida** de las que estaban en `antes` y ya no están (versión de `despues`, `versionTx <= :v`). Eliminada: lápida de todas (`<= :v`).
+- Mismo patrón que las copias: naturalmente idempotente y tolerante al desorden, sin ítems `EVENTO#`.
+
+### 5. Consumidores y API
+- **Lambdas:** `finanzas-proyector-resumen` y `finanzas-proyector-etiquetas`, cada una con su regla en `finanzas-eventos` (`source = finanzas.transacciones` y los tres `detail-type`). El handler valida el `detail` en el borde y acepta la **v1** (la anterior, cuando haya una v2).
+- **API** (`finanzas-informes-api`, solo lectura):
+  - `GET /v1/informes/resumen?mes=YYYY-MM`: el resumen del mes, con ceros y `recalculadoEn: null` si no hay ninguno.
+  - `GET /v1/informes/evolucion?hasta=YYYY-MM&meses=N` (N de 1 a 24, 6 por defecto): los N meses que acaban en `hasta`, también los que no tienen datos. **`hasta` es obligatorio**: el servidor no sabe en qué mes está la persona según su hora local; el frontend sí.
+- `ResumenMensualRecalculado` v1 (`source = finanzas.informes`) lo publica el publicador con el traductor público de informes (`contextos/informes/publicacion/`, ADR 0015). Su consumidor (alertas de presupuesto) llega en la etapa 7.
+
+### 6. Relleno inicial
+Los movimientos anteriores a esta etapa no tienen copia. La **migración 0002** recorre los `TX#`, los traduce con el traductor público de transacciones (como haría el publicador) y les aplica el mismo código de proyección de informes. Es idempotente por construcción: mismas escrituras condicionales y recálculo. También sirve de **recuperación** si se pierden eventos (ADR 0015: la cola de fallidos de Streams solo guarda metadatos).
+
+## Alternativas descartadas
+- **Leer `TX#` desde informes** (opción B de D1): más simple, pero acopla informes al formato de `TX#` y a sus upcasters, y sigue sin resolver el desorden.
+- **Sumar o restar el importe de cada evento** (`ADD`): una proyección incrementada, prohibida por CLAUDE.md 3.5. Un evento repetido sumaría dos veces y un error solo se arreglaría con una migración.
+- **Deduplicar por `idEvento`** (ítems `EVENTO#`) en lugar de `versionTx`: evita repetir un evento, pero no el desorden. Una edición atrasada pisaría a una más nueva.
+- **Borrar la copia al eliminar** en vez de dejar una lápida: una `TransaccionRegistrada` atrasada la volvería a crear.
+- **Saltarse el recálculo si la copia no cambia:** deja el resumen mal si la Lambda muere entre la copia y el recálculo (decisión 2).
+- **Tasa de ahorro con decimales:** `0.1234` en JSON se lee distinto en cada lenguaje; los enteros, no.
+- **`hasta` opcional con el mes actual del servidor (UTC):** entre la medianoche en España y la de UTC, el "mes actual" del servidor sería el anterior.
+
+## Consecuencias
+- Unos ítems más por movimiento (una copia y uno por etiqueta), y lápidas durante 30 días. Con el volumen previsto, el coste es irrelevante.
+- Cada evento cuesta un `Put` condicional, un `GetItem`, una `Query` del mes y, si cambia, un `Put` del resumen.
+- Un evento atrasado más de 30 días (reprocesado a mano desde una DLQ) podría resucitar una copia: no se reprocesan mensajes de más de 30 días sin revisarlos (como en el ADR 0018).
+- El resumen es **eventualmente consistente**: tras registrar un gasto, el resumen tarda unos segundos en reflejarlo. La pantalla lo dice con `recalculadoEn`.
+- **Limitación conocida (para la etapa 6): IDs deterministas reutilizados.** Si una transacción con ID determinista (`REC-...`, hash de una fila del CSV) se borra y se vuelve a crear con el mismo ID, la nueva empieza en `version` 1, y la lápida de la vieja (versión igual o mayor) la oculta hasta que caduca (30 días). Con UUID del cliente no pasa. Hay que resolverlo antes de que importación pueda recrear filas borradas, p. ej. añadiendo al evento una clave de orden que no se reinicie (`creadoEn` de la transacción) mientras el contrato v1 aún no está desplegado, o con una v2.
+- El `SUMMARY` guarda el `correlationId` del evento que lo recalculó: `ResumenMensualRecalculado` comparte la correlación de la petición HTTP original (CLAUDE.md 3.6).
+- Los roles de los proyectores necesitan `LeadingKeys` `USER#*` y solo `GetItem`, `PutItem` y `Query`. Que solo toquen `INFTX#`, `SUMMARY#` y `TAG#` lo garantiza el código, con un test (como en el ADR 0012).

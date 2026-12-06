@@ -28,4 +28,4 @@ Cada esquema vive en `contratos/eventos/<Evento>.v<N>.json`, y hay un **test de 
 - Lo común (envoltura, transacción, listas) está en `contratos/eventos/comun.v1.json`. Las listas y formatos repiten los de `openapi.yaml`, y `tests/contratos/test_eventos.py` exige que sean iguales.
 - El `detail` está **cerrado** (`unevaluatedProperties: false`): añadir un campo obliga a sacar una versión nueva del evento, así que ningún dato sale por el bus sin querer.
 - **La `nota` no viaja en los eventos** (lo mínimo, `docs/producto.md`, "Privacidad"): ningún consumidor la necesita. Tampoco `creadoEn`, `actualizadoEn` ni `correlationId` dentro de la transacción (el `correlationId` va en la envoltura).
-- El esquema de `ResumenMensualRecalculado` se escribe en el bloque C, con el modelo del `SUMMARY` (ADR 0017).
+- `ResumenMensualRecalculado` (`source = finanzas.informes`) lleva el `resumen` con importes en céntimos, `tasaAhorroPuntosBasicos` (entero o `null`) y su `version`, que crece en cada cambio. Las categorías y los métodos solo se validan por su forma (ADR 0017). Solo se publica cuando el resumen cambia.

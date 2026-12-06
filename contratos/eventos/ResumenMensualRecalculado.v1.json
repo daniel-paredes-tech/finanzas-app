@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:eventos:ResumenMensualRecalculado:v1",
+  "title": "ResumenMensualRecalculado v1",
+  "description": "El resumen de un mes ha cambiado: INSERT o MODIFY de un ítem SUMMARY# (ADR 0017). Solo sale cuando el resultado cambia. `version` del resumen crece en cada cambio: un consumidor puede descartar uno atrasado. Lo publica finanzas-publicador-eventos con el traductor de informes (ADR 0015). Describe el evento tal como lo recibe un consumidor de EventBridge.",
+  "type": "object",
+  "required": [
+    "source",
+    "detail-type",
+    "detail"
+  ],
+  "properties": {
+    "source": {
+      "const": "finanzas.informes"
+    },
+    "detail-type": {
+      "const": "ResumenMensualRecalculado"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Envoltura"
+        }
+      ],
+      "required": [
+        "resumen"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "resumen": {
+          "type": "object",
+          "required": [
+            "mes",
+            "version",
+            "ingresos",
+            "gastos",
+            "fijos",
+            "variables",
+            "porCategoria",
+            "porMetodoPago",
+            "tasaAhorroPuntosBasicos",
+            "numTransacciones"
+          ],
+          "properties": {
+            "mes": {
+              "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Mes"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "ingresos": {
+              "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Centimos"
+            },
+            "gastos": {
+              "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Centimos"
+            },
+            "fijos": {
+              "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Centimos"
+            },
+            "variables": {
+              "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Centimos"
+            },
+            "porCategoria": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Codigo"
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "description": "Céntimos por categoría, de gastos e ingresos. Sin las que suman 0."
+            },
+            "porMetodoPago": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Codigo"
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "description": "Céntimos por método de pago, solo de los gastos."
+            },
+            "tasaAhorroPuntosBasicos": {
+              "description": "(ingresos − gastos) / ingresos en puntos básicos (10000 = 100 %), redondeada; null sin ingresos.",
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "numTransacciones": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

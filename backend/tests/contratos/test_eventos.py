@@ -21,6 +21,7 @@ EVENTOS_DE_TRANSACCION = (
     "TransaccionModificada.v1",
     "TransaccionEliminada.v1",
 )
+RESUMEN = "ResumenMensualRecalculado.v1"
 COMUN = "comun.v1"
 ID = "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f"
 ID_PLANTILLA = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
@@ -99,7 +100,7 @@ def registrada(transaccion: dict[str, Any], **cambios: Any) -> dict[str, Any]:
 
 
 def test_estan_todos_los_esquemas(esquemas_de_eventos: dict[str, dict[str, Any]]) -> None:
-    assert set(esquemas_de_eventos) == {COMUN, *EVENTOS_DE_TRANSACCION}
+    assert set(esquemas_de_eventos) == {COMUN, RESUMEN, *EVENTOS_DE_TRANSACCION}
 
 
 def test_cada_archivo_es_un_esquema_2020_12_valido(
@@ -135,6 +136,7 @@ def test_detail_type_y_version_son_los_del_nombre(
 # --- Las listas son las de la API --------------------------------------------------------
 
 DEFINICIONES_COPIADAS = (
+    "Mes",
     "IdTransaccion",
     "Fecha",
     "Instante",
@@ -295,3 +297,88 @@ def test_modificada_con_un_lado_no_valido(errores_de_evento: Errores) -> None:
         errores_de_evento("TransaccionModificada.v1", evento("TransaccionModificada.v1", detail))
         != []
     )
+
+
+# --- ResumenMensualRecalculado (ADR 0017) ------------------------------------------------
+
+
+def resumen(**cambios: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "mes": "2026-12",
+        "version": 3,
+        "ingresos": 200000,
+        "gastos": 85000,
+        "fijos": 83000,
+        "variables": 2000,
+        "porCategoria": {"NOMINA": 200000, "VIVIENDA": 80000, "OTROS_GASTOS": 5000},
+        "porMetodoPago": {"TRANSFERENCIA": 80000, "TARJETA": 5000},
+        "tasaAhorroPuntosBasicos": 5750,
+        "numTransacciones": 4,
+    }
+    return base | cambios
+
+
+def recalculado(datos: dict[str, Any], **cambios: Any) -> dict[str, Any]:
+    return evento(RESUMEN, envoltura(resumen=datos), source="finanzas.informes") | cambios
+
+
+def test_resumen_fija_su_source_y_su_detail_type(
+    esquemas_de_eventos: dict[str, dict[str, Any]],
+) -> None:
+    propiedades = esquemas_de_eventos[RESUMEN]["properties"]
+
+    assert propiedades["source"] == {"const": "finanzas.informes"}
+    assert propiedades["detail-type"] == {"const": "ResumenMensualRecalculado"}
+    assert propiedades["detail"]["properties"]["version"] == {"const": 1}
+    assert propiedades["detail"]["unevaluatedProperties"] is False
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [
+        pytest.param(resumen(), id="completo"),
+        pytest.param(
+            resumen(
+                ingresos=0,
+                gastos=0,
+                fijos=0,
+                variables=0,
+                porCategoria={},
+                porMetodoPago={},
+                tasaAhorroPuntosBasicos=None,
+                numTransacciones=0,
+            ),
+            id="mes-en-ceros",
+        ),
+        pytest.param(resumen(tasaAhorroPuntosBasicos=-999999990000), id="tasa-muy-negativa"),
+        pytest.param(resumen(ingresos=500000000), id="suma-por-encima-de-un-importe"),
+        pytest.param(resumen(porCategoria={"MASCOTAS": 1}), id="categoria-nueva"),
+    ],
+)
+def test_resumen_valido(errores_de_evento: Errores, datos: dict[str, Any]) -> None:
+    assert errores_de_evento(RESUMEN, recalculado(datos)) == []
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [
+        pytest.param(resumen(mes="2026-13"), id="mes-imposible"),
+        pytest.param(resumen(version=0), id="version-cero"),
+        pytest.param(resumen(ingresos=-1), id="suma-negativa"),
+        pytest.param(resumen(gastos=12.5), id="suma-con-decimales"),
+        pytest.param(resumen(tasaAhorroPuntosBasicos=0.5), id="tasa-con-decimales"),
+        pytest.param(resumen(porCategoria={"ocio": 5}), id="categoria-en-minusculas"),
+        pytest.param(resumen(porMetodoPago={"TARJETA": 0}), id="desglose-a-cero"),
+        pytest.param(resumen(nota="no"), id="campo-de-mas"),
+        pytest.param(
+            {k: v for k, v in resumen().items() if k != "tasaAhorroPuntosBasicos"},
+            id="sin-tasa",
+        ),
+    ],
+)
+def test_resumen_no_valido(errores_de_evento: Errores, datos: dict[str, Any]) -> None:
+    assert errores_de_evento(RESUMEN, recalculado(datos)) != []
+
+
+def test_resumen_con_otro_source_no_valido(errores_de_evento: Errores) -> None:
+    assert errores_de_evento(RESUMEN, recalculado(resumen(), source="finanzas.transacciones")) != []

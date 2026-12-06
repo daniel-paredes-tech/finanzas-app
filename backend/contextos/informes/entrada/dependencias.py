@@ -1,0 +1,49 @@
+"""Construcción de los adaptadores y casos de uso de las Lambdas de informes.
+
+Es el único sitio donde se eligen las implementaciones (DynamoDB, reloj del sistema). La
+configuración llega por variables de entorno (CLAUDE.md 3.3).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+import boto3
+
+from contextos.informes.aplicacion.proyectar_transaccion import ProyectarTransaccion
+from contextos.informes.aplicacion.recalcular_resumen_del_mes import RecalcularResumenDelMes
+from contextos.informes.infraestructura.reloj_sistema import ahora_utc
+from contextos.informes.infraestructura.repositorio_copias_dynamodb import (
+    RepositorioDeCopiasDynamoDB,
+)
+from contextos.informes.infraestructura.repositorio_resumenes_dynamodb import (
+    RepositorioDeResumenesDynamoDB,
+)
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.client import DynamoDBClient
+
+
+def proyectar_transaccion(
+    cliente: DynamoDBClient,
+    tabla_datos: str,
+    correlacion: Callable[[], str | None] = lambda: None,
+) -> ProyectarTransaccion:
+    copias = RepositorioDeCopiasDynamoDB(cliente, tabla_datos)
+    resumenes = RepositorioDeResumenesDynamoDB(cliente, tabla_datos, correlacion=correlacion)
+    recalcular = RecalcularResumenDelMes(resumenes, copias, ahora_utc)
+    return ProyectarTransaccion(copias, recalcular, ahora_utc)
+
+
+def cliente_dynamodb() -> DynamoDBClient:
+    # Sin region_name: en Lambda, boto3 toma la región del entorno (AWS_REGION).
+    return boto3.client("dynamodb")
+
+
+def variable(nombre: str) -> str:
+    valor = os.environ.get(nombre)
+    if not valor:
+        raise RuntimeError(f"Falta la variable de entorno {nombre}.")
+    return valor
