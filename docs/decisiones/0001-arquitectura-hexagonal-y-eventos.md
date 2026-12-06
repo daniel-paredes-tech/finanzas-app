@@ -9,7 +9,8 @@ La app tiene varias áreas de negocio que cambian a ritmos distintos: transaccio
 ## Decisión
 1. **Contextos delimitados.** El backend se divide en contextos (`backend/contextos/<contexto>/`). Cada uno es dueño de sus ítems en DynamoDB (`docs/modelo-datos.md`) y nadie más los lee ni los escribe. Hay dos casos que esta regla todavía no resuelve:
    - **Transacciones creadas por otros contextos** (recurrentes, importacion, plantillas, tickets): resuelto en el **ADR 0005** (2026-12-06): solo transacciones escribe `TX#`; los demás contextos la piden desde el frontend o con el evento `TransaccionSolicitada`.
-   - **`publicador-eventos` (plataforma)** lee las imágenes del stream de `TX#` y `SUMMARY#`: es el único acoplamiento aceptado con el formato de los ítems de otro contexto, porque es la pieza que traduce ese formato a eventos de dominio (outbox).
+   - **`publicador-eventos` (plataforma)** recibe las imágenes del stream de `TX#` y `SUMMARY#`: resuelto en el **ADR 0015** (2026-12-06). El publicador vive en `backend/plataforma/`, fuera de los contextos, y no interpreta el formato de ningún ítem: se lo pide al **traductor público** del contexto dueño (`contextos/<x>/publicacion/`), que aplica sus propios upcasters. Es la única excepción a "los contextos no se importan": solo `plataforma/` y `migraciones/` pueden importar `contextos.<x>.publicacion`, y un test lo comprueba.
+   - **Migraciones** (`backend/migraciones/`): pueden escribir ítems de cualquier contexto, porque son la herramienta para cambiar datos en bloque (ADR 0006). Usan el código del contexto dueño (su `publicacion/` o su dominio) para no duplicar reglas.
 2. **Arquitectura hexagonal (puertos y adaptadores) dentro de cada contexto:**
    - `dominio/`: entidades y reglas puras. Sin AWS. Se prueban sin mocks.
    - `aplicacion/`: un caso de uso por archivo. Dependen de **puertos** (`typing.Protocol`), no de implementaciones. Sin AWS.

@@ -46,6 +46,10 @@ Los **eventos** se versionan aparte, con `detail.version`, y sus consumidores ac
 - Todo adaptador de lectura pasa por su cadena de upcasters, y cada paso tiene sus tests.
 - En la tabla conviven versiones antiguas **de forma indefinida**. Un upcaster no se puede borrar mientras queden ítems en la versión que convierte. Para retirarlo, primero una migración reescribe esos ítems y después se borra el paso.
 - Una migración que reescriba ítems `TX#` o `SUMMARY#` emitirá un `MODIFY` por ítem en el stream y, desde la etapa 5, eventos de dominio. Las proyecciones se recalculan, así que el resultado es correcto, pero cuesta invocaciones: hay que tenerlo en cuenta al escribir esas migraciones. Los ítems `SISTEMA` no generan eventos (filtro del publicador, `docs/arquitectura.md`).
+- **Actualización de la etapa 5 (2026-12-06):**
+  - **Upcasters de ítems leídos fuera de su contexto** (el publicador lee `TX#` y `SUMMARY#`): no se copian ni se exportan sueltos. Cada contexto dueño expone un traductor público (`contextos/<x>/publicacion/`) que aplica su cadena. Solo lo importan `plataforma/` y `migraciones/` (ADR 0015).
+  - **Atributos opcionales sin subir `schemaVersion`:** añadir un atributo opcional que el código ya trata como ausente (`origenId`, ADR 0005; `correlationId`, ADR 0015) no cambia la forma de forma incompatible, así que no lleva upcaster. Subir la versión queda para cambios que el código anterior no sabría leer.
+  - **Las migraciones son una excepción aceptada a "solo el dueño escribe"** (ADR 0001, `docs/modelo-datos.md`): escriben ítems de cualquier contexto con el código de ese contexto. La primera que escribe en bloque es la 0002 (relleno de informes, ADR 0017).
 - Volver a una versión anterior de una Lambda falla con un error claro en los ítems escritos por la versión nueva, en lugar de corromperlos.
 - Si dos ejecuciones de `migrar.sh` coinciden, las dos pueden ejecutar `subir()`. Es aceptable porque es idempotente, y solo una registra la migración.
 - Las migraciones quedan fuera de Terraform: son un paso manual que el README (etapa 10) tendrá que explicar.

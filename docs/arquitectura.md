@@ -41,6 +41,7 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | transacciones | `finanzas-transacciones-api` | HTTP | Alta, edición, baja y listado de movimientos |
 | transacciones | `finanzas-solicitudes-transacciones` | Evento | Crear las transacciones que piden otros contextos (`TransaccionSolicitada`, ADR 0005; etapa 6 o 7) |
 | plantillas | `finanzas-plantillas-api` | HTTP | Gestionar plantillas (registrar desde una plantilla lo hace el frontend con la API de transacciones, ADR 0005) |
+| plantillas | `finanzas-contador-usos-plantillas` | Evento | Recalcular cuántas veces se ha usado cada plantilla (ADR 0018; etapa 6) |
 | informes | `finanzas-informes-api` | HTTP | Leer resúmenes, proyección, comparativas, etiquetas |
 | informes | `finanzas-proyector-resumen` | Evento | Recalcular el resumen mensual afectado |
 | informes | `finanzas-proyector-etiquetas` | Evento | Mantener los índices por etiqueta |
@@ -53,8 +54,8 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | importacion | `finanzas-importacion-api` | HTTP | URL de subida y estado de la importación |
 | importacion | `finanzas-procesador-importacion` | S3 | Convertir un CSV en transacciones |
 | resumen-ia | `finanzas-generador-resumen-ia` | Programado | Redactar y enviar el resumen del mes |
-| plataforma | `finanzas-publicador-eventos` | Streams | Traducir cambios de la tabla a eventos de dominio |
+| plataforma | `finanzas-publicador-eventos` | Streams | Traducir cambios de la tabla a eventos de dominio. Código en `backend/plataforma/publicador/`; el formato de cada ítem lo traduce su contexto dueño (`contextos/<x>/publicacion/`, ADR 0015) |
 
 Cada Lambda tiene **su propio rol IAM** con mínimo privilegio y **su propio grupo de logs** (retención 7 días).
 
-El mapeo de Streams de `publicador-eventos` lleva **criterios de filtro** (`FilterCriteria`) para que solo le lleguen cambios de los ítems que producen eventos (transacciones y resúmenes). Los ítems `TAG#`, `EVENTO#`, `RECEIPTQUOTA#`, etc. no generan invocaciones. Ver `docs/etapas.md`, etapa 5.
+El mapeo de Streams de `publicador-eventos` lleva **criterios de filtro** (`FilterCriteria`) para que solo le lleguen cambios de los ítems que producen eventos (transacciones y resúmenes). Los ítems `TAG#`, `INFTX#`, `TEMPLATE#`, `EVENTO#`, `RECEIPTQUOTA#`, `SISTEMA`, etc. no generan invocaciones. Configuración completa (filtros, reintentos, bisect, destino de fallos) en el ADR 0015. Ver `docs/etapas.md`, etapa 5.

@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 5, Eventos y resumen mensual (**sin empezar**)
-- **Última etapa cerrada:** 4, Frontend y registro en 5 segundos (2026-12-07, rama `etapa/04-frontend`; pendiente de PR)
+- **Etapa actual:** 5, Eventos y resumen mensual (**en curso**, rama `etapa/05-eventos`; plan aprobado, ver "Etapa 5: en curso" al final)
+- **Última etapa cerrada:** 4, Frontend y registro en 5 segundos (2026-12-07, rama `etapa/04-frontend`; PR #5 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 10 rutas (transacciones y plantillas, ADR 0011) · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
@@ -183,14 +183,17 @@
 - **Frontend (revisión de seguridad de la etapa 4):** `esErrorDeRed` toma cualquier `TypeError` por un fallo de red; un fallo de programación de ese tipo acabaría en reintentos (inocuos, con la misma clave, pero esconden el error). Marcar los errores que salen de `fetch`.
 - **CORS (R4 de seguridad):** valorar quitar `http://localhost:5173` de `AllowOrigins` cuando no se desarrolle (riesgo aceptado en el ADR 0014).
 - **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
-- **Antes de la etapa 5:**
-  - **Contador `usos` de las plantillas** (revisión de arquitectura de la etapa 4, R5): decidirlo en un ADR. Con `ADD usos :1` sería una proyección incrementada (CLAUDE.md 3.5 lo prohíbe salvo deduplicando por `idEvento`), no bajaría al borrar la transacción, y el `PutItem` completo de `guardar_edicion` pisaría un `usos` escrito entre la lectura y la escritura. Opciones: un ítem aparte (`TEMPLATEUSE#<id>`) recalculado o deduplicado; consumir también `TransaccionEliminada`; o editar con `UpdateItem` sin tocar `usos`.
-  - Los contratos de los eventos de transacción, con `origen` y `origenId` desde la v1 (`docs/eventos.md`).
-  - Decidir (ADR 0006 o uno nuevo) **quién aplica los upcasters a ítems de otro contexto**: el publicador lee `TX#`/`SUMMARY#` y una migración puede reescribir `TX#`. Opciones: cadena pública del contexto dueño importable solo por `plataforma` y `migraciones/`, o el publicador emite `schemaVersion` y la conversión va en el contrato. Añadir a `modelo-datos.md` que las migraciones son una excepción aceptada a "solo el dueño escribe" (arquitectura, R3).
-  - **ADR sobre el `correlationId` en los eventos** (arquitectura, revisión de la etapa 2). Con el outbox por Streams, el publicador solo ve el ítem: guardar un `correlationId` en cada `Put` (con un upcaster que ponga un valor por defecto) y aceptar que en los `REMOVE` la `OldImage` trae el de la última escritura, no el del borrado.
+- **Etapa 5 (en curso), decidido en el bloque 0 (2026-12-06):**
+  - ~~Contador `usos`~~ → **ADR 0018** (marcas `USOPLANTILLA#` con `versionTx` y contador `CONTEOUSOS#` recalculado; se implementa en la etapa 6).
+  - ~~Upcasters de ítems de otro contexto~~ → **ADR 0015** (traductor público del contexto dueño, importable solo por `plataforma/` y `migraciones/`). Migraciones como excepción aceptada en `modelo-datos.md` y ADR 0001/0006.
+  - ~~`correlationId` en los eventos~~ → **ADR 0015** (atributo opcional en el `TX#`, sin upcaster; en un `REMOVE`, el de la última escritura).
+  - ~~Publicador: permiso solo sobre el stream y sin imágenes en los logs~~ → **ADR 0015**, a cumplir al crear el rol (bloque D).
+- **Etapa 5 (en curso), aún por hacer:**
+  - Los contratos de los eventos de transacción, con `origen` y `origenId` desde la v1 (bloque A).
   - Cada Lambda nueva que use idempotencia: su propio prefijo fijo (`key_prefix`) y su `LeadingKeys` en `finanzas-idempotencia`.
   - Los techos de capacidad ya están puestos (etapa 2). Revisar si bastan cuando el stream empiece a generar escrituras.
-  - Publicador: permiso solo sobre el ARN del stream y no registrar `NewImage`/`OldImage` en los logs.
+  - `make lint`: `plataforma/` en las reglas TID251 y `mypy_boto3_events`/`mypy_boto3_sqs` en `banned-api` (ADR 0015).
+  - **(Lo edita el usuario)** añadir `backend/plataforma/` a la estructura de CLAUDE.md, sección 5, y su excepción de importación en la 3.2 (ADR 0015).
 - **Antes de la primera migración que reescriba datos:** comprobar la cuenta esperada (sin escribirla en el repositorio) y pedir `[s/N]` en `migrar.sh` (seguridad, R1); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse.
 - **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`).
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
@@ -205,6 +208,18 @@
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Siguiente: etapa 5, Eventos y resumen mensual
-- Empezar con `/empezar-etapa 5` en la rama `etapa/05-eventos`, desde `main` actualizado tras fusionar el PR de la etapa 4.
-- Antes de empezar, los pendientes de "Antes de la etapa 5" (upcasters de ítems de otro contexto, `correlationId` en los eventos, contador `usos`, contratos con `origen`/`origenId`).
+## Etapa 5: en curso (Eventos y resumen mensual)
+Rama `etapa/05-eventos`, creada desde `main` con el PR #5 fusionado.
+
+**Decisiones del usuario (delegadas en Claude):**
+- **D1, opción A:** informes **no lee `TX#`** (CLAUDE.md 3.2 sin excepciones). Mantiene su propio modelo de lectura: copias mínimas `INFTX#<YYYY-MM>#<id>` (importe, tipo, categoría, método, naturaleza, `versionTx`) escritas desde los eventos con la condición "`versionTx` mayor que la guardada", y lápidas con TTL al borrar. El resumen se recalcula desde esas copias. Descartada: excepción de solo lectura sobre `TX#` (acopla informes al formato y a los upcasters de transacciones y no resuelve el desorden).
+- **D2:** el contador `usos` de las plantillas se decide en el ADR 0018, pero **se implementa en la etapa 6**. Al escribir el ADR se cambió la mecánica propuesta (`ADD` deduplicado con `EVENTO#`) por la del modelo de lectura de D1 (marcas `USOPLANTILLA#` con `versionTx` y lápidas, y contador `CONTEOUSOS#` recalculado), porque CLAUDE.md 3.5 prohíbe incrementar proyecciones sin excepciones.
+
+**Plan:**
+- **0. Decisiones pendientes:** un único publicador en `backend/plataforma/`; cada contexto dueño expone un traductor público ítem → evento (`contextos/<x>/publicacion/`, con sus upcasters), importable solo desde `plataforma/` y `migraciones/` (lo vigila un test). `correlationId` guardado por transacciones en cada escritura (atributo opcional; si falta, el `eventID` del stream; en un `REMOVE`, el de la última escritura). `idEvento` = `eventID` del registro del stream. `modelo-datos.md`: las migraciones son una excepción aceptada a "solo el dueño escribe".
+- **A. Contratos:** `TransaccionRegistrada`, `TransaccionModificada`, `TransaccionEliminada` y `ResumenMensualRecalculado` v1 (con `origen`/`origenId`) y sus tests de contrato.
+- **B. Publicador:** traductores, caso de uso (`PutEvents` de 10 en 10, fallos parciales como `batchItemFailures`), handler de Streams sin imágenes en los logs.
+- **C. Informes:** dominio (tasa de ahorro, resumen, evolución); `proyector-resumen` (copia condicional; si no cambia, nada; recálculo con bloqueo optimista del `SUMMARY` y sin escribir si el resultado es igual); `proyector-etiquetas` (`TAG#` con versión y lápidas); API `GET /v1/informes/resumen?mes=` y `/evolucion?meses=6`; migración 0002 de relleno (con comprobación de la cuenta y `[s/N]` en `migrar.sh`).
+- **D. AWS** (con confirmación): bus `finanzas-eventos`; `finanzas-publicador-eventos` (rol, logs, DLQ SQS, mapeo de Streams con 2 filtros, reintentos limitados, bisect, `ReportBatchItemFailures`, destino de fallos, `MetricsConfig`); `finanzas-proyector-resumen` y `finanzas-proyector-etiquetas` (rol, logs, regla, destino con `RetryPolicy` y DLQ, cola con política, `add-permission`, invocación asíncrona); `finanzas-informes-api` (rol de solo lectura, integración, 2 rutas con authorizer, permiso); pantalla "Resumen" en la web.
+- **E. E2E** (`scripts/probar-eventos.sh`): registrar, editar y borrar actualiza el resumen; mover de mes actualiza los dos; reenviar el mismo evento no cambia nada; un `TAG#` no invoca al publicador (métricas del mapeo).
+- **ADRs:** 0015 (publicación), 0016 (consumo: reintentos, DLQ, orden e idempotencia), 0017 (contexto informes), 0018 (contador `usos`); actualizar 0001, 0006 y `modelo-datos.md`.
