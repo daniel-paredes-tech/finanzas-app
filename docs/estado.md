@@ -3,6 +3,7 @@
 - **Etapa actual:** 4, Frontend y registro en 5 segundos (**en curso** desde el 2026-12-06, rama `etapa/04-frontend`)
 - **Última etapa cerrada:** 3, Cognito (2026-12-03, PR #4 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 5 rutas (ADR 0011) · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
 ## Etapa 0: qué quedó hecho
@@ -151,7 +152,6 @@
   - **Usuario del propietario** (movido desde la etapa 3): crearlo con invitación y entrar desde la web (`docs/etapas.md`, etapa 4, paso 6).
   - MFA: la pantalla y el reto ya existen (paso 5); falta probarlos con la cuenta propia (paso 8).
   - **Editar un movimiento** desde la lista (fuera del paso 6 por decisión del usuario: la etapa no lo pide).
-  - Añadir el dominio de CloudFront a CORS (paso 7).
   - *(Hechos en los pasos 5 y 6: tokens en `sessionStorage` (ADR 0013); relectura tras 412/404 en un reintento; la nota siempre como texto, con ESLint que prohíbe `innerHTML` y un test.)*
 - **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
 - **Antes de la etapa 5:**
@@ -200,4 +200,5 @@ Avance:
 - Aprendido en el paso 4: el bash de macOS (3.2) confunde el `)` de un `case` dentro de `$(...)` con el cierre de la sustitución; el guardián también analiza el contenido de los heredocs (archivos con `aws` partido en líneas: escribirlos con la herramienta de escritura).
 - Paso 5 hecho (2026-12-07): `frontend/` con React 19, Vite 8, TypeScript 5.9 (la 7 no la admiten typescript-eslint ni openapi-typescript), ESLint estricto, Vitest (66 tests), cliente tipado desde el contrato, reintentos con la misma clave y relectura tras 412, Amplify Auth con tokens en `sessionStorage`, entrada con nueva contraseña y TOTP, activar MFA. `scripts/config-frontend.sh` y `make frontend-dev`. ADR 0013.
 - Paso 6 hecho (2026-12-07): Inicio (plantillas con un toque y doble toque sin duplicar, formulario rápido, aviso con Deshacer, lista del mes con filtros y borrado con `<dialog>`), gestión de plantillas, 137 tests de Vitest. ADR 0013 ampliado.
-- Siguiente: paso 7 (S3 + CloudFront con OAC, CSP, `deploy-frontend.sh`, CORS).
+- Paso 7 hecho (2026-12-07): bucket privado, OAC, política de cabeceras con CSP estricta y Trusted Types (comprobado en Safari 26+), distribución sin 403/404 → `index.html` (no hay rutas), política del bucket solo para la distribución, CORS con el origen de CloudFront, `scripts/deploy-frontend.sh`. Comprobado en el ordenador y en el móvil. ADR 0014.
+- Siguiente: paso 8 (contraseña temporal a 3 días y el usuario del propietario, con MFA).
