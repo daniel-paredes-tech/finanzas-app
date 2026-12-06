@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 4, Frontend y registro en 5 segundos (**sin empezar**)
-- **Última etapa cerrada:** 3, Cognito (2026-12-03, rama `etapa/03-cognito`; pendiente de PR)
+- **Etapa actual:** 4, Frontend y registro en 5 segundos (**en curso** desde el 2026-12-06, rama `etapa/04-frontend`)
+- **Última etapa cerrada:** 3, Cognito (2026-12-03, PR #4 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 5 rutas (ADR 0011) · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -146,7 +146,6 @@
 - (Etapa 3) **El guardián** también da falsos positivos con `;` y paréntesis dentro de textos entre comillas, y con la palabra suelta en un heredoc.
 
 ## Pendiente
-- **ADR 0005** (transacciones creadas por otros contextos): decidir **antes de la etapa 4**.
 - **Etapa 4:**
   - **Antes de las invitaciones:** bajar la contraseña temporal de 7 a 2-3 días (seguridad, revisión de la etapa 3). `update-user-pool` **sustituye toda la configuración del pool**: leerla antes con `describe-user-pool` y reenviarla entera. Si caduca: `admin-create-user --message-action RESEND`.
   - Amplify guarda los tokens en `localStorage` por defecto (al alcance de un XSS): decidir dónde guardarlos (p. ej. `sessionStorage`). Un access token robado permite activar TOTP ajeno o `DeleteUser` (ADR 0011).
@@ -178,7 +177,22 @@
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Siguiente: etapa 4, Frontend y registro en 5 segundos
-- **Antes de empezar:** decidir el ADR 0005 (creación de transacciones desde otros contextos).
-- Plan en `docs/etapas.md`, etapa 4, incluido el paso 6 (el usuario del propietario, movido desde la etapa 3) y los pendientes de "Etapa 4" de arriba.
-- Empezar con `/empezar-etapa 4` en la rama `etapa/04-frontend`, desde `main` actualizado tras fusionar el PR de la etapa 3.
+## Etapa 4 en curso: plan aprobado (2026-12-06)
+Decisiones (las eligió Claude con la aprobación del usuario; van a sus ADRs):
+- **ADR 0005: opción A.** Solo transacciones escribe `TX#`. Plantillas (y tickets, etapa 8) registran desde el frontend con `POST /v1/transacciones` y `origen=PLANTILLA`, `origenId`. Se elimina `POST /v1/plantillas/{id}/registrar`. Recurrentes e importación emitirán un evento con ID determinista que consume transacciones (etapas 6 y 7). `usos` de las plantillas, a la etapa 5.
+- **Listado del mes:** tope de 500 ítems con `truncado: true`.
+- **Tokens en `sessionStorage`**, con CSP en CloudFront.
+
+Pasos:
+0. ADR 0005 y documentos afectados (CLAUDE.md 3.2 y 3.5, `modelo-datos.md`, `api.md`, `eventos.md`; las instrucciones del `revisor-arquitectura` las edita el usuario).
+1. Contrato: `origen`/`origenId` en `POST /transacciones`, tope del listado, rutas de plantillas (`GET`/`POST /plantillas`, `GET`/`PUT`/`DELETE /plantillas/{id}`).
+2. Transacciones: `origen` y tope (TDD).
+3. Contexto plantillas completo (TDD): importe opcional, máximo 30 por usuario, catálogos duplicados y comprobados contra el contrato.
+4. AWS: Lambda `finanzas-plantillas-api` (grupo de logs, rol, integración, 5 rutas con authorizer, permiso), redespliegue de transacciones, `probar-api-plantillas.sh`.
+5. Esqueleto del frontend: Vite + React + TS, ESLint, Vitest, `openapi-typescript` + `openapi-fetch`, cliente con `Idempotency-Key`/IDs/`ETag`, `aws-amplify/auth` (SRP, nueva contraseña, TOTP).
+6. Pantallas: principal (plantillas, formulario rápido, lista con filtros), gestión de plantillas, cuenta/MFA. Doble toque: el botón reutiliza el mismo `id` y la misma clave hasta la respuesta.
+7. Hosting: bucket privado, OAC, política de cabeceras con CSP, CloudFront (`PriceClass_100`, 403/404 → `/index.html`, sin logs), `deploy-frontend.sh`, CORS.
+8. Cognito: contraseña temporal a 3 días (`update-user-pool` con la configuración entera); usuario del propietario (el comando lo lanza el usuario).
+9. Prueba de extremo a extremo (criterio de "terminado" de `docs/etapas.md`).
+
+ADRs: 0005 (decidir), 0012 (plantillas), 0013 (frontend), 0014 (hosting); actualizar 0008/0009 y 0011.
