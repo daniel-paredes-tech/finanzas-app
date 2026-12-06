@@ -44,6 +44,18 @@ export function nombreDelMes(mes: string): string {
   return NOMBRE_DEL_MES.format(aFecha(`${mes}-01`));
 }
 
+const MES_CORTO = new Intl.DateTimeFormat("es-ES", { month: "short" });
+
+/** "2026-12" → "dic" (en los ejes); con `completo`, "diciembre de 2026" (en las ayudas). */
+export function mesCorto(mes: string, completo = false): string {
+  return completo ? nombreDelMes(mes) : MES_CORTO.format(aFecha(`${mes}-01`)).replace(".", "");
+}
+
+/** "2026-12" → "dic 2026": en las tablas, donde el nombre completo no cabe en un móvil. */
+export function mesConAnio(mes: string): string {
+  return `${mesCorto(mes)} ${mes.slice(0, 4)}`;
+}
+
 /** "2026-12-07" → "7 dic". */
 export function fechaCorta(fecha: string): string {
   return FECHA_CORTA.format(aFecha(fecha)).replace(".", "");
