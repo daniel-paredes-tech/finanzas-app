@@ -148,7 +148,7 @@
 
 ## Pendiente
 - **Etapa 4:**
-  - **Antes de las invitaciones:** bajar la contraseña temporal de 7 a 2-3 días (seguridad, revisión de la etapa 3). `update-user-pool` **sustituye toda la configuración del pool**: leerla antes con `describe-user-pool` y reenviarla entera. Si caduca: `admin-create-user --message-action RESEND`.
+  - *(Hecho en el paso 8: contraseña temporal a 3 días. Si caduca una invitación: `admin-create-user --message-action RESEND`.)*
   - **Usuario del propietario** (movido desde la etapa 3): crearlo con invitación y entrar desde la web (`docs/etapas.md`, etapa 4, paso 6).
   - MFA: la pantalla y el reto ya existen (paso 5); falta probarlos con la cuenta propia (paso 8).
   - **Editar un movimiento** desde la lista (fuera del paso 6 por decisión del usuario: la etapa no lo pide).
@@ -197,6 +197,7 @@ ADRs: 0005 (decidir), 0012 (plantillas), 0013 (frontend), 0014 (hosting); actual
 Avance:
 - Pasos 0 a 3 hechos (ADR 0005, contrato, transacciones con origen y tope, `compartido/peticion_http.py` y `texto.py`, contexto plantillas y ADR 0012).
 - Paso 4 hecho (2026-12-07): transacciones redesplegada (`mzT9…`); Lambda `finanzas-plantillas-api` con su grupo de logs, rol (simulador: solo `plantillas-api.*` y `USER#*`), integración `v8bgh18`, permiso y 5 rutas creadas ya con el authorizer. E2E: transacciones 0 fallos; plantillas 40/40 dos veces, con el doble toque (dos POST a la vez: una sola transacción). Utilidades E2E comunes en `scripts/lib/pruebas-e2e.sh`.
+- Aprendido en el paso 8: la terminal del usuario es **zsh**: `read -p` no existe (es un coprocess). Para preguntar: `read -r "VAR?Texto: "`; para contraseñas sin eco: `read -rs "VAR?Texto: "; echo`. Dar siempre los comandos interactivos en sintaxis de zsh.
 - Aprendido en el paso 4: el bash de macOS (3.2) confunde el `)` de un `case` dentro de `$(...)` con el cierre de la sustitución; el guardián también analiza el contenido de los heredocs (archivos con `aws` partido en líneas: escribirlos con la herramienta de escritura).
 - Paso 5 hecho (2026-12-07): `frontend/` con React 19, Vite 8, TypeScript 5.9 (la 7 no la admiten typescript-eslint ni openapi-typescript), ESLint estricto, Vitest (66 tests), cliente tipado desde el contrato, reintentos con la misma clave y relectura tras 412, Amplify Auth con tokens en `sessionStorage`, entrada con nueva contraseña y TOTP, activar MFA. `scripts/config-frontend.sh` y `make frontend-dev`. ADR 0013.
 - Paso 6 hecho (2026-12-07): Inicio (plantillas con un toque y doble toque sin duplicar, formulario rápido, aviso con Deshacer, lista del mes con filtros y borrado con `<dialog>`), gestión de plantillas, 137 tests de Vitest. ADR 0013 ampliado.

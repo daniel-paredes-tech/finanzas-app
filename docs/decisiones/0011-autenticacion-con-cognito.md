@@ -17,7 +17,7 @@ Quedaban por decidir el plan de Cognito, los clientes y sus flujos, qué token s
 1. **User Pool `finanzas-usuarios` en el plan Lite.** Incluye todo lo que usamos (SRP, `admin-create-user`, JWT, TOTP) y 10.000 usuarios activos al mes gratis. Si no se indica, los pools nuevos nacen en Essentials.
 2. **Cuentas:**
    - Login con el **email** como nombre de usuario, **sin distinguir mayúsculas** (`CaseSensitive=false`).
-   - Solo las crea el administrador (`AllowAdminCreateUserOnly`), con una invitación en español que lleva la contraseña temporal (válida 7 días).
+   - Solo las crea el administrador (`AllowAdminCreateUserOnly`), con una invitación en español que lleva la contraseña temporal (válida 7 días; **3 desde la etapa 4**, revisión de seguridad de la etapa 3) y, desde la etapa 4, la dirección de la web.
    - **El email solo lo cambia el administrador** (`admin-update-user-attributes`): ningún cliente puede escribirlo (decisión 5). Además, un email nuevo no sustituye al viejo hasta verificarse (`AttributesRequireVerificationBeforeUpdate`), pero eso solo protege frente a un email mal escrito: el código va al email **nuevo**, así que quien tuviera el token y pudiera escribir el atributo lo verificaría él mismo y se quedaría la cuenta con "he olvidado mi contraseña" (revisión de seguridad de la etapa 3).
    - Recuperación solo por email verificado. Emails con `COGNITO_DEFAULT` (sin SES).
    - Protección contra borrado del pool.

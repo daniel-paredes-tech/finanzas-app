@@ -140,3 +140,22 @@ aws apigatewayv2 update-api --api-id z95mnpns7e --cors-configuration '{"AllowOri
 scripts/deploy-frontend.sh
 # Comprobación: el bucket directo da 403 (solo CloudFront lee).
 curl -sS -o /dev/null -w '%{http_code}\n' https://finanzas-web-79d2d087.s3.eu-south-2.amazonaws.com/index.html
+# E2E con el origen de la web: "la web en CloudFront tiene permiso", 0 fallos.
+WEB_ORIGEN=https://d2p2v3xreq3qqe.cloudfront.net API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POOL_ID=eu-south-2_EVKzVxutg COGNITO_CLIENTE_PRUEBAS_ID=3a1c7839i5pnvgeejjh5qk07mk scripts/probar-api-transacciones.sh
+# Prueba en el navegador (ordenador y móvil, Safari) con prueba-a; después se borraron sus tres
+# transacciones de prueba (delete-item, como en 4.6) y se desactivó.
+
+# ---------------------------------------------------------------------------
+# 4.8 Cognito: contraseña temporal a 3 días y el usuario del propietario
+# ---------------------------------------------------------------------------
+# a. update-user-pool SUSTITUYE todo lo que no se le pasa (el MFA volvería a OFF): se reenvía
+#    la configuración entera. Comprobado con diff de describe-user-pool antes y después: solo
+#    cambian TemporaryPasswordValidityDays (y UnusedAccountValidityDays, que la sigue) y el texto
+#    de la invitación. MFA sigue OPTIONAL con TOTP.
+aws cognito-idp update-user-pool --user-pool-id eu-south-2_EVKzVxutg --policies '{"PasswordPolicy":{"MinimumLength":8,"RequireUppercase":true,"RequireLowercase":true,"RequireNumbers":true,"RequireSymbols":false,"TemporaryPasswordValidityDays":3},"SignInPolicy":{"AllowedFirstAuthFactors":["PASSWORD"]}}' --deletion-protection ACTIVE --auto-verified-attributes email --verification-message-template '{"DefaultEmailOption":"CONFIRM_WITH_CODE"}' --mfa-configuration OPTIONAL --email-configuration EmailSendingAccount=COGNITO_DEFAULT --admin-create-user-config '{"AllowAdminCreateUserOnly":true,"InviteMessageTemplate":{"EmailSubject":"Tu acceso a finanzas-app","EmailMessage":"Hola. Tu usuario es {username} y tu contraseña temporal es {####}. Caduca en 3 días. Entra en https://d2p2v3xreq3qqe.cloudfront.net y elige una contraseña nueva la primera vez."}}' --user-attribute-update-settings AttributesRequireVerificationBeforeUpdate=email --account-recovery-setting '{"RecoveryMechanisms":[{"Priority":1,"Name":"verified_email"}]}' --user-pool-tags Contexto=plataforma,Etapa=3,GestionadoPor=cli,Proyecto=finanzas-app --user-pool-tier LITE --profile finanzas
+aws cognito-idp get-user-pool-mfa-config --user-pool-id eu-south-2_EVKzVxutg --profile finanzas
+
+# b. El usuario del propietario (dato, no infraestructura: no va al registro de recursos). Lo
+#    lanzó el usuario en su terminal; su email no se escribe aquí. La invitación lleva la
+#    contraseña temporal, que nadie más ve. MFA: opcional y sin activar (decisión del usuario).
+aws cognito-idp admin-create-user --user-pool-id eu-south-2_EVKzVxutg --username <EMAIL> --user-attributes Name=email,Value=<EMAIL> Name=email_verified,Value=true --desired-delivery-mediums EMAIL --profile finanzas --query 'User.UserStatus' --output text
