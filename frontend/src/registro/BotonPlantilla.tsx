@@ -6,7 +6,7 @@
 import type { Plantilla } from "../api/plantillas";
 import type { Transaccion } from "../api/transacciones";
 import { formatearImporte } from "../dominio/dinero";
-import { useEnvioIdempotente } from "./useEnvioIdempotente";
+import { useEnvioIdempotente } from "../comun/useEnvioIdempotente";
 
 interface Props {
   plantilla: Plantilla;

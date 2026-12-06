@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ErrorDeApi, esErrorDeRed } from "./errores";
+import { mismasEtiquetas } from "./escrituras";
 import { aEtag, versionDeEtag } from "./etag";
 import { nuevoUuid } from "./ids";
 import { conReintentosDeRed } from "./reintentos";
@@ -41,6 +42,17 @@ describe("ErrorDeApi", () => {
   it("solo un TypeError es un fallo de red", () => {
     expect(esErrorDeRed(new TypeError("Failed to fetch"))).toBe(true);
     expect(esErrorDeRed(new ErrorDeApi(500, null))).toBe(false);
+  });
+});
+
+describe("mismasEtiquetas (relectura tras un 412)", () => {
+  it("compara como las normaliza la API", () => {
+    expect(mismasEtiquetas(["viaje-lisboa", "cena"], ["#Viaje Lisboa", " cena ", "cena"])).toBe(true);
+  });
+
+  it("otras etiquetas, aunque sean las mismas en número, son un conflicto", () => {
+    expect(mismasEtiquetas(["viaje"], ["trabajo"])).toBe(false);
+    expect(mismasEtiquetas(["viaje", "cena"], ["viaje"])).toBe(false);
   });
 });
 

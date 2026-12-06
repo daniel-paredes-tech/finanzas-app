@@ -64,6 +64,13 @@ describe("plantillas", () => {
     expect(peticiones.map((p) => p.cabeceras.get("idempotency-key"))).toEqual([CLAVE, CLAVE]);
   });
 
+  it("un 409 'en curso' al crear se reintenta con la misma clave", async () => {
+    const { cliente, peticiones } = preparar(problema(409, "peticion-en-curso"), respuestaJson(201, GUARDADA));
+
+    await expect(crearPlantilla(cliente, NUEVA, CLAVE, { esperar: () => Promise.resolve() })).resolves.toEqual(GUARDADA);
+    expect(peticiones.map((p) => p.cabeceras.get("idempotency-key"))).toEqual([CLAVE, CLAVE]);
+  });
+
   it("el límite de 30 llega como limite-alcanzado", async () => {
     const { cliente } = preparar(problema(409, "limite-alcanzado"));
 

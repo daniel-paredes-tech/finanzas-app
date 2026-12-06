@@ -6,9 +6,11 @@ import type { ClienteApi } from "./cliente";
 import type { components } from "./esquema";
 import { aEtag } from "./etag";
 import {
+  crearConReintentos,
   datosOError,
   editarConRelectura,
   eliminarConReintentos,
+  mismasEtiquetas,
   type OpcionesEscritura,
 } from "./escrituras";
 import { conReintentosDeRed } from "./reintentos";
@@ -28,7 +30,7 @@ export async function crearPlantilla(
   clave: string,
   opciones: OpcionesEscritura = {},
 ): Promise<Plantilla> {
-  const { valor } = await conReintentosDeRed(
+  return crearConReintentos(
     () =>
       cliente.POST("/v1/plantillas", {
         params: { header: { "Idempotency-Key": clave } },
@@ -36,7 +38,6 @@ export async function crearPlantilla(
       }),
     opciones,
   );
-  return datosOError(valor);
 }
 
 export async function editarPlantilla(
@@ -58,6 +59,8 @@ export async function editarPlantilla(
       guardada.importeCentimos === (datos.importeCentimos ?? null) &&
       guardada.categoria === datos.categoria &&
       guardada.metodoPago === (datos.metodoPago ?? null) &&
+      guardada.naturalezaGasto === (datos.naturalezaGasto ?? null) &&
+      mismasEtiquetas(guardada.etiquetas, datos.etiquetas) &&
       guardada.orden === (datos.orden ?? 0),
     version,
     opciones,

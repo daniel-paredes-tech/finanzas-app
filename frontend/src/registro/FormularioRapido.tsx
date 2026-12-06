@@ -8,6 +8,7 @@
 import { type SubmitEvent, useId, useState } from "react";
 
 import type { ClienteApi } from "../api/cliente";
+import { ErrorDeApi } from "../api/errores";
 import { erroresPorCampo, mensajeDeErrorDeApi } from "../api/mensajes";
 import type { Plantilla } from "../api/plantillas";
 import { registrar, type Transaccion, type TransaccionNueva } from "../api/transacciones";
@@ -24,7 +25,7 @@ import {
 import { importeParaEditar, leerImporte } from "../dominio/dinero";
 import { metodoParaTipo } from "../dominio/desdePlantilla";
 import { leerEtiquetas } from "../dominio/etiquetas";
-import { useEnvioIdempotente } from "./useEnvioIdempotente";
+import { useEnvioIdempotente } from "../comun/useEnvioIdempotente";
 
 interface Valores {
   importe: string;
@@ -44,6 +45,8 @@ interface Props {
   /** Si viene de una plantilla sin importe: relleno con ella. */
   plantilla?: Plantilla | null;
   alRegistrar: (transaccion: Transaccion) => void;
+  /** Ha fallado: quizá sí se guardó (p. ej. un 409 en curso), así que se recarga la lista. */
+  alFallar?: () => void;
   alCancelar?: () => void;
 }
 
@@ -72,7 +75,7 @@ function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla
   };
 }
 
-export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, alRegistrar, alCancelar }: Props) {
+export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, alRegistrar, alFallar, alCancelar }: Props) {
   const ids = useId();
   const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, plantilla));
   const [errores, setErrores] = useState<Partial<Record<keyof Valores, string>>>({});
@@ -126,6 +129,12 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
       setValores((actuales) => ({ ...actuales, importe: "", etiquetas: "", nota: "" }));
       alRegistrar(creada);
     } catch (error) {
+      // Un 409 "conflicto" con un id del cliente casi siempre es nuestro intento anterior, que sí
+      // se guardó: se trata como un éxito (sin los datos, para no registrarlo otra vez) y la lista
+      // lo enseñará (revisión de arquitectura de la etapa 4).
+      if (error instanceof ErrorDeApi && error.tipo === "conflicto") {
+        setValores((actuales) => ({ ...actuales, importe: "", etiquetas: "", nota: "" }));
+      }
       const porCampo = erroresPorCampo(error);
       const colocados: Partial<Record<keyof Valores, string>> = {};
       for (const [campo, mensaje] of porCampo) {
@@ -134,6 +143,7 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
       }
       setErrores(colocados);
       setErrorGeneral(mensajeDeErrorDeApi(error));
+      alFallar?.();
     }
   }
 

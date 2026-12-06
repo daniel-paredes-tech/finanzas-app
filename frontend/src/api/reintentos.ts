@@ -14,7 +14,7 @@ export interface Intentado<T> {
 
 export type Esperar = (milisegundos: number) => Promise<void>;
 
-const esperarDeVerdad: Esperar = (milisegundos) =>
+export const esperarDeVerdad: Esperar = (milisegundos) =>
   new Promise((resolver) => setTimeout(resolver, milisegundos));
 
 export async function conReintentosDeRed<T>(

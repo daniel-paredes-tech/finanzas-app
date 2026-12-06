@@ -3,6 +3,7 @@
 // de la etapa 4), y un reintento tras un fallo de red no duplica.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type React from "react";
 import { describe, expect, it } from "vitest";
 
 import { crearClienteApi } from "../api/cliente";
@@ -62,7 +63,11 @@ function transaccionDelMes(metodo: Transaccion["metodoPago"]): Transaccion {
   };
 }
 
-function preparar(plantillas: Plantilla[] = [CAFE, SUPER], transacciones: Transaccion[] = []) {
+function preparar(
+  plantillas: Plantilla[] = [CAFE, SUPER],
+  transacciones: Transaccion[] = [],
+  lista?: (version: number) => React.ReactNode,
+) {
   const api = new ApiFalsa();
   api.plantillas = [...plantillas];
   api.transacciones = [...transacciones];
@@ -71,7 +76,7 @@ function preparar(plantillas: Plantilla[] = [CAFE, SUPER], transacciones: Transa
     obtenerToken: () => Promise.resolve("token"),
     fetch: api.fetch,
   });
-  render(<PantallaRegistro cliente={cliente} hoy={HOY} />);
+  render(<PantallaRegistro cliente={cliente} hoy={HOY} {...(lista && { lista })} />);
   return api;
 }
 
@@ -273,6 +278,48 @@ describe("formulario rápido", () => {
     expect(screen.getByLabelText("Cómo lo recibes")).toHaveValue("EFECTIVO");
     await userEvent.click(screen.getByRole("radio", { name: "Gasto" }));
     expect(screen.getByLabelText("Método de pago")).toHaveValue("EFECTIVO");
+  });
+
+  it("tras un 400, corregir y reenviar usa la misma clave y el mismo id (la API no guardó el error)", async () => {
+    const api = preparar([]);
+    api.preparar("POST", POST_TX, () =>
+      problemaFalso(400, "validacion", [{ campo: "nota", mensaje: "Como máximo 500 caracteres." }]),
+    );
+
+    await userEvent.type(await screen.findByLabelText("Importe (€)"), "5");
+    await userEvent.click(screen.getByRole("button", { name: "Registrar" }));
+    await screen.findByRole("alert");
+    await userEvent.type(screen.getByLabelText("Nota (opcional)"), "corta");
+    await userEvent.click(screen.getByRole("button", { name: "Registrar" }));
+
+    expect(await avisos().findByText(/Registrado/)).toBeInTheDocument();
+    const [primera, segunda] = api.peticionesA("POST", POST_TX);
+    expect(segunda?.cabeceras.get("idempotency-key")).toBe(primera?.cabeceras.get("idempotency-key"));
+    expect(cuerpos(api)[1]?.id).toBe(cuerpos(api)[0]?.id);
+    expect(api.transacciones).toHaveLength(1);
+  });
+
+  it("tras un error, pide recargar la lista (quizá sí se guardó)", async () => {
+    // La lista real recarga cuando cambia la versión que recibe; esta de prueba solo la muestra.
+    const api = preparar([CAFE], [], (version) => <p>versión de la lista: {version}</p>);
+    api.preparar("POST", POST_TX, () => problemaFalso(500, "error-interno"));
+    expect(screen.getByText("versión de la lista: 0")).toBeInTheDocument();
+
+    await userEvent.click(await botonDe(/Café/));
+
+    expect(await avisos().findByText(/no ha podido completarlo/)).toBeInTheDocument();
+    expect(screen.getByText("versión de la lista: 1")).toBeInTheDocument();
+  });
+
+  it("un 409 conflicto (se guardó el intento anterior) se trata como hecho: sin los datos", async () => {
+    const api = preparar([]);
+    api.preparar("POST", POST_TX, () => problemaFalso(409, "conflicto"));
+
+    await userEvent.type(await screen.findByLabelText("Importe (€)"), "5");
+    await userEvent.click(screen.getByRole("button", { name: "Registrar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ya estaba registrado");
+    expect(screen.getByLabelText("Importe (€)")).toHaveValue(""); // otro toque no lo repite
   });
 
   it("los errores de validación de la API van a su campo", async () => {

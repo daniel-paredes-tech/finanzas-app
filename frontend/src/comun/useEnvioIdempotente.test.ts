@@ -63,16 +63,40 @@ describe("useEnvioIdempotente", () => {
     expect(operacion.mock.calls[1]).toEqual(operacion.mock.calls[0]);
   });
 
-  it("tras una respuesta de error, prepara otros (corregir y reenviar no choca con un 422)", async () => {
+  // Revisión de arquitectura de la etapa 4, B1: ante la duda, se conservan.
+  it.each([
+    ["un 400 (se corrige y se reenvía con la misma clave)", new ErrorDeApi(400, "validacion")],
+    ["un 409 en curso (la primera aún se está guardando)", new ErrorDeApi(409, "peticion-en-curso")],
+    ["un 500 (pudo guardarse)", new ErrorDeApi(500, "error-interno")],
+    ["un 504 de API Gateway (pudo guardarse)", new ErrorDeApi(504, null)],
+    ["un 429 del throttling", new ErrorDeApi(429, null)],
+  ])("tras %s, conserva id y clave", async (_, error) => {
     const { result } = renderHook(() => useEnvioIdempotente<string>());
     const operacion = vi
       .fn<(id: string, clave: string) => Promise<string>>()
-      .mockRejectedValueOnce(new ErrorDeApi(400, "validacion"))
+      .mockRejectedValueOnce(error)
       .mockResolvedValueOnce("ok");
 
     await act(() => result.current.enviar(operacion).catch(() => undefined));
     await act(() => result.current.enviar(operacion));
 
+    expect(operacion.mock.calls[1]).toEqual(operacion.mock.calls[0]);
+  });
+
+  it.each([
+    ["un 422 (la clave ya se usó con otro cuerpo)", new ErrorDeApi(422, "clave-de-idempotencia-reutilizada")],
+    ["un 409 conflicto (el id ya existe)", new ErrorDeApi(409, "conflicto")],
+  ])("tras %s, prepara otros", async (_, error) => {
+    const { result } = renderHook(() => useEnvioIdempotente<string>());
+    const operacion = vi
+      .fn<(id: string, clave: string) => Promise<string>>()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce("ok");
+
+    await act(() => result.current.enviar(operacion).catch(() => undefined));
+    await act(() => result.current.enviar(operacion));
+
+    expect(operacion.mock.calls[1]?.[0]).not.toBe(operacion.mock.calls[0]?.[0]);
     expect(operacion.mock.calls[1]?.[1]).not.toBe(operacion.mock.calls[0]?.[1]);
   });
 });

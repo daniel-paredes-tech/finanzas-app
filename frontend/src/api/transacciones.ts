@@ -4,10 +4,12 @@ import type { ClienteApi } from "./cliente";
 import type { components } from "./esquema";
 import { aEtag } from "./etag";
 import {
+  crearConReintentos,
   datosOError,
   editarConRelectura,
   eliminarConReintentos,
   type OpcionesEscritura,
+  mismasEtiquetas,
   textoNormalizado,
 } from "./escrituras";
 import { conReintentosDeRed } from "./reintentos";
@@ -44,7 +46,7 @@ export async function registrar(
   clave: string,
   opciones: OpcionesEscritura = {},
 ): Promise<Transaccion> {
-  const { valor } = await conReintentosDeRed(
+  return crearConReintentos(
     () =>
       cliente.POST("/v1/transacciones", {
         params: { header: { "Idempotency-Key": clave } },
@@ -52,7 +54,6 @@ export async function registrar(
       }),
     opciones,
   );
-  return datosOError(valor);
 }
 
 export interface Referencia {
@@ -107,6 +108,6 @@ function mismosDatos(guardada: Transaccion, datos: DatosTransaccion): boolean {
     guardada.metodoPago === datos.metodoPago &&
     guardada.naturalezaGasto === (datos.naturalezaGasto ?? null) &&
     guardada.nota === textoNormalizado(datos.nota) &&
-    guardada.etiquetas.length === new Set(datos.etiquetas).size
+    mismasEtiquetas(guardada.etiquetas, datos.etiquetas)
   );
 }

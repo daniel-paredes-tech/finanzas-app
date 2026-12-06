@@ -2,12 +2,15 @@
 //
 // - El id del recurso y la Idempotency-Key se preparan **antes** del primer intento.
 // - Un segundo toque mientras la petición está en vuelo no lanza otra: recibe la misma promesa.
-//   (El botón también se desactiva, pero un doble toque rápido llega antes de que React pinte.)
-// - Tras un éxito, se preparan otros: el siguiente toque es otro movimiento.
-// - Tras una respuesta de error (4xx o 5xx: no se guardó nada), también, para que corregir el
-//   formulario y volver a enviar no choque con la clave anterior (422).
-// - Tras un fallo de red sin respuesta, se **conservan**: no se sabe si llegó, y repetir con la
-//   misma clave es justo lo que evita duplicar.
+//   (El botón también se desactiva, pero esta es una segunda defensa.)
+// - Ante la duda, se **conservan** el id y la clave: repetir con ellos nunca duplica. La API no
+//   guarda las respuestas de error (Powertools, ADR 0009), así que tras un 400 la misma clave
+//   sirve con el cuerpo corregido; y tras un fallo de red, un 409 "en curso" o un 5xx no se sabe
+//   si se guardó (revisión de arquitectura de la etapa 4, B1).
+// - Solo se preparan otros cuando los actuales están **gastados**:
+//   - tras un éxito: el siguiente toque es otro movimiento;
+//   - tras un 422: esa clave ya se usó con otro cuerpo (aquello sí se guardó);
+//   - tras un 409 "conflicto": ese id ya existe con otra clave.
 
 import { useCallback, useRef, useState } from "react";
 
@@ -21,6 +24,11 @@ interface Preparado {
 
 function preparar(): Preparado {
   return { id: nuevoUuid(), clave: nuevoUuid() };
+}
+
+/** ¿El error dice que el id o la clave ya no sirven? (Si no, se conservan.) */
+export function dejaGastados(error: unknown): boolean {
+  return error instanceof ErrorDeApi && (error.status === 422 || error.tipo === "conflicto");
 }
 
 export function useEnvioIdempotente<T>(): {
@@ -45,7 +53,7 @@ export function useEnvioIdempotente<T>(): {
           return resultado;
         },
         (error: unknown) => {
-          if (error instanceof ErrorDeApi) {
+          if (dejaGastados(error)) {
             preparado.current = preparar();
           }
           throw error;

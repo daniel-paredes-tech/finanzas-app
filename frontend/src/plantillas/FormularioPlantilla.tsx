@@ -23,7 +23,7 @@ import {
 } from "../dominio/catalogos";
 import { importeParaEditar, leerImporte } from "../dominio/dinero";
 import { leerEtiquetas } from "../dominio/etiquetas";
-import { useEnvioIdempotente } from "../registro/useEnvioIdempotente";
+import { useEnvioIdempotente } from "../comun/useEnvioIdempotente";
 
 interface Valores {
   nombre: string;

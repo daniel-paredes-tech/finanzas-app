@@ -113,6 +113,28 @@ describe("registrar", () => {
     expect(peticiones[1]?.cuerpo).toBe(peticiones[0]?.cuerpo);
   });
 
+  it("un 409 'en curso' se reintenta con la misma clave hasta que termina la primera", async () => {
+    const { cliente, peticiones } = preparar(
+      "fallo-de-red",
+      problema(409, "peticion-en-curso"),
+      respuestaJson(201, guardada()),
+    );
+
+    await expect(registrar(cliente, NUEVA, CLAVE, sinEsperar)).resolves.toEqual(guardada());
+    expect(peticiones.map((p) => p.cabeceras.get("idempotency-key"))).toEqual([CLAVE, CLAVE, CLAVE]);
+  });
+
+  it("si sigue 'en curso' tras los reintentos, lo dice (y no se cambia la clave)", async () => {
+    const { cliente, peticiones } = preparar(
+      problema(409, "peticion-en-curso"),
+      problema(409, "peticion-en-curso"),
+      problema(409, "peticion-en-curso"),
+    );
+
+    await expect(registrar(cliente, NUEVA, CLAVE, sinEsperar)).rejects.toMatchObject({ tipo: "peticion-en-curso" });
+    expect(peticiones).toHaveLength(3);
+  });
+
   it("un problem+json es un ErrorDeApi con su tipo", async () => {
     const { cliente } = preparar(problema(422, "clave-de-idempotencia-reutilizada"));
 

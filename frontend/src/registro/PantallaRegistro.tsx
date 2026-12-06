@@ -114,6 +114,8 @@ export function PantallaRegistro({ cliente, hoy, lista }: Props) {
                 }}
                 alFallar={(error) => {
                   avisar({ tipo: "error", texto: mensajeDeErrorDeApi(error) });
+                  // Quizá sí se guardó (un 409 en curso, un 5xx tardío): la lista lo dirá.
+                  setVersion((v) => v + 1);
                 }}
                 alAbrirFormulario={setDesdePlantilla}
               />
@@ -141,6 +143,9 @@ export function PantallaRegistro({ cliente, hoy, lista }: Props) {
         alRegistrar={(transaccion) => {
           registrado(transaccion, desdePlantilla?.nombre ?? nombreDe(transaccion.categoria));
           setDesdePlantilla(null);
+        }}
+        alFallar={() => {
+          setVersion((v) => v + 1);
         }}
         {...(desdePlantilla && {
           alCancelar: () => {

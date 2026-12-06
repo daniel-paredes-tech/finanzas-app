@@ -35,6 +35,12 @@ export default tseslint.config(
         "error",
         { object: "document", property: "write", message: "Prohibido (sumidero de XSS)." },
         { property: "insertAdjacentHTML", message: "Prohibido (sumidero de XSS)." },
+        // ADR 0013: también por cualquier objeto global, no solo escrito a secas (seguridad, R3).
+        ...["window", "globalThis", "self"].map((objeto) => ({
+          object: objeto,
+          property: "localStorage",
+          message: "Prohibido (ADR 0013): usa sessionStorage.",
+        })),
       ],
       // ADR 0013: los tokens van en sessionStorage. Nada en localStorage, que dura para siempre.
       "no-restricted-globals": [

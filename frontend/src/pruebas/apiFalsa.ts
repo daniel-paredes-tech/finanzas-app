@@ -120,6 +120,8 @@ export class ApiFalsa {
     if (p.metodo === "POST") {
       return this.conIdempotencia(p, texto, () => {
         const nueva = p.cuerpo as components["schemas"]["TransaccionNueva"];
+        // Más estricta que la real (que comprueba fecha e id): aquí basta el id. Los tests no ven,
+        // por tanto, el caso raro del mismo id en otra fecha (ADR 0013, decisión 10).
         if (this.transacciones.some((t) => t.id === nueva.id)) return problema(409, "conflicto");
         const creada: Transaccion = {
           id: nueva.id,
