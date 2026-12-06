@@ -20,7 +20,7 @@ from contextos.transacciones.entrada.dependencias import (
     PREFIJO_IDEMPOTENCIA,
     SEGUNDOS_IDEMPOTENCIA,
 )
-from tests.integracion.transacciones.eventos_http import (
+from tests.integracion.eventos_http import (
     TOKEN,
     USUARIO,
     Respuesta,
