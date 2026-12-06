@@ -13,6 +13,7 @@ from contextos.transacciones.dominio.origen import Origen
 from contextos.transacciones.dominio.transaccion import Transaccion
 
 ID = "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f"
+ID_PLANTILLA = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
 AHORA = datetime(2026, 12, 3, 10, 0, tzinfo=UTC)
 LUEGO = AHORA + timedelta(minutes=5)
 
@@ -68,11 +69,70 @@ def test_otros_origenes_admiten_ids_deterministas_pero_nunca_con_almohadilla() -
         version=1,
         creado_en=AHORA,
         actualizado_en=AHORA,
+        origen_id="abc",
     )
     assert recurrente.id == "REC-abc-2026-12"
 
     with pytest.raises(TransaccionInvalida):
         replace(recurrente, id="REC#abc")
+
+
+# --- Origen (ADR 0005) ------------------------------------------------------------------
+
+
+def test_registrar_desde_una_plantilla() -> None:
+    transaccion = Transaccion.registrar(
+        ID, datos(), AHORA, origen=Origen.PLANTILLA, origen_id=ID_PLANTILLA
+    )
+
+    assert (transaccion.origen, transaccion.origen_id) == (Origen.PLANTILLA, ID_PLANTILLA)
+
+
+def test_una_manual_no_tiene_origen_id() -> None:
+    assert Transaccion.registrar(ID, datos(), AHORA).origen_id is None
+    with pytest.raises(TransaccionInvalida) as error:
+        Transaccion.registrar(ID, datos(), AHORA, origen_id=ID_PLANTILLA)
+    assert [e.campo for e in error.value.errores] == ["origen_id"]
+
+
+@pytest.mark.parametrize(
+    ("id_", "origen_id", "campo"),
+    [
+        (ID, None, "origen_id"),  # sin la plantilla de la que viene
+        (ID, "tpl-1", "origen_id"),  # las plantillas tienen UUID v4
+        ("REC-abc-2026-12", ID_PLANTILLA, "id"),  # el id lo genera el cliente: UUID v4
+    ],
+)
+def test_reglas_de_una_transaccion_desde_plantilla(
+    id_: str, origen_id: str | None, campo: str
+) -> None:
+    with pytest.raises(TransaccionInvalida) as error:
+        Transaccion.registrar(id_, datos(), AHORA, origen=Origen.PLANTILLA, origen_id=origen_id)
+    assert [e.campo for e in error.value.errores] == [campo]
+
+
+@pytest.mark.parametrize("origen_id", [None, "", "abc#def", "x" * 129])
+def test_los_origenes_del_sistema_exigen_un_origen_id_seguro(origen_id: str | None) -> None:
+    with pytest.raises(TransaccionInvalida):
+        Transaccion(
+            id="REC-abc-2026-12",
+            datos=datos(),
+            origen=Origen.RECURRENTE,
+            version=1,
+            creado_en=AHORA,
+            actualizado_en=AHORA,
+            origen_id=origen_id,
+        )
+
+
+def test_editar_conserva_el_origen_id() -> None:
+    original = Transaccion.registrar(
+        ID, datos(), AHORA, origen=Origen.PLANTILLA, origen_id=ID_PLANTILLA
+    )
+
+    editada = original.editar(datos(importe_centimos=900), LUEGO)
+
+    assert (editada.origen, editada.origen_id) == (Origen.PLANTILLA, ID_PLANTILLA)
 
 
 @pytest.mark.parametrize(

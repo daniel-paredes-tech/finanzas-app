@@ -206,7 +206,7 @@ class RepositorioDeTransaccionesDynamoDB:
         item = respuesta.get("Item")
         return None if item is None else desde_item(self._deserializar(item), self._cadena)
 
-    def listar_mes(self, usuario_id: str, mes: Mes) -> list[Transaccion]:
+    def listar_mes(self, usuario_id: str, mes: Mes, *, limite: int) -> list[Transaccion]:
         consulta: dict[str, Any] = {
             "TableName": self._tabla,
             "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefijo)",
@@ -215,12 +215,15 @@ class RepositorioDeTransaccionesDynamoDB:
                 ":prefijo": {"S": prefijo_sk_del_mes(mes)},
             },
             "ConsistentRead": True,
+            # Hacia atrás: primero la SK mayor, es decir, la fecha más reciente.
+            "ScanIndexForward": False,
         }
-        if self._tamano_pagina is not None:
-            consulta["Limit"] = self._tamano_pagina
 
         transacciones: list[Transaccion] = []
-        while True:
+        while len(transacciones) < limite:
+            # Limit acota lo que se lee (y se paga): nunca más de lo que falta.
+            restantes = limite - len(transacciones)
+            consulta["Limit"] = min(self._tamano_pagina or restantes, restantes)
             respuesta = self._cliente.query(**consulta)
             transacciones.extend(
                 desde_item(self._deserializar(item), self._cadena)
@@ -230,8 +233,9 @@ class RepositorioDeTransaccionesDynamoDB:
             # última clave que devolvió.
             siguiente = respuesta.get("LastEvaluatedKey")
             if not siguiente:
-                return transacciones
+                break
             consulta["ExclusiveStartKey"] = siguiente
+        return transacciones
 
     # --- Utilidades ----------------------------------------------------------------------
 

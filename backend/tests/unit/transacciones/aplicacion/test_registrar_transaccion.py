@@ -56,3 +56,15 @@ def test_un_id_invalido_no_llega_al_repositorio() -> None:
         RegistrarTransaccion(repositorio, RelojFalso()).ejecutar(USUARIO, "no-es-uuid", datos())
 
     assert repositorio.escrituras == 0
+
+
+def test_registra_desde_una_plantilla() -> None:
+    repositorio = RepositorioEnMemoria()
+    plantilla = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
+
+    transaccion = RegistrarTransaccion(repositorio, RelojFalso()).ejecutar(
+        USUARIO, ID, datos(), origen=Origen.PLANTILLA, origen_id=plantilla
+    )
+
+    assert (transaccion.origen, transaccion.origen_id) == (Origen.PLANTILLA, plantilla)
+    assert repositorio.obtener(USUARIO, transaccion.fecha, ID) == transaccion

@@ -7,7 +7,10 @@ Formato del ítem (schemaVersion 1):
     PK = USER#<usuario>, SK = TX#<YYYY-MM-DD>#<id>
     tipoEntidad, schemaVersion, version, creadoEn, actualizadoEn
     id, fecha, tipo, importeCentimos, moneda, categoria, metodoPago, etiquetas, origen
-    naturalezaGasto y nota solo si tienen valor (un atributo ausente no ocupa nada)
+    naturalezaGasto, nota y origenId solo si tienen valor (un atributo ausente no ocupa nada)
+
+origenId (ADR 0005) se añadió sin subir schemaVersion: es opcional, y un ítem anterior sin él
+ya significa "sin valor", que es lo correcto para las transacciones MANUAL que había.
 """
 
 from datetime import UTC, date, datetime
@@ -78,6 +81,8 @@ def a_item(
         item["naturalezaGasto"] = datos.naturaleza_gasto.value
     if datos.nota is not None:
         item["nota"] = datos.nota
+    if transaccion.origen_id is not None:
+        item["origenId"] = transaccion.origen_id
     return item
 
 
@@ -110,6 +115,7 @@ def desde_item(item: dict[str, Any], cadena: CadenaDeUpcasters = CADENA) -> Tran
             version=a_entero(actual["version"], "version"),
             creado_en=_texto_a_instante(actual["creadoEn"]),
             actualizado_en=_texto_a_instante(actual["actualizadoEn"]),
+            origen_id=actual.get("origenId"),
         )
         # La SK repite fecha e id: si no coinciden, el ítem es incoherente.
         if actual["SK"] != sk(transaccion.fecha, transaccion.id):

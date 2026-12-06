@@ -15,6 +15,7 @@ from openapi_spec_validator import validate
 Errores = Callable[[str, Any], list[str]]
 
 ID = "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f"
+ID_PLANTILLA = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
 METODOS = ("get", "post", "put", "delete")
 
 
@@ -46,9 +47,33 @@ def ingreso(**cambios: Any) -> dict[str, Any]:
 def transaccion_respuesta(**cambios: Any) -> dict[str, Any]:
     base: dict[str, Any] = gasto(id=ID, etiquetas=["viaje-lisboa"]) | {
         "origen": "MANUAL",
+        "origenId": None,
         "version": 1,
         "creadoEn": "2026-12-03T10:00:00Z",
         "actualizadoEn": "2026-12-03T10:00:00Z",
+    }
+    return base | cambios
+
+
+def plantilla(**cambios: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "nombre": "Café",
+        "tipo": "GASTO",
+        "importeCentimos": 150,
+        "categoria": "RESTAURANTES",
+        "metodoPago": "TARJETA",
+        "naturalezaGasto": "VARIABLE",
+        "etiquetas": ["#Desayuno"],
+        "orden": 0,
+    }
+    return base | cambios
+
+
+def plantilla_respuesta(**cambios: Any) -> dict[str, Any]:
+    base: dict[str, Any] = plantilla(id=ID_PLANTILLA, etiquetas=["desayuno"]) | {
+        "version": 1,
+        "creadoEn": "2026-12-06T10:00:00Z",
+        "actualizadoEn": "2026-12-06T10:00:00Z",
     }
     return base | cambios
 
@@ -226,7 +251,7 @@ def test_una_transaccion_de_otro_origen_puede_tener_un_id_determinista(
     errores_de_esquema: Errores,
 ) -> None:
     # ADR 0005: p. ej. los recurrentes. El POST sigue exigiendo UUID v4 (TransaccionNueva).
-    recurrente = transaccion_respuesta(id="REC-abc-2026-12", origen="RECURRENTE")
+    recurrente = transaccion_respuesta(id="REC-abc-2026-12", origen="RECURRENTE", origenId="abc")
 
     assert errores_de_esquema("Transaccion", recurrente) == []
     assert errores_de_esquema("TransaccionNueva", gasto(id="REC-abc-2026-12"))
@@ -277,3 +302,151 @@ def test_problema_de_validacion(errores_de_esquema: Errores) -> None:
 )
 def test_formato_del_etag(errores_de_esquema: Errores, etag: str, valido: bool) -> None:
     assert (errores_de_esquema("ETag", etag) == []) is valido
+
+
+# --- Origen de las transacciones (ADR 0005) -----------------------------------------------
+
+
+def test_acepta_una_transaccion_registrada_desde_una_plantilla(errores_de_esquema: Errores) -> None:
+    desde_plantilla = gasto(id=ID, origen="PLANTILLA", origenId=ID_PLANTILLA)
+
+    assert errores_de_esquema("TransaccionNueva", desde_plantilla) == []
+    assert errores_de_esquema("TransaccionNueva", gasto(id=ID, origen="MANUAL")) == []
+
+
+@pytest.mark.parametrize(
+    ("caso", "cuerpo"),
+    [
+        ("plantilla sin origenId", gasto(id=ID, origen="PLANTILLA")),
+        ("manual con origenId", gasto(id=ID, origen="MANUAL", origenId=ID_PLANTILLA)),
+        ("origenId sin origen", gasto(id=ID, origenId=ID_PLANTILLA)),
+        ("origenId que no es UUID v4", gasto(id=ID, origen="PLANTILLA", origenId="tpl-1")),
+        ("origen del sistema", gasto(id=ID, origen="IMPORTACION", origenId=ID_PLANTILLA)),
+        ("ticket, aún no", gasto(id=ID, origen="TICKET", origenId=ID_PLANTILLA)),
+    ],
+)
+def test_rechaza_un_origen_invalido_al_registrar(
+    errores_de_esquema: Errores, caso: str, cuerpo: dict[str, Any]
+) -> None:
+    assert errores_de_esquema("TransaccionNueva", cuerpo), caso
+
+
+def test_el_put_no_cambia_el_origen(errores_de_esquema: Errores) -> None:
+    # origen y origenId no se editan (ADR 0005): el PUT no los admite.
+    assert errores_de_esquema("DatosTransaccion", gasto(origen="PLANTILLA"))
+    assert errores_de_esquema("DatosTransaccion", gasto(origenId=ID_PLANTILLA))
+
+
+def test_la_respuesta_lleva_origen_id_solo_si_no_es_manual(errores_de_esquema: Errores) -> None:
+    desde_plantilla = transaccion_respuesta(origen="PLANTILLA", origenId=ID_PLANTILLA)
+
+    assert errores_de_esquema("Transaccion", desde_plantilla) == []
+    assert errores_de_esquema("Transaccion", transaccion_respuesta(origenId=ID_PLANTILLA))
+    assert errores_de_esquema("Transaccion", transaccion_respuesta(origen="PLANTILLA"))
+    sin_origen_id = {k: v for k, v in transaccion_respuesta().items() if k != "origenId"}
+    assert errores_de_esquema("Transaccion", sin_origen_id)
+
+
+# --- Tope del listado ---------------------------------------------------------------------
+
+
+def test_el_listado_dice_si_esta_truncado(errores_de_esquema: Errores) -> None:
+    lista = {"mes": "2026-12", "transacciones": [transaccion_respuesta()], "truncado": False}
+
+    assert errores_de_esquema("ListaDeTransacciones", lista) == []
+    assert errores_de_esquema("ListaDeTransacciones", lista | {"truncado": None})
+    sin_truncado = {k: v for k, v in lista.items() if k != "truncado"}
+    assert errores_de_esquema("ListaDeTransacciones", sin_truncado)
+
+
+def test_el_listado_tiene_como_mucho_500_transacciones(errores_de_esquema: Errores) -> None:
+    def lista(n: int) -> dict[str, Any]:
+        return {"mes": "2026-12", "transacciones": [transaccion_respuesta()] * n, "truncado": True}
+
+    assert errores_de_esquema("ListaDeTransacciones", lista(500)) == []
+    assert errores_de_esquema("ListaDeTransacciones", lista(501))
+
+
+# --- Plantillas -------------------------------------------------------------------------------
+
+
+def test_acepta_plantillas_validas(errores_de_esquema: Errores) -> None:
+    sin_importe_ni_metodo = plantilla(importeCentimos=None, metodoPago=None)
+    minima = {"nombre": "Nómina", "tipo": "INGRESO", "categoria": "NOMINA"}
+
+    assert errores_de_esquema("PlantillaNueva", plantilla(id=ID_PLANTILLA)) == []
+    assert errores_de_esquema("PlantillaNueva", minima | {"id": ID_PLANTILLA}) == []
+    assert errores_de_esquema("DatosPlantilla", sin_importe_ni_metodo) == []
+    assert errores_de_esquema("DatosPlantilla", plantilla(orden=999)) == []
+
+
+@pytest.mark.parametrize(
+    ("caso", "cuerpo"),
+    [
+        ("sin id", plantilla()),
+        ("id que no es UUID v4", plantilla(id="tpl-1")),
+        ("sin nombre", {k: v for k, v in plantilla(id=ID_PLANTILLA).items() if k != "nombre"}),
+        ("nombre vacío", plantilla(id=ID_PLANTILLA, nombre="")),
+        ("importe cero", plantilla(id=ID_PLANTILLA, importeCentimos=0)),
+        ("gasto sin naturaleza", plantilla(id=ID_PLANTILLA, naturalezaGasto=None)),
+        ("gasto con categoría de ingreso", plantilla(id=ID_PLANTILLA, categoria="NOMINA")),
+        (
+            "ingreso con naturaleza",
+            plantilla(id=ID_PLANTILLA, tipo="INGRESO", categoria="NOMINA"),
+        ),
+        ("método desconocido", plantilla(id=ID_PLANTILLA, metodoPago="DOMICILIACION")),
+        ("orden negativo", plantilla(id=ID_PLANTILLA, orden=-1)),
+        ("orden de más", plantilla(id=ID_PLANTILLA, orden=1000)),
+        ("más de 10 etiquetas", plantilla(id=ID_PLANTILLA, etiquetas=[f"e{n}" for n in range(11)])),
+        ("campo desconocido", plantilla(id=ID_PLANTILLA, usos=3)),
+        ("version elegida por el cliente", plantilla(id=ID_PLANTILLA, version=2)),
+    ],
+)
+def test_rechaza_una_plantilla_nueva_invalida(
+    errores_de_esquema: Errores, caso: str, cuerpo: dict[str, Any]
+) -> None:
+    assert errores_de_esquema("PlantillaNueva", cuerpo), caso
+
+
+def test_el_put_de_plantilla_no_admite_id_en_el_cuerpo(errores_de_esquema: Errores) -> None:
+    assert errores_de_esquema("DatosPlantilla", plantilla(id=ID_PLANTILLA))
+
+
+def test_acepta_una_plantilla_de_respuesta_valida(errores_de_esquema: Errores) -> None:
+    sin_importe = plantilla_respuesta(importeCentimos=None, metodoPago=None)
+
+    assert errores_de_esquema("Plantilla", plantilla_respuesta()) == []
+    assert errores_de_esquema("Plantilla", sin_importe) == []
+    assert errores_de_esquema("ListaDePlantillas", {"plantillas": []}) == []
+
+
+@pytest.mark.parametrize(
+    ("caso", "cuerpo"),
+    [
+        ("etiqueta sin normalizar", plantilla_respuesta(etiquetas=["#Desayuno"])),
+        ("nombre de más de 40", plantilla_respuesta(nombre="x" * 41)),
+        ("sin version", {k: v for k, v in plantilla_respuesta().items() if k != "version"}),
+        ("con un atributo de DynamoDB", plantilla_respuesta(SK="TEMPLATE#x")),
+        ("con usos (llegan en la etapa 5)", plantilla_respuesta(usos=3)),
+    ],
+)
+def test_rechaza_una_plantilla_de_respuesta_invalida(
+    errores_de_esquema: Errores, caso: str, cuerpo: dict[str, Any]
+) -> None:
+    assert errores_de_esquema("Plantilla", cuerpo), caso
+
+
+def test_como_mucho_30_plantillas(errores_de_esquema: Errores) -> None:
+    lista = {"plantillas": [plantilla_respuesta()] * 31}
+
+    assert errores_de_esquema("ListaDePlantillas", lista)
+
+
+def test_problema_de_limite_alcanzado(errores_de_esquema: Errores) -> None:
+    problema = {
+        "type": "urn:finanzas:problema:limite-alcanzado",
+        "title": "Se ha alcanzado el límite",
+        "status": 409,
+    }
+
+    assert errores_de_esquema("Problema", problema) == []

@@ -151,7 +151,6 @@
   - Amplify guarda los tokens en `localStorage` por defecto (al alcance de un XSS): decidir dónde guardarlos (p. ej. `sessionStorage`). Un access token robado permite activar TOTP ajeno o `DeleteUser` (ADR 0011).
   - **Usuario del propietario** (movido desde la etapa 3): crearlo con invitación y entrar desde la web (`docs/etapas.md`, etapa 4, paso 6).
   - MFA opcional (etapa 3): pantalla para activar TOTP en la cuenta propia (Amplify `setUpTOTP`) y atender el reto del código al iniciar sesión.
-  - **Listado del mes sin tope:** hoy lee el mes entero con lectura fuerte. Paginación con `Limit` y un token en el contrato, o un tope de ítems por listado (seguridad, R1). El techo de capacidad ya acota el coste.
   - Cliente:
     - Ante un 412 o un 404 tras un reintento, releer con `GET` y comparar antes de mostrar un error (ADR 0009).
     - Pintar la nota siempre como texto, nunca con `innerHTML` (seguridad, R8).

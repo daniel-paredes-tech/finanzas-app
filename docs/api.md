@@ -4,7 +4,7 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 
 | Método | Ruta | Notas |
 |---|---|---|
-| GET | `/v1/transacciones?mes=YYYY-MM&etiqueta=&metodoPago=` | El mes completo, de la más reciente a la más antigua, sin paginación. Cada elemento lleva su `version` |
+| GET | `/v1/transacciones?mes=YYYY-MM&etiqueta=&metodoPago=` | De la más reciente a la más antigua, sin paginación: como mucho 500, con `truncado: true` si hay más (ADR 0008). Cada elemento lleva su `version` |
 | POST | `/v1/transacciones` | `Idempotency-Key`; el `id` lo genera el cliente. 201 con `ETag` y `Location`. `origen` opcional: `MANUAL` (por defecto) o `PLANTILLA` con su `origenId` (ADR 0005) |
 | GET | `/v1/transacciones/{fecha}/{id}` | Una transacción, con su versión en `ETag` |
 | PUT / DELETE | `/v1/transacciones/{fecha}/{id}` | `If-Match` obligatorio. Si el `PUT` cambia la fecha, la transacción se mueve (ADR 0002) y la respuesta lleva `Location` con la ruta nueva y el `ETag` nuevo |

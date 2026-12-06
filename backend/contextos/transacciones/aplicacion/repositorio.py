@@ -55,6 +55,7 @@ class RepositorioDeTransacciones(Protocol):
         """
         ...
 
-    def listar_mes(self, usuario_id: str, mes: Mes) -> list[Transaccion]:
-        """Todas las transacciones del mes, en cualquier orden."""
+    def listar_mes(self, usuario_id: str, mes: Mes, *, limite: int) -> list[Transaccion]:
+        """Como mucho `limite` transacciones del mes, en cualquier orden: las de fecha más
+        reciente (dentro del mismo día, las de id mayor, que es el orden de la clave)."""
         ...

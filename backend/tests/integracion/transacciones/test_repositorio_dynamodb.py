@@ -14,6 +14,7 @@ from compartido.mes import Mes
 from compartido.upcasters import CadenaDeUpcasters
 from contextos.transacciones.dominio.errores import VersionDistinta
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
+from contextos.transacciones.dominio.origen import Origen
 from contextos.transacciones.dominio.transaccion import Transaccion
 from contextos.transacciones.infraestructura.item_transaccion import ItemDeTransaccionCorrupto
 from contextos.transacciones.infraestructura.repositorio_dynamodb import (
@@ -229,4 +230,52 @@ def test_listar_recorre_todas_las_paginas(cliente_dynamodb: DynamoDBClient) -> N
     for id_ in ids:
         repositorio.crear(USUARIO, Transaccion.registrar(id_, datos(), INICIO))
 
-    assert sorted(t.id for t in repositorio.listar_mes(USUARIO, Mes(2026, 12))) == ids
+    assert sorted(t.id for t in repositorio.listar_mes(USUARIO, Mes(2026, 12), limite=100)) == ids
+
+
+def test_listar_con_limite_para_en_cuanto_lo_alcanza(cliente_dynamodb: DynamoDBClient) -> None:
+    # Mismo día: el orden de la SK es el del id. Lee hacia atrás (ScanIndexForward=False) y
+    # no pide más páginas de las necesarias.
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA, tamano_pagina=2)
+    ids = [f"0000000{n}-0000-4000-8000-000000000000" for n in range(5)]
+    for id_ in ids:
+        repositorio.crear(USUARIO, Transaccion.registrar(id_, datos(), INICIO))
+
+    consultas: list[dict[str, Any]] = []
+    original = cliente_dynamodb.query
+
+    def query(**parametros: Any) -> Any:
+        consultas.append(parametros)
+        return original(**parametros)
+
+    cliente_dynamodb.query = query  # type: ignore[method-assign]
+    try:
+        resultado = repositorio.listar_mes(USUARIO, Mes(2026, 12), limite=3)
+    finally:
+        cliente_dynamodb.query = original  # type: ignore[method-assign]
+
+    assert sorted(t.id for t in resultado) == ids[2:]
+    assert all(c["ScanIndexForward"] is False for c in consultas)
+    assert [c["Limit"] for c in consultas] == [2, 1]
+
+
+# --- origenId en el ítem -------------------------------------------------------------------
+
+
+def test_origen_id_solo_se_guarda_si_tiene_valor(cliente_dynamodb: DynamoDBClient) -> None:
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+    plantilla = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
+    otro = "1a2b3c4d-0000-4000-8000-000000000009"
+    repositorio.crear(USUARIO, Transaccion.registrar(ID, datos(), INICIO))
+    repositorio.crear(
+        USUARIO,
+        Transaccion.registrar(otro, datos(), INICIO, origen=Origen.PLANTILLA, origen_id=plantilla),
+    )
+
+    def item(id_: str) -> dict[str, Any]:
+        clave = {"PK": {"S": f"USER#{USUARIO}"}, "SK": {"S": f"TX#2026-12-03#{id_}"}}
+        return cliente_dynamodb.get_item(TableName=TABLA, Key=clave)["Item"]
+
+    assert "origenId" not in item(ID)
+    assert item(otro)["origenId"] == {"S": plantilla}
+    assert item(otro)["schemaVersion"] == {"N": "1"}  # atributo opcional nuevo: sin upcaster

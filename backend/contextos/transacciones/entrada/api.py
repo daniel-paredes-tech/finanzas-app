@@ -78,9 +78,18 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
         Si lanza una excepción, Powertools no guarda nada: se puede corregir y reintentar.
         """
         cuerpo = datos_peticion["cuerpo"]
-        peticion.comprobar_campos(cuerpo, peticion.CAMPOS_OBLIGATORIOS | {"id"})
+        peticion.comprobar_campos(
+            cuerpo,
+            peticion.CAMPOS_OBLIGATORIOS | {"id"},
+            peticion.CAMPOS_OPCIONALES | peticion.CAMPOS_DE_ORIGEN,
+        )
+        origen, origen_id = peticion.origen_de_cuerpo(cuerpo)
         transaccion = dependencias.registrar.ejecutar(
-            datos_peticion["usuario"], cuerpo["id"], peticion.datos_de_cuerpo(cuerpo)
+            datos_peticion["usuario"],
+            cuerpo["id"],
+            peticion.datos_de_cuerpo(cuerpo),
+            origen,
+            origen_id,
         )
         metrics.add_metric(name="TransaccionesRegistradas", unit=MetricUnit.Count, value=1)
         return transaccion_a_json(transaccion)
@@ -99,7 +108,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     def listar_del_mes() -> Response[Any]:
         usuario = usuario_del_token()
         mes = peticion.mes_de_query(app.current_event.get_query_string_value("mes"))
-        transacciones = dependencias.listar.ejecutar(
+        listado = dependencias.listar.ejecutar(
             usuario,
             mes,
             etiqueta=app.current_event.get_query_string_value("etiqueta"),
@@ -108,7 +117,12 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
             ),
         )
         return _json(
-            200, {"mes": str(mes), "transacciones": [transaccion_a_json(t) for t in transacciones]}
+            200,
+            {
+                "mes": str(mes),
+                "transacciones": [transaccion_a_json(t) for t in listado.transacciones],
+                "truncado": listado.truncado,
+            },
         )
 
     @app.post("/v1/transacciones")

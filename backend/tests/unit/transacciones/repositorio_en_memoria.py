@@ -59,13 +59,15 @@ class RepositorioEnMemoria:
         del self.items[clave]
         self.escrituras += 1
 
-    def listar_mes(self, usuario_id: str, mes: Mes) -> list[Transaccion]:
-        # Como un Query por prefijo de SK: orden ascendente por (fecha, id).
-        return [
+    def listar_mes(self, usuario_id: str, mes: Mes, *, limite: int) -> list[Transaccion]:
+        # Como un Query por prefijo de SK hacia atrás: orden descendente por (fecha, id), y
+        # para al llegar al límite.
+        del_mes = [
             t
             for (usuario, fecha, _), t in sorted(self.items.items(), key=lambda par: par[0])
             if usuario == usuario_id and mes.contiene(fecha)
         ]
+        return list(reversed(del_mes))[:limite]
 
     def _comprobar_version(self, clave: Clave, version_esperada: int) -> None:
         actual = self.items.get(clave)

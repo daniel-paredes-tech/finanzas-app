@@ -39,6 +39,11 @@ security:
 tags:
   - name: transacciones
     description: Gastos e ingresos (contexto `transacciones`).
+  - name: plantillas
+    description: |
+      Movimientos frecuentes (contexto `plantillas`). Registrar desde una plantilla lo compone
+      el cliente: lee la plantilla y llama a `POST /v1/transacciones` con `origen = PLANTILLA`
+      (ADR 0005).
 
 paths:
   /v1/transacciones:
@@ -47,7 +52,11 @@ paths:
       operationId: listarTransaccionesDelMes
       summary: Lista las transacciones de un mes, de la más reciente a la más antigua.
       description: |
-        Devuelve el mes completo, sin paginación: un mes de movimientos personales es pequeño.
+        Sin paginación: un mes de movimientos personales es pequeño. Como protección, devuelve
+        como mucho las **500 de fecha más reciente** del mes; si hay más, `truncado` es `true`.
+        Los filtros (`etiqueta`, `metodoPago`) se aplican **después** del tope: con `truncado`,
+        pueden faltar coincidencias de los días más antiguos del mes.
+
         Cada elemento lleva su `version`, que es el valor que el cliente debe enviar en
         `If-Match` para editarlo o borrarlo.
       parameters:
@@ -91,6 +100,9 @@ paths:
         El `id` lo genera el cliente (UUID v4): crear dos veces la misma transacción no la
         duplica. Si ya existe una transacción con ese `id` y la petición no es una repetición
         de la misma `Idempotency-Key`, la respuesta es **409**.
+
+        `origen` es `MANUAL` (por defecto) o `PLANTILLA`, con el `origenId` de la plantilla
+        (ADR 0005). Los demás orígenes solo los crea el sistema: aquí dan **400**.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -226,6 +238,155 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/plantillas:
+    get:
+      tags: [plantillas]
+      operationId: listarPlantillas
+      summary: Lista las plantillas del usuario, por `orden` (y por nombre a igual orden).
+      responses:
+        "200":
+          description: Las plantillas (como mucho 30; puede ser una lista vacía).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDePlantillas"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    post:
+      tags: [plantillas]
+      operationId: crearPlantilla
+      summary: Crea una plantilla.
+      description: |
+        El `id` lo genera el cliente (UUID v4). Como mucho **30 plantillas** por usuario: la
+        que pasaría de ahí da **409** con `urn:finanzas:problema:limite-alcanzado`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlantillaNueva"
+      responses:
+        "201":
+          description: Plantilla creada (o la respuesta guardada de una repetición).
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/LocationPlantilla"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plantilla"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/ConflictoOLimite"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/plantillas/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPlantilla"
+
+    get:
+      tags: [plantillas]
+      operationId: obtenerPlantilla
+      summary: Devuelve una plantilla con su versión en `ETag`.
+      responses:
+        "200":
+          description: La plantilla.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plantilla"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    put:
+      tags: [plantillas]
+      operationId: editarPlantilla
+      summary: Sustituye los datos de una plantilla (sustitución completa).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatosPlantilla"
+      responses:
+        "200":
+          description: Plantilla editada, con su versión nueva en `ETag`.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plantilla"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    delete:
+      tags: [plantillas]
+      operationId: eliminarPlantilla
+      summary: Elimina una plantilla. Las transacciones registradas con ella no cambian.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Eliminada.
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -251,6 +412,12 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/IdTransaccion"
+    IdPlantilla:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -270,7 +437,7 @@ components:
 
   headers:
     ETag:
-      description: Versión de la transacción (bloqueo optimista), entre comillas.
+      description: Versión del recurso (bloqueo optimista), entre comillas.
       schema:
         $ref: "#/components/schemas/ETag"
     Location:
@@ -278,6 +445,11 @@ components:
       schema:
         type: string
         pattern: "^/v1/transacciones/[0-9]{4}-[0-9]{2}-[0-9]{2}/[A-Za-z0-9-]{1,128}$"
+    LocationPlantilla:
+      description: Ruta de la plantilla, `/v1/plantillas/{id}`.
+      schema:
+        type: string
+        pattern: "^/v1/plantillas/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 
   responses:
     NoAutenticado:
@@ -310,6 +482,15 @@ components:
       description: |
         Ya existe una transacción con ese `id` (o con su ruta nueva, al moverla), o hay otra
         petición en curso con la misma `Idempotency-Key`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    ConflictoOLimite:
+      description: |
+        Ya existe una plantilla con ese `id` (`conflicto`), hay otra petición en curso con la
+        misma `Idempotency-Key` (`peticion-en-curso`) o el usuario ya tiene 30 plantillas
+        (`limite-alcanzado`).
       content:
         application/problem+json:
           schema:
@@ -414,6 +595,36 @@ components:
     Origen:
       type: string
       enum: [MANUAL, PLANTILLA, RECURRENTE, TICKET, IMPORTACION]
+    OrigenEntrada:
+      type: string
+      description: |
+        Los orígenes que puede pedir el cliente (ADR 0005). `RECURRENTE` e `IMPORTACION` los
+        crea el sistema; `TICKET` llegará en la etapa 8.
+      enum: [MANUAL, PLANTILLA]
+      default: MANUAL
+    IdOrigen:
+      type: string
+      description: Id de lo que originó la transacción (plantilla, recurrente, ticket...).
+      pattern: "^[A-Za-z0-9-]{1,128}$"
+    OrdenPlantilla:
+      type: integer
+      description: Posición de la plantilla en la pantalla (menor, antes).
+      minimum: 0
+      maximum: 999
+    NombrePlantilla:
+      type: string
+      description: |
+        Nombre guardado: de 1 a 40 caracteres, sin espacios a los lados y sin caracteres de
+        control ni de cambio de dirección del texto.
+      minLength: 1
+      maxLength: 40
+    NombrePlantillaEntrada:
+      type: string
+      description: |
+        Como lo escribe la persona. Los 40 caracteres se cuentan **después** de quitar los
+        espacios de los lados (lo comprueba la API, 400). No puede quedar en blanco. Sin
+        caracteres de control ni de cambio de dirección del texto (bidi).
+      minLength: 1
     ImporteCentimos:
       type: integer
       description: |
@@ -519,13 +730,29 @@ components:
       unevaluatedProperties: false
 
     TransaccionNueva:
-      description: Cuerpo del `POST`. Los campos más el `id`, que genera el cliente.
+      description: |
+        Cuerpo del `POST`. Los campos más el `id`, que genera el cliente, y el origen:
+        `PLANTILLA` exige `origenId` (el `id` de la plantilla) y `MANUAL` no lo admite.
       allOf:
         - $ref: "#/components/schemas/CamposTransaccion"
+        - if:
+            required: [origen]
+            properties:
+              origen:
+                const: PLANTILLA
+          then:
+            required: [origenId]
+          else:
+            not:
+              required: [origenId]
       type: object
       required: [id]
       properties:
         id:
+          $ref: "#/components/schemas/Uuid"
+        origen:
+          $ref: "#/components/schemas/OrigenEntrada"
+        origenId:
           $ref: "#/components/schemas/Uuid"
       unevaluatedProperties: false
 
@@ -544,9 +771,23 @@ components:
         - etiquetas
         - nota
         - origen
+        - origenId
         - version
         - creadoEn
         - actualizadoEn
+      allOf:
+        - if:
+            properties:
+              origen:
+                const: MANUAL
+          then:
+            properties:
+              origenId:
+                type: "null"
+          else:
+            properties:
+              origenId:
+                $ref: "#/components/schemas/IdOrigen"
       properties:
         id:
           $ref: "#/components/schemas/IdTransaccion"
@@ -579,6 +820,11 @@ components:
             - type: "null"
         origen:
           $ref: "#/components/schemas/Origen"
+        origenId:
+          description: '`null` en las transacciones `MANUAL`.'
+          oneOf:
+            - $ref: "#/components/schemas/IdOrigen"
+            - type: "null"
         version:
           type: integer
           minimum: 1
@@ -591,14 +837,164 @@ components:
     ListaDeTransacciones:
       type: object
       additionalProperties: false
-      required: [mes, transacciones]
+      required: [mes, transacciones, truncado]
       properties:
         mes:
           $ref: "#/components/schemas/Mes"
         transacciones:
           type: array
+          maxItems: 500
           items:
             $ref: "#/components/schemas/Transaccion"
+        truncado:
+          type: boolean
+          description: '`true` si el mes tiene más de 500 transacciones y faltan las más antiguas.'
+
+    # --- Plantillas ------------------------------------------------------------------
+    CamposPlantilla:
+      type: object
+      description: |
+        Campos que escribe el cliente, al crear y al editar. Mismas reglas por tipo que en las
+        transacciones. Sin `importeCentimos` (o `null`), registrar abre el formulario con lo
+        demás relleno; sin `metodoPago`, el cliente usa el último método empleado.
+
+        Sin `additionalProperties: false` por la misma razón que `CamposTransaccion`.
+      required: [nombre, tipo, categoria]
+      properties:
+        nombre:
+          $ref: "#/components/schemas/NombrePlantillaEntrada"
+        tipo:
+          $ref: "#/components/schemas/Tipo"
+        importeCentimos:
+          oneOf:
+            - $ref: "#/components/schemas/ImporteCentimos"
+            - type: "null"
+        categoria:
+          type: string
+        metodoPago:
+          oneOf:
+            - $ref: "#/components/schemas/MetodoPago"
+            - type: "null"
+        naturalezaGasto:
+          oneOf:
+            - $ref: "#/components/schemas/NaturalezaGasto"
+            - type: "null"
+        etiquetas:
+          type: array
+          description: Como mucho 10, contadas tal como llegan (antes de quitar repetidas).
+          maxItems: 10
+          default: []
+          items:
+            $ref: "#/components/schemas/EtiquetaEntrada"
+        orden:
+          $ref: "#/components/schemas/OrdenPlantilla"
+      allOf:
+        - if:
+            properties:
+              tipo:
+                const: GASTO
+          then:
+            required: [naturalezaGasto]
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaGasto"
+              naturalezaGasto:
+                $ref: "#/components/schemas/NaturalezaGasto"
+        - if:
+            properties:
+              tipo:
+                const: INGRESO
+          then:
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaIngreso"
+              naturalezaGasto:
+                type: "null"
+
+    DatosPlantilla:
+      description: Cuerpo del `PUT`. Sustitución completa.
+      allOf:
+        - $ref: "#/components/schemas/CamposPlantilla"
+      unevaluatedProperties: false
+
+    PlantillaNueva:
+      description: Cuerpo del `POST`. Los campos más el `id`, que genera el cliente.
+      allOf:
+        - $ref: "#/components/schemas/CamposPlantilla"
+      type: object
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+      unevaluatedProperties: false
+
+    Plantilla:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - tipo
+        - importeCentimos
+        - categoria
+        - metodoPago
+        - naturalezaGasto
+        - etiquetas
+        - orden
+        - version
+        - creadoEn
+        - actualizadoEn
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        nombre:
+          $ref: "#/components/schemas/NombrePlantilla"
+        tipo:
+          $ref: "#/components/schemas/Tipo"
+        importeCentimos:
+          oneOf:
+            - $ref: "#/components/schemas/ImporteCentimos"
+            - type: "null"
+        categoria:
+          oneOf:
+            - $ref: "#/components/schemas/CategoriaGasto"
+            - $ref: "#/components/schemas/CategoriaIngreso"
+        metodoPago:
+          oneOf:
+            - $ref: "#/components/schemas/MetodoPago"
+            - type: "null"
+        naturalezaGasto:
+          description: '`null` en los ingresos.'
+          oneOf:
+            - $ref: "#/components/schemas/NaturalezaGasto"
+            - type: "null"
+        etiquetas:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Etiqueta"
+        orden:
+          $ref: "#/components/schemas/OrdenPlantilla"
+        version:
+          type: integer
+          minimum: 1
+          description: Lo mismo que el `ETag`, sin comillas.
+        creadoEn:
+          $ref: "#/components/schemas/Instante"
+        actualizadoEn:
+          $ref: "#/components/schemas/Instante"
+
+    ListaDePlantillas:
+      type: object
+      additionalProperties: false
+      required: [plantillas]
+      properties:
+        plantillas:
+          type: array
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/Plantilla"
 
     Problema:
       type: object
@@ -616,6 +1012,7 @@ components:
             - urn:finanzas:problema:version-distinta
             - urn:finanzas:problema:clave-de-idempotencia-reutilizada
             - urn:finanzas:problema:falta-if-match
+            - urn:finanzas:problema:limite-alcanzado
             - urn:finanzas:problema:error-interno
         title:
           type: string

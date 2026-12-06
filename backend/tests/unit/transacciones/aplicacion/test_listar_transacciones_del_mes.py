@@ -4,12 +4,13 @@ import pytest
 
 from compartido.mes import Mes
 from contextos.transacciones.aplicacion.listar_transacciones_del_mes import (
+    LIMITE_DEL_LISTADO,
+    ListadoDelMes,
     ListarTransaccionesDelMes,
 )
 from contextos.transacciones.aplicacion.registrar_transaccion import RegistrarTransaccion
 from contextos.transacciones.dominio.errores import TransaccionInvalida
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
-from contextos.transacciones.dominio.transaccion import Transaccion
 from tests.unit.transacciones.aplicacion.fabricas import OTRO_USUARIO, USUARIO, RelojFalso, datos
 from tests.unit.transacciones.repositorio_en_memoria import RepositorioEnMemoria
 
@@ -26,7 +27,7 @@ ID_NOV = "b0000000-0000-4000-8000-000000000005"
 ID_OTRO = "a0000000-0000-4000-8000-000000000006"
 
 
-def preparar() -> ListarTransaccionesDelMes:
+def preparar(limite: int = LIMITE_DEL_LISTADO) -> ListarTransaccionesDelMes:
     repositorio = RepositorioEnMemoria()
     registrar = RegistrarTransaccion(repositorio, RelojFalso())
     registrar.ejecutar(USUARIO, ID_1, datos(fecha="2026-12-01", etiquetas=["viaje"]))
@@ -37,11 +38,11 @@ def preparar() -> ListarTransaccionesDelMes:
     registrar.ejecutar(USUARIO, ID_4, datos(fecha="2026-12-31", etiquetas=[]))
     registrar.ejecutar(USUARIO, ID_NOV, datos(fecha="2026-11-30"))
     registrar.ejecutar(OTRO_USUARIO, ID_OTRO, datos(fecha="2026-12-10"))
-    return ListarTransaccionesDelMes(repositorio)
+    return ListarTransaccionesDelMes(repositorio, limite=limite)
 
 
-def ids(lista: list[Transaccion]) -> list[str]:
-    return [t.id for t in lista]
+def ids(listado: ListadoDelMes) -> list[str]:
+    return [t.id for t in listado.transacciones]
 
 
 def test_lista_el_mes_del_usuario_de_la_mas_reciente_a_la_mas_antigua() -> None:
@@ -50,7 +51,7 @@ def test_lista_el_mes_del_usuario_de_la_mas_reciente_a_la_mas_antigua() -> None:
 
 
 def test_mes_sin_transacciones() -> None:
-    assert preparar().ejecutar(USUARIO, Mes(2027, 1)) == []
+    assert preparar().ejecutar(USUARIO, Mes(2027, 1)) == ListadoDelMes([], truncado=False)
 
 
 def test_filtra_por_etiqueta_normalizandola_como_al_guardar() -> None:
@@ -79,3 +80,33 @@ def test_una_etiqueta_de_filtro_invalida_es_un_error_de_validacion() -> None:
         preparar().ejecutar(USUARIO, DICIEMBRE, etiqueta="mal_formada")
 
     assert [e.campo for e in error.value.errores] == ["etiqueta"]
+
+
+# --- Tope (ADR 0008) ----------------------------------------------------------------------
+
+
+def test_el_tope_es_de_500() -> None:
+    assert LIMITE_DEL_LISTADO == 500
+
+
+def test_sin_pasar_del_tope_no_esta_truncado() -> None:
+    listado = preparar(limite=4).ejecutar(USUARIO, DICIEMBRE)
+
+    assert ids(listado) == [ID_4, ID_3, ID_2, ID_1]
+    assert listado.truncado is False
+
+
+def test_al_pasar_del_tope_devuelve_las_de_fecha_mas_reciente_y_avisa() -> None:
+    # 4 en diciembre y tope 3: falta la del día 1, la más antigua.
+    listado = preparar(limite=3).ejecutar(USUARIO, DICIEMBRE)
+
+    assert ids(listado) == [ID_4, ID_3, ID_2]
+    assert listado.truncado is True
+
+
+def test_los_filtros_se_aplican_despues_del_tope() -> None:
+    # ID_1 tiene la etiqueta, pero queda fuera del tope: el listado lo avisa con truncado.
+    listado = preparar(limite=3).ejecutar(USUARIO, DICIEMBRE, etiqueta="viaje")
+
+    assert ids(listado) == [ID_3]
+    assert listado.truncado is True

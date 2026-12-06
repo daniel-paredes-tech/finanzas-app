@@ -35,6 +35,7 @@ OTRO_ID = "7a2b3c4d-5e6f-4a7b-9c8d-1e2f3a4b5c6d"
 CLAVE = "11111111-2222-4333-8444-555555555555"
 OTRA_CLAVE = "66666666-7777-4888-9999-aaaaaaaaaaaa"
 OTRO_USUARIO = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+PLANTILLA = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
 RUTA = f"/v1/transacciones/2026-12-03/{ID}"
 
 
@@ -89,7 +90,42 @@ def test_registrar(llamar: Llamar, errores_de_esquema: Errores) -> None:
     assert respuesta.cabeceras["location"] == RUTA
     assert respuesta.cuerpo["etiquetas"] == ["viaje-lisboa"]
     assert respuesta.cuerpo["origen"] == "MANUAL"
+    assert respuesta.cuerpo["origenId"] is None
     assert respuesta.cuerpo["version"] == 1
+
+
+def test_registrar_desde_una_plantilla(llamar: Llamar, errores_de_esquema: Errores) -> None:
+    # ADR 0005: el cliente compone la transacción con los datos de la plantilla.
+    respuesta = registrar(llamar, origen="PLANTILLA", origenId=PLANTILLA)
+
+    assert respuesta.status == 201
+    assert errores_de_esquema("Transaccion", respuesta.cuerpo) == []
+    assert (respuesta.cuerpo["origen"], respuesta.cuerpo["origenId"]) == ("PLANTILLA", PLANTILLA)
+    assert llamar("GET", RUTA).cuerpo == respuesta.cuerpo
+
+
+@pytest.mark.parametrize(
+    ("cambios", "campo"),
+    [
+        ({"origen": "RECURRENTE", "origenId": "abc"}, "origen"),  # solo el sistema
+        ({"origen": "IMPORTACION", "origenId": "abc"}, "origen"),
+        ({"origen": "TICKET", "origenId": PLANTILLA}, "origen"),  # etapa 8
+        ({"origen": "plantilla", "origenId": PLANTILLA}, "origen"),
+        ({"origen": 1}, "origen"),
+        ({"origen": "PLANTILLA"}, "origenId"),
+        ({"origen": "PLANTILLA", "origenId": "tpl-1"}, "origenId"),
+        ({"origen": "PLANTILLA", "origenId": None}, "origenId"),
+        ({"origen": "MANUAL", "origenId": PLANTILLA}, "origenId"),
+        ({"origenId": PLANTILLA}, "origenId"),
+    ],
+)
+def test_origenes_que_la_api_no_admite(
+    llamar: Llamar, errores_de_esquema: Errores, cambios: dict[str, Any], campo: str
+) -> None:
+    respuesta = registrar(llamar, **cambios)
+
+    assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
+    assert campos(respuesta) == [campo]
 
 
 def test_repetir_con_la_misma_clave_devuelve_lo_mismo_y_no_duplica(llamar: Llamar) -> None:
@@ -246,13 +282,13 @@ def test_errores_del_dominio_con_los_nombres_de_la_api(
 
 
 def test_campos_que_faltan_o_sobran(llamar: Llamar, errores_de_esquema: Errores) -> None:
-    cuerpo = {k: v for k, v in gasto().items() if k not in ("fecha", "tipo")} | {"origen": "X"}
+    cuerpo = {k: v for k, v in gasto().items() if k not in ("fecha", "tipo")} | {"usuarioId": "X"}
     respuesta = llamar(
         "POST", "/v1/transacciones", cuerpo=cuerpo, cabeceras={"Idempotency-Key": CLAVE}
     )
 
     assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
-    assert campos(respuesta) == ["fecha", "tipo", "origen"]
+    assert campos(respuesta) == ["fecha", "tipo", "usuarioId"]
 
 
 def test_un_cuerpo_en_base64(llamar: Llamar) -> None:
@@ -324,6 +360,7 @@ def test_listar_el_mes(llamar: Llamar, errores_de_esquema: Errores) -> None:
     assert errores_de_esquema("ListaDeTransacciones", respuesta.cuerpo) == []
     assert respuesta.cuerpo["mes"] == "2026-12"
     assert [t["id"] for t in respuesta.cuerpo["transacciones"]] == [OTRO_ID, ID]
+    assert respuesta.cuerpo["truncado"] is False
 
 
 def test_listar_con_filtros(llamar: Llamar) -> None:
@@ -469,6 +506,19 @@ def test_el_cuerpo_del_put_no_admite_id(llamar: Llamar, errores_de_esquema: Erro
 
     assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
     assert campos(respuesta) == ["id"]
+
+
+@pytest.mark.parametrize("campo", ["origen", "origenId"])
+def test_el_put_no_cambia_el_origen(
+    llamar: Llamar, errores_de_esquema: Errores, campo: str
+) -> None:
+    registrar(llamar)
+    cuerpo = sin_id(gasto()) | {campo: PLANTILLA if campo == "origenId" else "PLANTILLA"}
+
+    respuesta = llamar("PUT", RUTA, cuerpo=cuerpo, cabeceras={"If-Match": '"1"'})
+
+    assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
+    assert campos(respuesta) == [campo]
 
 
 def test_cambiar_la_fecha_mueve_sin_duplicar(llamar: Llamar, errores_de_esquema: Errores) -> None:

@@ -1,5 +1,5 @@
-"""De dónde viene una transacción. La API solo crea transacciones MANUAL; el resto llegarán
-desde otros contextos (ADR 0005)."""
+"""De dónde viene una transacción (ADR 0005). La API crea MANUAL y PLANTILLA (y TICKET en
+la etapa 8); RECURRENTE e IMPORTACION llegarán por el evento TransaccionSolicitada."""
 
 from enum import StrEnum
 

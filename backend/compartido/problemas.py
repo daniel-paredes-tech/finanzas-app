@@ -26,6 +26,7 @@ class TipoDeProblema(Enum):
         "La Idempotency-Key ya se usó con otro cuerpo",
     )
     FALTA_IF_MATCH = ("falta-if-match", 428, "Falta la cabecera If-Match")
+    LIMITE_ALCANZADO = ("limite-alcanzado", 409, "Se ha alcanzado el límite")
     ERROR_INTERNO = ("error-interno", 500, "Error interno")
 
     def __init__(self, codigo: str, status: int, titulo: str) -> None:
