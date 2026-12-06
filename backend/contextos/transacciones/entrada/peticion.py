@@ -1,35 +1,27 @@
-"""Lectura y validación de la petición HTTP en el borde (CLAUDE.md, sección 4).
+"""Lectura de la petición HTTP de transacciones en el borde (CLAUDE.md, sección 4).
 
-Aquí se comprueba la **forma** de la entrada: cabeceras, parámetros de la ruta y
-de la query, que el cuerpo sea un objeto JSON y que no falten ni sobren campos. Las **reglas**
-(categoría según el tipo, importe máximo, etiquetas...) son del dominio.
+Lo que es de este contexto: los campos de su cuerpo, sus parámetros de ruta y de query y los
+orígenes que admite la API. Las piezas técnicas comunes (cabeceras, Idempotency-Key, If-Match,
+cuerpo JSON, campos que faltan o sobran) están en `compartido/peticion_http.py`. Las
+**reglas** (categoría según el tipo, importe máximo, etiquetas...) son del dominio.
 
 No depende de Powertools: recibe textos y diccionarios, así se prueba sin eventos de Lambda.
 """
 
-import json
 import re
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
-from compartido.etag import IfMatchInvalido, version_de_if_match
 from compartido.ids import es_uuid_v4
 from compartido.mes import Mes, MesInvalido
+from compartido.peticion_http import PeticionInvalida
 from contextos.transacciones.dominio.datos_transaccion import DatosTransaccion
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.origen import Origen
 
 _FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _ID_TRANSACCION = re.compile(r"[A-Za-z0-9-]{1,128}")
-
-# Una transacción válida ocupa como mucho unos 2 KB (una nota de 500 caracteres con tildes y
-# 10 etiquetas). 16 KB deja margen y evita procesar cuerpos de hasta 6 MB (seguridad, R3).
-MAX_BYTES_CUERPO = 16 * 1024
-# Las respuestas de error no crecen con la petición: como mucho 20 errores, y los nombres de
-# campo que manda el cliente, recortados.
-MAX_ERRORES = 20
-MAX_LONGITUD_CAMPO = 64
 
 # Campos del cuerpo, con los nombres de la API (contratos/api/openapi.yaml).
 CAMPOS_OBLIGATORIOS = frozenset({"fecha", "tipo", "importeCentimos", "categoria", "metodoPago"})
@@ -39,34 +31,6 @@ CAMPOS_DE_ORIGEN = frozenset({"origen", "origenId"})
 # Los orígenes que puede pedir el cliente. RECURRENTE e IMPORTACION solo los crea el sistema,
 # con el evento TransaccionSolicitada; TICKET llega en la etapa 8.
 ORIGENES_DE_LA_API = (Origen.MANUAL, Origen.PLANTILLA)
-
-
-class PeticionInvalida(Exception):
-    """La forma de la petición no es válida (400). Lleva (campo, mensaje) por cada fallo."""
-
-    def __init__(self, *errores: tuple[str, str]) -> None:
-        self.errores = errores
-        super().__init__("; ".join(campo for campo, _ in errores))
-
-
-def cabeceras_en_minusculas(cabeceras: Mapping[str, str] | None) -> dict[str, str]:
-    """HTTP API ya entrega los nombres en minúsculas; esto lo garantiza en cualquier caso."""
-    return {nombre.lower(): valor for nombre, valor in (cabeceras or {}).items()}
-
-
-def clave_de_idempotencia(cabeceras: Mapping[str, str]) -> str:
-    valor = cabeceras.get("idempotency-key")
-    if valor is None or not es_uuid_v4(valor):
-        raise PeticionInvalida(("Idempotency-Key", "Es obligatoria y debe ser un UUID v4."))
-    return valor
-
-
-def version_esperada(cabeceras: Mapping[str, str]) -> int:
-    """La versión del If-Match. Sin la cabecera, FaltaIfMatch (428) se propaga tal cual."""
-    try:
-        return version_de_if_match(cabeceras.get("if-match"))
-    except IfMatchInvalido as error:
-        raise PeticionInvalida(("If-Match", str(error))) from error
 
 
 def fecha_de_ruta(texto: str) -> date:
@@ -100,31 +64,6 @@ def metodo_pago_de_query(texto: str | None) -> MetodoPago | None:
     return MetodoPago(texto)
 
 
-def cuerpo_json(texto: str | None) -> dict[str, Any]:
-    if texto is not None and len(texto.encode("utf-8")) > MAX_BYTES_CUERPO:
-        raise PeticionInvalida(("cuerpo", f"Como máximo {MAX_BYTES_CUERPO // 1024} KB."))
-    try:
-        cuerpo = json.loads(texto) if texto else None
-    except ValueError:  # JSONDecodeError, o un número de miles de cifras
-        cuerpo = None
-    if not isinstance(cuerpo, dict):
-        raise PeticionInvalida(("cuerpo", "Debe ser un objeto JSON."))
-    return cuerpo
-
-
-def comprobar_campos(
-    cuerpo: Mapping[str, Any],
-    obligatorios: frozenset[str],
-    opcionales: frozenset[str] = CAMPOS_OPCIONALES,
-) -> None:
-    """Que no falte ningún obligatorio ni sobre ninguno desconocido (additionalProperties)."""
-    admitidos = obligatorios | opcionales
-    errores = [(campo, "Es obligatorio.") for campo in sorted(obligatorios - cuerpo.keys())]
-    errores += [(_recortar(campo), "No se admite.") for campo in sorted(cuerpo.keys() - admitidos)]
-    if errores:
-        raise PeticionInvalida(*errores[:MAX_ERRORES])
-
-
 def origen_de_cuerpo(cuerpo: Mapping[str, Any]) -> tuple[Origen, str | None]:
     """El origen (MANUAL si no viene) y su origenId, con las reglas del contrato.
 
@@ -147,13 +86,6 @@ def origen_de_cuerpo(cuerpo: Mapping[str, Any]) -> tuple[Origen, str | None]:
             ("origenId", "Es obligatorio y debe ser el UUID v4 de la plantilla.")
         )
     return origen, origen_id
-
-
-def _recortar(campo: str) -> str:
-    """El nombre de un campo que manda el cliente, recortado para no reflejarlo entero."""
-    if len(campo) <= MAX_LONGITUD_CAMPO:
-        return campo
-    return campo[: MAX_LONGITUD_CAMPO - 1] + "…"
 
 
 def datos_de_cuerpo(cuerpo: Mapping[str, Any]) -> DatosTransaccion:

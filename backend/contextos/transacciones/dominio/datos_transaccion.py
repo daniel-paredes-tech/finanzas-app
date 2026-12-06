@@ -15,6 +15,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from compartido.dinero import Dinero
+from compartido.texto import tiene_caracteres_prohibidos
 from contextos.transacciones.dominio.categoria import Categoria, categorias_de
 from contextos.transacciones.dominio.errores import ErrorDeCampo, TransaccionInvalida
 from contextos.transacciones.dominio.etiquetas import (
@@ -34,11 +35,6 @@ MAX_NOTA = 500
 
 # Solo YYYY-MM-DD: date.fromisoformat también acepta "20261203" o "2026-W49-4".
 _FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-# Caracteres de control (salvo tabulador y saltos de línea) y los de cambio de dirección del
-# texto (bidi): pueden falsear cómo se ve la nota en la web o en un CSV (seguridad, R8).
-_CARACTERES_PROHIBIDOS_EN_NOTA = re.compile(
-    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]"
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +162,7 @@ def _leer_nota(valor: object, errores: list[ErrorDeCampo]) -> str | None:
     if len(nota) > MAX_NOTA:
         errores.append(ErrorDeCampo("nota", f"Como máximo {MAX_NOTA} caracteres."))
         return None
-    if _CARACTERES_PROHIBIDOS_EN_NOTA.search(nota):
+    if tiene_caracteres_prohibidos(nota, multilinea=True):
         errores.append(ErrorDeCampo("nota", "No admite caracteres de control."))
         return None
     return nota or None  # una nota en blanco es que no hay nota
@@ -229,7 +225,7 @@ def _errores_nota_normalizada(nota: object) -> list[ErrorDeCampo]:
         or not nota
         or nota != nota.strip()
         or len(nota) > MAX_NOTA
-        or _CARACTERES_PROHIBIDOS_EN_NOTA.search(nota)
+        or tiene_caracteres_prohibidos(nota, multilinea=True)
     ):
         return [
             ErrorDeCampo(

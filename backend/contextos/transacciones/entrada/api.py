@@ -36,6 +36,14 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from compartido.etag import FaltaIfMatch, etag
 from compartido.identidad import NoAutenticado, usuario_de_claims
+from compartido.peticion_http import (
+    PeticionInvalida,
+    cabeceras_en_minusculas,
+    clave_de_idempotencia,
+    comprobar_campos,
+    cuerpo_json,
+    version_esperada,
+)
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
 from contextos.transacciones.dominio.errores import (
     TransaccionInvalida,
@@ -61,7 +69,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     app = APIGatewayHttpResolver()
 
     def cabeceras() -> dict[str, str]:
-        return peticion.cabeceras_en_minusculas(app.current_event.headers)
+        return cabeceras_en_minusculas(app.current_event.headers)
 
     def usuario_del_token() -> str:
         """El sub del access token que ha validado el authorizer JWT (ADR 0011).
@@ -78,7 +86,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
         Si lanza una excepción, Powertools no guarda nada: se puede corregir y reintentar.
         """
         cuerpo = datos_peticion["cuerpo"]
-        peticion.comprobar_campos(
+        comprobar_campos(
             cuerpo,
             peticion.CAMPOS_OBLIGATORIOS | {"id"},
             peticion.CAMPOS_OPCIONALES | peticion.CAMPOS_DE_ORIGEN,
@@ -129,8 +137,8 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     def registrar_transaccion() -> Response[Any]:
         cabeceras_peticion = cabeceras()
         usuario = usuario_del_token()
-        clave = peticion.clave_de_idempotencia(cabeceras_peticion)
-        cuerpo = peticion.cuerpo_json(app.current_event.decoded_body)
+        clave = clave_de_idempotencia(cabeceras_peticion)
+        cuerpo = cuerpo_json(app.current_event.decoded_body)
         # Powertools usa el tiempo que le queda a la Lambda para caducar los "en curso".
         dependencias.config_idempotencia.register_lambda_context(app.lambda_context)
         creada = registrar(datos_peticion={"usuario": usuario, "clave": clave, "cuerpo": cuerpo})
@@ -153,11 +161,11 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     def editar_transaccion(fecha: str, id_: str) -> Response[Any]:
         cabeceras_peticion = cabeceras()
         usuario = usuario_del_token()
-        version = peticion.version_esperada(cabeceras_peticion)
+        version = version_esperada(cabeceras_peticion)
         fecha_ruta = peticion.fecha_de_ruta(fecha)
         id_ruta = peticion.id_de_ruta(id_)
-        cuerpo = peticion.cuerpo_json(app.current_event.decoded_body)
-        peticion.comprobar_campos(cuerpo, peticion.CAMPOS_OBLIGATORIOS)
+        cuerpo = cuerpo_json(app.current_event.decoded_body)
+        comprobar_campos(cuerpo, peticion.CAMPOS_OBLIGATORIOS, peticion.CAMPOS_OPCIONALES)
 
         editada = dependencias.editar.ejecutar(
             usuario, fecha_ruta, id_ruta, version, peticion.datos_de_cuerpo(cuerpo)
@@ -171,7 +179,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     def eliminar_transaccion(fecha: str, id_: str) -> Response[Any]:
         cabeceras_peticion = cabeceras()
         usuario = usuario_del_token()
-        version = peticion.version_esperada(cabeceras_peticion)
+        version = version_esperada(cabeceras_peticion)
         dependencias.eliminar.ejecutar(
             usuario, peticion.fecha_de_ruta(fecha), peticion.id_de_ruta(id_), version
         )
@@ -183,7 +191,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     # Powertools busca el manejador recorriendo las clases padre de la excepción (__mro__):
     # el de TransaccionInvalida atiende también EtiquetaInvalida.
 
-    def peticion_invalida(error: peticion.PeticionInvalida) -> Response[Any]:
+    def peticion_invalida(error: PeticionInvalida) -> Response[Any]:
         return _problema(Problema(TipoDeProblema.VALIDACION, errores=error.errores))
 
     def transaccion_invalida(error: TransaccionInvalida) -> Response[Any]:
@@ -201,7 +209,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
         logger.exception("Error no previsto")
         return _problema(Problema(TipoDeProblema.ERROR_INTERNO))
 
-    app.exception_handler(peticion.PeticionInvalida)(peticion_invalida)
+    app.exception_handler(PeticionInvalida)(peticion_invalida)
     app.exception_handler(TransaccionInvalida)(transaccion_invalida)
     app.exception_handler(NoAutenticado)(no_autenticado)
     for tipo_error, tipo_problema in _PROBLEMA_DE_CADA_ERROR.items():
