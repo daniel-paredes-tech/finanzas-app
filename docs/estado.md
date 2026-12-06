@@ -173,6 +173,9 @@
 - (Etapa 4) **React:** dos formularios en la misma posición de un `? :` comparten sus `<input>` si no llevan `key`; poner estado de "cargando" dentro de un efecto pinta dos veces (mejor derivarlo); los tests con Testing Library pintan tras cada evento, así que un doble clic no prueba una guarda que actúa antes de pintar.
 - (Etapa 4) **Herramientas:** TypeScript 7 aún no lo admiten typescript-eslint ni openapi-typescript (5.9); `ignore-scripts` en `.npmrc`; jsdom no implementa `<dialog>`; `update-user-pool` y `update-api --cors-configuration` **sustituyen** toda la configuración (leerla antes y comparar con un `diff`); la terminal del usuario es zsh (`read -r "VAR?Texto: "`).
 - (Etapa 4) **Pruebas de mutación** encontraron tests que no protegían nada (el doble toque en la pantalla, la regla de 40 caracteres de las etiquetas) y una revisión independiente encontró un fallo de diseño que los tests no veían (B1): revisar con ojos ajenos sirve.
+- (Etapa 5) **DynamoDB Streams y el outbox:** el `eventID` de un registro no cambia entre reintentos, así que sirve como `idEvento` y un consumidor puede deduplicar. Con `ReportBatchItemFailures` se devuelve el **primer** registro que falló y Lambda reintenta desde él; en un stream no se puede "saltar" uno sin desordenar el shard. `PutEvents` responde 200 aunque rechace entradas (`FailedEntryCount`).
+- (Etapa 5) **moto** entrega los eventos de una regla de EventBridge a una cola SQS y tiene el stream de la tabla: se puede probar outbox → bus de punta a punta sin AWS. boto3 convierte `ApproximateCreationDateTime` en `datetime`, pero Lambda lo entrega en segundos.
+- (Etapa 5) `TypeDeserializer` acepta `{"N": "texto"}` y devuelve `Decimal('NaN')`: no valida los números; lo hace después el adaptador que lee el ítem.
 
 ## Pendiente
 - **De la etapa 4 (abiertos):**
@@ -190,9 +193,10 @@
   - ~~Publicador: permiso solo sobre el stream y sin imágenes en los logs~~ → **ADR 0015**, a cumplir al crear el rol (bloque D).
 - **Etapa 5 (en curso), aún por hacer:**
   - ~~Los contratos de los eventos de transacción, con `origen` y `origenId` desde la v1~~ → **bloque A hecho** (`contratos/eventos/`, `tests/contratos/test_eventos.py`, 64 tests con 8 mutaciones detectadas). `ResumenMensualRecalculado` pasa al bloque C.
+  - **Bloque B hecho (código y tests, sin AWS todavía):** `correlationId` en el repositorio de transacciones; traductor público `contextos/transacciones/publicacion/`; publicador en `backend/plataforma/publicador/` (caso de uso, adaptador de EventBridge, lectura del stream, handler con `batchItemFailures`); test de fronteras; `empaquetar-lambda.sh plataforma`. 13 mutaciones detectadas. Dependencias de desarrollo: `mypy-boto3-events`, `mypy-boto3-sqs` y `moto[events,sqs]` (el bloqueo subió además `cryptography` 51.0.1, `idna` 3.21, `pydantic-settings` 2.16.4 y `xmltodict` 1.0.6).
   - Cada Lambda nueva que use idempotencia: su propio prefijo fijo (`key_prefix`) y su `LeadingKeys` en `finanzas-idempotencia`.
   - Los techos de capacidad ya están puestos (etapa 2). Revisar si bastan cuando el stream empiece a generar escrituras.
-  - `make lint`: `plataforma/` en las reglas TID251 y `mypy_boto3_events`/`mypy_boto3_sqs` en `banned-api` (ADR 0015).
+  - ~~`make lint`: `plataforma/` en las reglas TID251 y `mypy_boto3_events`/`mypy_boto3_sqs` en `banned-api`~~ → hecho en el bloque B.
   - **(Lo edita el usuario)** añadir `backend/plataforma/` a la estructura de CLAUDE.md, sección 5, y su excepción de importación en la 3.2 (ADR 0015).
 - **Antes de la primera migración que reescriba datos:** comprobar la cuenta esperada (sin escribirla en el repositorio) y pedir `[s/N]` en `migrar.sh` (seguridad, R1); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse.
 - **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`).

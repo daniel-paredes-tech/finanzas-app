@@ -2,9 +2,13 @@
 # Empaqueta el código de un contexto en un zip para Lambda (ADR 0010).
 #
 #   scripts/empaquetar-lambda.sh transacciones   → dist/transacciones.zip
+#   scripts/empaquetar-lambda.sh plataforma      → dist/plataforma.zip (publicador de eventos)
 #
-# El zip lleva solo compartido/ y el contexto: sin dependencias (boto3 lo trae el runtime y
-# Powertools, la capa gestionada), sin tests, sin migraciones y sin otros contextos.
+# El zip de un contexto lleva solo compartido/ y el contexto: sin dependencias (boto3 lo trae
+# el runtime y Powertools, la capa gestionada), sin tests, sin migraciones y sin otros contextos.
+#
+# El de plataforma (ADR 0015) lleva compartido/, plataforma/ y cada contexto que tenga un
+# paquete publicacion/ (su traductor necesita el dominio y el formato del ítem del contexto).
 #
 # Es reproducible: el mismo código da el mismo zip, byte a byte (mismo SHA-256). Así Lambda
 # (CodeSha256) y, en la etapa 10, Terraform ven que no ha cambiado nada.
@@ -23,7 +27,18 @@ raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="$raiz/backend"
 python="$backend/.venv/bin/python"
 [ -x "$python" ] || { echo "Falta backend/.venv: ejecuta 'make instalar'." >&2; exit 1; }
-[ -d "$backend/contextos/$contexto" ] || { echo "No existe el contexto '$contexto'." >&2; exit 1; }
+if [ "$contexto" = plataforma ]; then
+  # Los contextos con traductor público, y el paquete de entrada del publicador.
+  contextos=()
+  for carpeta in "$backend"/contextos/*/publicacion; do
+    [ -d "$carpeta" ] && contextos+=("$(basename "$(dirname "$carpeta")")")
+  done
+  entrada="plataforma.publicador.entrada"
+else
+  [ -d "$backend/contextos/$contexto" ] || { echo "No existe el contexto '$contexto'." >&2; exit 1; }
+  contextos=("$contexto")
+  entrada="contextos.$contexto.entrada"
+fi
 
 destino="$raiz/dist/$contexto.zip"
 temporal="$(mktemp -d)"
@@ -33,8 +48,17 @@ trap 'rm -rf "$temporal"' EXIT
 mkdir -p "$temporal/paquete/contextos"
 rsync -a --exclude '__pycache__' --exclude '*.pyc' "$backend/compartido" "$temporal/paquete/"
 cp "$backend/contextos/__init__.py" "$temporal/paquete/contextos/"
-rsync -a --exclude '__pycache__' --exclude '*.pyc' \
-  "$backend/contextos/$contexto" "$temporal/paquete/contextos/"
+# En el de plataforma, sin el entrada/ de cada contexto: el handler de su API no hace falta.
+excluir=()
+[ "$contexto" = plataforma ] && excluir=(--exclude "/$contexto/entrada" --exclude '/*/entrada')
+# ${a[@]+...}: el bash 3.2 de macOS falla con un array vacío y set -u.
+for c in ${contextos[@]+"${contextos[@]}"}; do
+  rsync -a --exclude '__pycache__' --exclude '*.pyc' ${excluir[@]+"${excluir[@]}"} \
+    "$backend/contextos/$c" "$temporal/paquete/contextos/"
+done
+if [ "$contexto" = plataforma ]; then
+  rsync -a --exclude '__pycache__' --exclude '*.pyc' "$backend/plataforma" "$temporal/paquete/"
+fi
 
 # 2. Zip reproducible: misma fecha en todos los archivos (1 de enero de 1980, la mínima del
 #    formato zip), permisos fijos, orden alfabético, sin atributos extra (-X) y sin
@@ -53,10 +77,10 @@ unzip -q "$destino" -d "$temporal/prueba"
 "$python" -I -c "
 import sys
 sys.path.insert(0, '$temporal/prueba')
-import contextos.$contexto.entrada
 import pkgutil, importlib
-for modulo in pkgutil.iter_modules(contextos.$contexto.entrada.__path__):
-    importlib.import_module(f'contextos.$contexto.entrada.{modulo.name}')
+paquete = importlib.import_module('$entrada')
+for modulo in pkgutil.iter_modules(paquete.__path__):
+    importlib.import_module(f'$entrada.{modulo.name}')
 "
 
 echo "$destino"

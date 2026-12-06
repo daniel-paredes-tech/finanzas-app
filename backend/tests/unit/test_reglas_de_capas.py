@@ -53,3 +53,79 @@ def test_el_comprobador_detecta_las_tres_formas_de_importar() -> None:
         "contextos.plantillas.dominio.plantilla",
         "contextos.plantillas",
     ]
+
+
+# --- La única puerta de un contexto: publicacion/ (ADR 0015) -----------------------------
+
+BACKEND = CONTEXTOS.parent
+PUEDEN_IMPORTAR_PUBLICACION = ("plataforma", "migraciones", "tests")
+
+
+def modulos_importados(codigo: str) -> list[str]:
+    """Todos los módulos que importa `codigo`, con `from a import b` también como `a.b` (b puede
+    ser un submódulo, y así no se escapa `from contextos.transacciones import publicacion`)."""
+    modulos: list[str] = []
+    for nodo in ast.walk(ast.parse(codigo)):
+        if isinstance(nodo, ast.Import):
+            modulos += [alias.name for alias in nodo.names]
+        elif isinstance(nodo, ast.ImportFrom) and nodo.module:
+            modulos.append(nodo.module)
+            modulos += [f"{nodo.module}.{alias.name}" for alias in nodo.names]
+    return modulos
+
+
+def es_publicacion(modulo: str) -> bool:
+    partes = modulo.split(".")
+    return len(partes) >= 3 and partes[0] == "contextos" and partes[2] == "publicacion"
+
+
+def _archivos(carpeta: Path) -> list[Path]:
+    return [r for r in sorted(carpeta.rglob("*.py")) if ".venv" not in r.parts]
+
+
+def test_solo_plataforma_y_migraciones_importan_la_publicacion_de_un_contexto() -> None:
+    infracciones = []
+    for archivo in _archivos(BACKEND):
+        relativo = archivo.relative_to(BACKEND)
+        if relativo.parts[0] in PUEDEN_IMPORTAR_PUBLICACION:
+            continue
+        # El propio paquete publicacion/ se importa a sí mismo.
+        if relativo.parts[:1] == ("contextos",) and relativo.parts[2:3] == ("publicacion",):
+            continue
+        infracciones += [
+            f"{relativo} importa {modulo}"
+            for modulo in modulos_importados(archivo.read_text(encoding="utf-8"))
+            if es_publicacion(modulo)
+        ]
+
+    assert infracciones == []
+
+
+def test_plataforma_solo_importa_la_publicacion_de_los_contextos() -> None:
+    """Ni su dominio, ni sus casos de uso, ni sus repositorios: solo la puerta pública."""
+    infracciones = [
+        f"{archivo.relative_to(BACKEND)} importa {modulo}"
+        for archivo in _archivos(BACKEND / "plataforma")
+        for modulo in modulos_importados(archivo.read_text(encoding="utf-8"))
+        if modulo.startswith("contextos.")
+        and len(modulo.split(".")) >= 3
+        and not es_publicacion(modulo)
+    ]
+
+    assert infracciones == []
+
+
+def test_el_comprobador_de_publicacion_detecta_todas_las_formas() -> None:
+    codigo = (
+        "import contextos.transacciones.publicacion.traductor\n"
+        "from contextos.transacciones.publicacion.traductor import traducir\n"
+        "from contextos.transacciones import publicacion\n"
+        "from contextos.transacciones.dominio import tipo\n"
+    )
+
+    assert [m for m in modulos_importados(codigo) if es_publicacion(m)] == [
+        "contextos.transacciones.publicacion.traductor",
+        "contextos.transacciones.publicacion.traductor",
+        "contextos.transacciones.publicacion.traductor.traducir",
+        "contextos.transacciones.publicacion",
+    ]

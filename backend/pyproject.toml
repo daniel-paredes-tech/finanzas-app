@@ -54,7 +54,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["compartido", "contextos", "migraciones"]
+known-first-party = ["compartido", "contextos", "migraciones", "plataforma"]
 
 # Reglas de capas (ADR 0001). Complementan al hook calidad-tras-editar.sh, que solo mira
 # lo que edita Claude: estas se aplican a todo el código en cada `make lint`.
@@ -69,11 +69,16 @@ ban-relative-imports = "all"
 "botocore".msg = "AWS solo en infraestructura/ o entrada/ (ADR 0001): usa un puerto"
 "aws_lambda_powertools".msg = "Powertools solo en infraestructura/ o entrada/ (ADR 0001)"
 "mypy_boto3_dynamodb".msg = "Tipos de AWS solo en infraestructura/ o entrada/ (ADR 0001)"
+"mypy_boto3_events".msg = "Tipos de AWS solo en infraestructura/ o entrada/ (ADR 0001)"
+"mypy_boto3_sqs".msg = "Tipos de AWS solo en infraestructura/ o entrada/ (ADR 0001)"
 
 # ...salvo en las capas que hablan con AWS. dominio/, aplicacion/ y compartido/ quedan sin AWS.
 [tool.ruff.lint.per-file-ignores]
 "contextos/*/infraestructura/**" = ["TID251"]
 "contextos/*/entrada/**" = ["TID251"]
+# plataforma/ (ADR 0015) sigue las mismas capas que un contexto.
+"plataforma/*/infraestructura/**" = ["TID251"]
+"plataforma/*/entrada/**" = ["TID251"]
 # En migraciones/, solo la entrada, los archivos NNNN_*.py y el adaptador. El caso de uso,
 # el puerto, el modelo y descubrir.py quedan sin AWS, como en un contexto.
 "migraciones/__main__.py" = ["TID251"]

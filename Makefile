@@ -20,7 +20,7 @@ BIN     := .venv/bin
 # pylock.toml (PEP 751) aún son experimentales en pip, así que no queremos que una versión
 # nueva cambie su comportamiento sin avisar.
 # Paquetes que revisa mypy.
-CODIGO  := compartido contextos migraciones tests
+CODIGO  := compartido contextos migraciones plataforma tests
 
 # Carpetas de tests que todavía pueden estar vacías. pytest devuelve 5 cuando no encuentra
 # ningún test: en estas carpetas eso es solo un aviso. Cuando una carpeta reciba su primer
@@ -85,7 +85,7 @@ contratos: ## Tests de contrato (eventos y API contra sus esquemas)
 # Contexto que se empaqueta (nombre del paquete Python, con guion bajo).
 CONTEXTO ?= transacciones
 
-empaquetar: ## Zip reproducible de un contexto en dist/ (CONTEXTO=transacciones)
+empaquetar: ## Zip reproducible de un contexto en dist/ (CONTEXTO=transacciones; plataforma = publicador)
 	scripts/empaquetar-lambda.sh $(CONTEXTO)
 
 # La configuración sale de AWS en cada arranque (scripts/config-frontend.sh, ADR 0013).
