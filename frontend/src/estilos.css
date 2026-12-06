@@ -104,3 +104,81 @@ button:disabled {
   letter-spacing: 0.05em;
   user-select: all;
 }
+
+/* --- Paso 6: registro en 5 segundos --------------------------------------------------- */
+
+select,
+textarea {
+  font: inherit;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--texto) 30%, transparent);
+  background: var(--fondo);
+  color: inherit;
+}
+
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+legend {
+  width: 100%;
+  padding: 0;
+}
+
+.opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+}
+
+[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button.secundario {
+  background: var(--suave);
+  color: var(--texto);
+}
+
+/* Botones de plantilla grandes, en rejilla: se aciertan con el pulgar. */
+.rejilla-plantillas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.5rem;
+}
+
+.boton-plantilla {
+  display: grid;
+  gap: 0.15rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.75rem;
+  text-align: start;
+}
+
+.boton-plantilla .importe {
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+
+/* El aviso tras registrar: siempre en el mismo sitio, no tapa nada. */
+.avisos {
+  min-height: 1.5rem;
+}
+
+.avisos p {
+  margin-block: 0.5rem;
+}
