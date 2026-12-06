@@ -59,9 +59,11 @@ from contextos.transacciones.entrada.respuestas import (
     transaccion_a_json,
 )
 
-logger = Logger()
-tracer = Tracer()
-metrics = Metrics()
+# El servicio, en el código como en plantillas (ADR 0012, decisión 6): con los dos handlers en la
+# misma sesión de pytest, por variable de entorno los dos loggers serían el mismo.
+logger = Logger(service="transacciones")
+tracer = Tracer(service="transacciones")
+metrics = Metrics(service="transacciones")
 
 
 def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:

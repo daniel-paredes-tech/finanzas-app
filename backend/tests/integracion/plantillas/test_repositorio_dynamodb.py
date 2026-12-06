@@ -195,6 +195,23 @@ def test_listar_recorre_las_paginas_y_para_en_el_limite(cliente_dynamodb: Dynamo
     assert len(repositorio.listar(USUARIO, limite=3)) == 3
 
 
+def test_solo_escribe_items_template(cliente_dynamodb: DynamoDBClient) -> None:
+    # IAM no puede limitar el prefijo de la SK (LeadingKeys solo mira la PK): el rol de
+    # plantillas podría escribir un TX#. Que solo toque TEMPLATE# (ADR 0005, docs/modelo-datos.md)
+    # lo garantiza el código, y este test (revisión de seguridad de la etapa 4, R6).
+    repositorio = RepositorioDePlantillasDynamoDB(cliente_dynamodb, TABLA)
+    original = Plantilla.crear(ID, datos(), INICIO)
+    repositorio.crear(USUARIO, original)
+    repositorio.guardar_edicion(
+        USUARIO, original.editar(datos(orden=4), INICIO + timedelta(minutes=1)), 1
+    )
+    repositorio.crear(USUARIO, Plantilla.crear(id_numero(2), datos(), INICIO))
+    repositorio.eliminar(USUARIO, id_numero(2), 1)
+
+    claves = cliente_dynamodb.scan(TableName=TABLA, ProjectionExpression="SK")["Items"]
+    assert [c["SK"]["S"] for c in claves] == [f"TEMPLATE#{ID}"]
+
+
 def test_listar_no_ve_otros_prefijos_del_usuario(cliente_dynamodb: DynamoDBClient) -> None:
     # Misma PK que las transacciones: solo TEMPLATE# es de este contexto.
     guardar_en_crudo(cliente_dynamodb, {"PK": f"USER#{USUARIO}", "SK": f"TX#2026-12-03#{ID}"})

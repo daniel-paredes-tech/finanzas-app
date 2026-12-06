@@ -59,7 +59,7 @@ def test_un_ingreso_sin_naturaleza_ni_etiquetas_y_orden_por_defecto() -> None:
         ({"nombre": "   "}, "nombre"),
         ({"nombre": "x" * 41}, "nombre"),
         ({"nombre": "Café\ncon leche"}, "nombre"),
-        ({"nombre": "Café‮"}, "nombre"),
+        ({"nombre": "Café\u202e"}, "nombre"),
         ({"importe_centimos": 0}, "importe_centimos"),
         ({"importe_centimos": 100_000_001}, "importe_centimos"),
         ({"importe_centimos": True}, "importe_centimos"),
