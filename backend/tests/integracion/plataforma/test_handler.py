@@ -9,10 +9,9 @@ import io
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
-import boto3
 import pytest
 from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_dynamodb.service_resource import Table
@@ -23,7 +22,7 @@ from contextos.transacciones.infraestructura.repositorio_dynamodb import (
     RepositorioDeTransaccionesDynamoDB,
 )
 from plataforma.publicador.entrada import handler
-from tests.integracion.plataforma.conftest import BUS, REGION, LeerPublicados
+from tests.integracion.conftest import BUS, LeerPublicados, LeerStream
 from tests.unit.transacciones.aplicacion.fabricas import ID, INICIO, USUARIO, datos
 
 Errores = Callable[[str, Any], list[str]]
@@ -55,32 +54,6 @@ def invocar(
 
 
 @pytest.fixture
-def leer_stream(tabla_datos: Table) -> Callable[[], dict[str, Any]]:
-    """Los registros nuevos del stream, en el formato del evento que Lambda entrega."""
-    streams = boto3.client("dynamodbstreams", region_name=REGION)
-    arn = tabla_datos.latest_stream_arn
-    shard = streams.describe_stream(StreamArn=arn)["StreamDescription"]["Shards"][0]["ShardId"]
-    iterador = streams.get_shard_iterator(
-        StreamArn=arn, ShardId=shard, ShardIteratorType="TRIM_HORIZON"
-    )["ShardIterator"]
-
-    def leer() -> dict[str, Any]:
-        nonlocal iterador
-        respuesta = streams.get_records(ShardIterator=iterador)
-        iterador = respuesta["NextShardIterator"]
-        registros = []
-        for registro in respuesta["Records"]:
-            # boto3 convierte la marca de tiempo en datetime; Lambda la entrega en segundos.
-            instante = registro["dynamodb"].get("ApproximateCreationDateTime", INICIO)
-            assert isinstance(instante, datetime)
-            registro["dynamodb"]["ApproximateCreationDateTime"] = instante.timestamp()
-            registros.append(registro)
-        return {"Records": registros}
-
-    return leer
-
-
-@pytest.fixture
 def repositorio(cliente_dynamodb: DynamoDBClient) -> RepositorioDeTransaccionesDynamoDB:
     peticiones = iter(f"peticion-{n}" for n in range(1, 100))
     return RepositorioDeTransaccionesDynamoDB(
@@ -90,7 +63,7 @@ def repositorio(cliente_dynamodb: DynamoDBClient) -> RepositorioDeTransaccionesD
 
 def test_alta_edicion_movimiento_y_baja(
     invocar: Callable[[dict[str, Any]], dict[str, Any]],
-    leer_stream: Callable[[], dict[str, Any]],
+    leer_stream: LeerStream,
     leer_publicados: LeerPublicados,
     repositorio: RepositorioDeTransaccionesDynamoDB,
     errores_de_evento: Errores,
@@ -142,7 +115,7 @@ def test_alta_edicion_movimiento_y_baja(
 
 def test_un_item_de_otro_tipo_no_publica_nada(
     invocar: Callable[[dict[str, Any]], dict[str, Any]],
-    leer_stream: Callable[[], dict[str, Any]],
+    leer_stream: LeerStream,
     leer_publicados: LeerPublicados,
     tabla_datos: Table,
 ) -> None:
@@ -157,7 +130,7 @@ def test_un_item_de_otro_tipo_no_publica_nada(
 
 def test_un_item_corrupto_para_el_lote_en_el(
     invocar: Callable[[dict[str, Any]], dict[str, Any]],
-    leer_stream: Callable[[], dict[str, Any]],
+    leer_stream: LeerStream,
     leer_publicados: LeerPublicados,
     repositorio: RepositorioDeTransaccionesDynamoDB,
     tabla_datos: Table,
@@ -186,7 +159,7 @@ def test_un_item_corrupto_para_el_lote_en_el(
 
 def test_un_registro_sin_numero_de_secuencia_falla_el_lote_entero(
     invocar: Callable[[dict[str, Any]], dict[str, Any]],
-    leer_stream: Callable[[], dict[str, Any]],
+    leer_stream: LeerStream,
     repositorio: RepositorioDeTransaccionesDynamoDB,
 ) -> None:
     repositorio.crear(USUARIO, Transaccion.registrar(ID, datos(), INICIO))
@@ -211,7 +184,7 @@ def logs() -> Iterator[io.StringIO]:
 
 def test_los_logs_no_llevan_datos_de_la_persona(
     invocar: Callable[[dict[str, Any]], dict[str, Any]],
-    leer_stream: Callable[[], dict[str, Any]],
+    leer_stream: LeerStream,
     repositorio: RepositorioDeTransaccionesDynamoDB,
     tabla_datos: Table,
     logs: io.StringIO,

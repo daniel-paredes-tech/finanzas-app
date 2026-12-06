@@ -8,7 +8,7 @@ from mypy_boto3_events.client import EventBridgeClient
 
 from plataforma.publicador.aplicacion.evento_de_dominio import EventoDeDominio
 from plataforma.publicador.infraestructura.publicador_eventbridge import PublicadorEventBridge
-from tests.integracion.plataforma.conftest import BUS, LeerPublicados
+from tests.integracion.conftest import BUS, LeerPublicados
 
 
 def evento(n: int) -> EventoDeDominio:
