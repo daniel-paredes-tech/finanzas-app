@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Piezas comunes de las pruebas de extremo a extremo contra AWS (scripts/probar-api-*.sh).
+# Se carga con `source`; no se ejecuta sola.
+#
+# Identidad (etapa 3, ADR 0011): en cada ejecución activa a los usuarios de prueba, pone a
+# cada uno una contraseña aleatoria (admin-set-user-password) que solo vive en una variable,
+# saca sus tokens con el cliente finanzas-pruebas (ADMIN_USER_PASSWORD_AUTH) y, al salir,
+# cierra sus sesiones (admin-user-global-sign-out) y los desactiva hasta la siguiente vez.
+# Ni contraseñas ni tokens se imprimen.
+# Riesgo aceptado (revisión de seguridad de la etapa 3): mientras el script corre, la
+# contraseña y los tokens van como argumentos de la CLI y de curl, visibles con `ps` en este
+# equipo. Es un Mac personal, los usuarios son ficticios, la contraseña cambia en cada
+# ejecución y los tokens duran 15 minutos.
+#
+# Quien la carga define `limpiar_datos` (borrar lo que ha creado) y hace `trap limpiar EXIT`.
+
+API="${API_URL:?Falta API_URL (endpoint de la HTTP API, ver docs/registro-recursos.md)}"
+API="${API%/}"
+POOL="${COGNITO_USER_POOL_ID:?Falta COGNITO_USER_POOL_ID (ver docs/registro-recursos.md)}"
+CLIENTE="${COGNITO_CLIENTE_PRUEBAS_ID:?Falta COGNITO_CLIENTE_PRUEBAS_ID (cliente finanzas-pruebas)}"
+USUARIO_A="prueba-a@example.com"
+USUARIO_B="prueba-b@example.com"
+for herramienta in curl jq uuidgen openssl aws; do
+  command -v "$herramienta" >/dev/null || { echo "Falta $herramienta." >&2; exit 1; }
+done
+T="$(mktemp -d)"
+fallos=0
+TOKEN_A=""
+ID_TOKEN_A=""
+TOKEN_B=""
+
+nuevo_uuid() { uuidgen | tr 'A-Z' 'a-z'; }
+
+# Pase lo que pase (un paso que falla, Ctrl+C): se borran los datos ficticios, se cierran las
+# sesiones de los usuarios de prueba (revoca sus refresh tokens) y se borra la carpeta temporal.
+limpiar() {
+  local usuario
+  [ -n "$TOKEN_A" ] && limpiar_datos
+  # Entre ejecuciones, los usuarios de prueba quedan desactivados: no pueden pedir tokens.
+  for usuario in "$USUARIO_A" "$USUARIO_B"; do
+    aws cognito-idp admin-user-global-sign-out --user-pool-id "$POOL" --username "$usuario" --profile finanzas \
+      || echo "  (limpieza: no se pudo cerrar la sesión de $usuario)" >&2
+    aws cognito-idp admin-disable-user --user-pool-id "$POOL" --username "$usuario" --profile finanzas \
+      || echo "  (limpieza: no se pudo desactivar a $usuario)" >&2
+  done
+  rm -rf "$T"
+}
+
+# tokens <email> → "<access token> <ID token>". Contraseña nueva y aleatoria en cada ejecución:
+# el prefijo cumple la política del pool (mayúscula, minúscula y número) y el resto da 128 bits.
+tokens() {
+  local clave
+  clave="Aa1-$(openssl rand -hex 16)"
+  aws cognito-idp admin-enable-user --user-pool-id "$POOL" --username "$1" --profile finanzas || return 1
+  aws cognito-idp admin-set-user-password --user-pool-id "$POOL" --username "$1" --password "$clave" --permanent --profile finanzas \
+    || return 1
+  # jq construye el JSON con los valores bien escapados.
+  aws cognito-idp admin-initiate-auth --user-pool-id "$POOL" --client-id "$CLIENTE" --auth-flow ADMIN_USER_PASSWORD_AUTH \
+    --auth-parameters "$(jq -n --arg u "$1" --arg p "$clave" '{USERNAME:$u,PASSWORD:$p}')" \
+    --profile finanzas --query 'AuthenticationResult.[AccessToken,IdToken]' --output text
+}
+
+# Paso 0 de cada prueba: los tokens de A (access e ID) y de B (access).
+obtener_tokens() {
+  echo "0. Tokens de los usuarios de prueba (cliente finanzas-pruebas)"
+  read -r TOKEN_A ID_TOKEN_A < <(tokens "$USUARIO_A") || true
+  read -r TOKEN_B _ < <(tokens "$USUARIO_B") || true
+  if [ -z "$TOKEN_A" ] || [ -z "$ID_TOKEN_A" ] || [ -z "$TOKEN_B" ]; then
+    echo "No se pudieron obtener los tokens: ¿sesión de aws login caducada, o IDs del pool o del cliente mal?" >&2
+    exit 1
+  fi
+  comprobar "access token de A" access "$(reclamos "$TOKEN_A" | jq -r .token_use)"
+  comprobar "ID token de A" id "$(reclamos "$ID_TOKEN_A" | jq -r .token_use)"
+}
+
+# reclamos <jwt> → la parte central del token, decodificada. Es base64url sin relleno, y el
+# base64 de macOS sin los "=" finales se come el final: se añaden antes de decodificar.
+reclamos() {
+  local carga
+  carga="$(cut -d. -f2 <<<"$1" | tr '_-' '/+')"
+  while [ $(( ${#carga} % 4 )) -ne 0 ]; do carga="$carga="; done
+  base64 -d <<<"$carga"
+}
+
+# pedir_con <token> <nombre> <método> <ruta> [opciones de curl...] → guarda cabeceras y cuerpo.
+# Con un token vacío, la petición va sin Authorization.
+pedir_con() {
+  local token="$1" nombre="$2" metodo="$3" ruta="$4"; shift 4
+  local autorizacion=()
+  [ -n "$token" ] && autorizacion=(-H "Authorization: Bearer $token")
+  # ${a[@]+"${a[@]}"}: el bash de macOS (3.2) da "unbound variable" con un array vacío y set -u.
+  curl -sS -X "$metodo" "$API$ruta" ${autorizacion[@]+"${autorizacion[@]}"} -H "content-type: application/json" \
+    -D "$T/$nombre.h" -o "$T/$nombre.b" "$@"
+}
+pedir() { pedir_con "$TOKEN_A" "$@"; }   # por defecto, la usuaria A
+estado() { head -1 "$T/$1.h" | awk '{print $2}'; }
+cabecera() { grep -i "^$2:" "$T/$1.h" | head -1 | cut -d' ' -f2- | tr -d '\r'; }
+comprobar() { # descripción, esperado, obtenido
+  if [ "$2" == "$3" ]; then echo "  OK    $1 → $3"; else echo "  FALLO $1 → esperado $2, obtenido $3"; fallos=$((fallos+1)); fi
+}
+
+# sin_token_en "MÉTODO ruta"... : cada una, sin token, debe dar el 401 de API Gateway. El
+# authorizer se asigna ruta a ruta: si una lo perdiera, la Lambda daría 401 en problem+json, y
+# {"message":"Unauthorized"} prueba que es API Gateway quien responde.
+sin_token_en() {
+  local metodo_ruta metodo ruta
+  for metodo_ruta in "$@"; do
+    metodo="${metodo_ruta%% *}"
+    ruta="${metodo_ruta#* }"
+    pedir_con "" anon "$metodo" "$ruta"
+    comprobar "sin token en $metodo ${ruta%%\?*} (API Gateway)" "401 Unauthorized" "$(estado anon) $(jq -r .message "$T/anon.b")"
+  done
+}
+
+# El ID token pasa el authorizer (mismo pool y aud del cliente): lo rechaza la Lambda.
+id_token_rechazado_en() { # <ruta GET>
+  pedir_con "$ID_TOKEN_A" con_id_token GET "$1"
+  comprobar "ID token (Lambda, problem+json)" "401 urn:finanzas:problema:no-autenticado" "$(estado con_id_token) $(jq -r .type "$T/con_id_token.b")"
+}
+
+terminar() {
+  echo
+  echo "Fallos: $fallos"
+  [ "$fallos" -eq 0 ]
+}
