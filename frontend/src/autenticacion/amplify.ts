@@ -6,10 +6,12 @@
 
 import { Amplify } from "aws-amplify";
 import {
+  confirmResetPassword,
   confirmSignIn,
   fetchAuthSession,
   fetchMFAPreference,
   getCurrentUser,
+  resetPassword,
   setUpTOTP,
   signIn,
   signOut,
@@ -93,5 +95,13 @@ export const servicioAmplify: ServicioAuth = {
   async activarTotp(codigo) {
     await verifyTOTPSetup({ code: codigo.trim() });
     await updateMFAPreference({ totp: "PREFERRED" });
+  },
+
+  async pedirCodigoDeRecuperacion(email) {
+    await resetPassword({ username: email.trim() });
+  },
+
+  async recuperarContrasena(email, codigo, contrasena) {
+    await confirmResetPassword({ username: email.trim(), confirmationCode: codigo.trim(), newPassword: contrasena });
   },
 };

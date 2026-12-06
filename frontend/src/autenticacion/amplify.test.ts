@@ -3,10 +3,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
+  confirmResetPassword: vi.fn(),
   confirmSignIn: vi.fn(),
   fetchAuthSession: vi.fn(),
   fetchMFAPreference: vi.fn(),
   getCurrentUser: vi.fn(),
+  resetPassword: vi.fn(),
   setUpTOTP: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
@@ -95,6 +97,18 @@ describe("servicioAmplify", () => {
     await expect(servicioAmplify.prepararTotp("yo@example.com")).resolves.toEqual({
       secreto: "SECRETO",
       uri: "otpauth://totp/finanzas-app:yo@example.com?secret=SECRETO",
+    });
+  });
+
+  it("recuperar la contraseña: pide el código y lo confirma, con el email sin espacios", async () => {
+    await servicioAmplify.pedirCodigoDeRecuperacion(" yo@example.com ");
+    await servicioAmplify.recuperarContrasena(" yo@example.com ", " 123456 ", "Nueva2026x");
+
+    expect(auth.resetPassword).toHaveBeenCalledWith({ username: "yo@example.com" });
+    expect(auth.confirmResetPassword).toHaveBeenCalledWith({
+      username: "yo@example.com",
+      confirmationCode: "123456",
+      newPassword: "Nueva2026x",
     });
   });
 

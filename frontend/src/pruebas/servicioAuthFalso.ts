@@ -20,5 +20,7 @@ export function crearServicioAuthFalso(): ServicioAuthFalso {
       uri: "otpauth://totp/finanzas-app:yo?secret=ABCDEFGHIJKLMNOP",
     }),
     activarTotp: vi.fn<ServicioAuth["activarTotp"]>().mockResolvedValue(undefined),
+    pedirCodigoDeRecuperacion: vi.fn<ServicioAuth["pedirCodigoDeRecuperacion"]>().mockResolvedValue(undefined),
+    recuperarContrasena: vi.fn<ServicioAuth["recuperarContrasena"]>().mockResolvedValue(undefined),
   };
 }

@@ -35,4 +35,11 @@ export interface ServicioAuth {
   prepararTotp(cuenta: string): Promise<ConfiguracionTotp>;
   /** Verifica el primer código y deja el TOTP como MFA de la cuenta. */
   activarTotp(codigo: string): Promise<void>;
+  /**
+   * "He olvidado mi contraseña": Cognito manda un código al email verificado. Con
+   * PreventUserExistenceErrors responde igual exista o no la cuenta (no revela emails).
+   */
+  pedirCodigoDeRecuperacion(email: string): Promise<void>;
+  /** Fija la contraseña nueva con el código recibido por email. */
+  recuperarContrasena(email: string, codigo: string, contrasena: string): Promise<void>;
 }

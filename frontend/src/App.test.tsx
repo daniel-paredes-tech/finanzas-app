@@ -30,7 +30,7 @@ describe("App", () => {
 
     servicio.usuarioActual.mockResolvedValue({ email: "yo@example.com" });
     await userEvent.type(screen.getByLabelText("Email"), "yo@example.com");
-    await userEvent.type(screen.getByLabelText("Contraseña"), "Clave123");
+    await userEvent.type(screen.getByLabelText("Contraseña", { selector: "input" }), "Clave123");
     await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
 
     expect(await screen.findByRole("heading", { name: "Registrar con un toque" })).toBeInTheDocument();

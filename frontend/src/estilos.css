@@ -269,3 +269,24 @@ dialog::backdrop {
   font-size: 0.9rem;
   opacity: 0.8;
 }
+
+/* Campo de contraseña con su botón Mostrar al lado. */
+.campo-contrasena {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.campo-contrasena input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Un botón que parece un enlace (acción secundaria, sin peso visual). */
+button.enlace {
+  background: none;
+  color: var(--acento);
+  font-weight: 400;
+  text-decoration: underline;
+  justify-self: start;
+  padding-inline: 0;
+}

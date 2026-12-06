@@ -13,7 +13,7 @@ function errorDeCognito(nombre: string): Error {
 
 async function entrar(email = "yo@example.com", contrasena = "Clave123") {
   await userEvent.type(screen.getByLabelText("Email"), email);
-  await userEvent.type(screen.getByLabelText("Contraseña"), contrasena);
+  await userEvent.type(screen.getByLabelText("Contraseña", { selector: "input" }), contrasena);
   await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
 }
 
@@ -33,7 +33,7 @@ describe("PantallaEntrada", () => {
     render(<PantallaEntrada servicio={crearServicioAuthFalso()} alEntrar={vi.fn()} />);
 
     expect(screen.getByLabelText("Email")).toHaveAttribute("autocomplete", "username");
-    expect(screen.getByLabelText("Contraseña")).toHaveAttribute("autocomplete", "current-password");
+    expect(screen.getByLabelText("Contraseña", { selector: "input" })).toHaveAttribute("autocomplete", "current-password");
   });
 
   it("primera entrada: pide la contraseña nueva y entra", async () => {
@@ -44,7 +44,6 @@ describe("PantallaEntrada", () => {
 
     await entrar("yo@example.com", "Temporal1");
     await userEvent.type(screen.getByLabelText("Contraseña nueva"), "Definitiva9");
-    await userEvent.type(screen.getByLabelText("Repítela"), "Definitiva9");
     await userEvent.click(screen.getByRole("button", { name: "Guardar y entrar" }));
 
     expect(screen.getByLabelText("Contraseña nueva")).toHaveAttribute("autocomplete", "new-password");
@@ -52,18 +51,36 @@ describe("PantallaEntrada", () => {
     expect(alEntrar).toHaveBeenCalledOnce();
   });
 
-  it("si las dos contraseñas nuevas no coinciden, no envía", async () => {
+  it("la contraseña se puede mostrar y volver a ocultar", async () => {
+    render(<PantallaEntrada servicio={crearServicioAuthFalso()} alEntrar={vi.fn()} />);
+    const campo = screen.getByLabelText("Contraseña", { selector: "input" });
+    const boton = screen.getByRole("button", { name: "Mostrar contraseña" });
+
+    expect(campo).toHaveAttribute("type", "password"); // de partida, oculta
+    expect(boton).toHaveAttribute("aria-pressed", "false");
+    expect(boton).toHaveAttribute("aria-controls", campo.id);
+
+    await userEvent.type(campo, "Clave123");
+    await userEvent.click(boton);
+    expect(campo).toHaveAttribute("type", "text");
+    expect(campo).toHaveValue("Clave123"); // no se pierde lo escrito
+    expect(boton).toHaveAttribute("aria-pressed", "true");
+    expect(boton).toHaveTextContent("Ocultar");
+
+    await userEvent.click(boton);
+    expect(campo).toHaveAttribute("type", "password");
+  });
+
+  it("la contraseña nueva también se puede mostrar, y no se pide dos veces", async () => {
     const servicio = crearServicioAuthFalso();
     servicio.iniciarSesion.mockResolvedValue({ tipo: "nueva-contrasena" });
     render(<PantallaEntrada servicio={servicio} alEntrar={vi.fn()} />);
 
     await entrar();
-    await userEvent.type(screen.getByLabelText("Contraseña nueva"), "Definitiva9");
-    await userEvent.type(screen.getByLabelText("Repítela"), "Definitiva8");
-    await userEvent.click(screen.getByRole("button", { name: "Guardar y entrar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar contraseña" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent("no coinciden");
-    expect(servicio.fijarContrasenaNueva).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Contraseña nueva")).toHaveAttribute("type", "text");
+    expect(screen.queryByLabelText("Repítela")).not.toBeInTheDocument();
   });
 
   it("con MFA: pide el código de la app y entra", async () => {
@@ -120,7 +137,7 @@ describe("PantallaEntrada", () => {
 
     await entrar();
     expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("Contraseña"), "{Enter}");
+    await userEvent.type(screen.getByLabelText("Contraseña", { selector: "input" }), "{Enter}");
     terminar();
 
     expect(servicio.iniciarSesion).toHaveBeenCalledOnce();

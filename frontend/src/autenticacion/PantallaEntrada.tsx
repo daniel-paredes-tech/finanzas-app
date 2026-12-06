@@ -1,16 +1,18 @@
 // Inicio de sesión con email y contraseña (SRP), con los dos retos que puede pedir Cognito:
 // la contraseña nueva de la primera entrada y el código de la app de autenticación si la
-// cuenta tiene el MFA activado (ADR 0011).
+// cuenta tiene el MFA activado (ADR 0011). Y el enlace a "He olvidado mi contraseña".
 //
 // Formularios (Modern Web Guidance): autocomplete para el gestor de contraseñas, teclado
 // numérico y one-time-code para el código, y el botón desactivado solo mientras se envía.
 
 import { type SubmitEvent, useState } from "react";
 
+import { CampoContrasena } from "./CampoContrasena";
 import { MENSAJE_GENERICO, mensajeDeError } from "./mensajes";
+import { RecuperarContrasena } from "./RecuperarContrasena";
 import type { PasoDeEntrada, ServicioAuth } from "./servicio";
 
-type Fase = "credenciales" | "nueva-contrasena" | "codigo-totp";
+type Fase = "credenciales" | "nueva-contrasena" | "codigo-totp" | "recuperar";
 
 interface Props {
   servicio: ServicioAuth;
@@ -21,6 +23,7 @@ export function PantallaEntrada({ servicio, alEntrar }: Props) {
   const [fase, setFase] = useState<Fase>("credenciales");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>, paso: (datos: FormData) => Promise<PasoDeEntrada>) {
     evento.preventDefault();
@@ -29,6 +32,7 @@ export function PantallaEntrada({ servicio, alEntrar }: Props) {
     }
     setEnviando(true);
     setError(null);
+    setAviso(null);
     try {
       const siguiente = await paso(new FormData(evento.currentTarget));
       if (siguiente.tipo === "dentro") {
@@ -41,7 +45,7 @@ export function PantallaEntrada({ servicio, alEntrar }: Props) {
       }
       setFase(siguiente.tipo);
     } catch (e) {
-      setError(e instanceof ContrasenasDistintas ? e.message : mensajeDeError(e));
+      setError(mensajeDeError(e));
     } finally {
       setEnviando(false);
     }
@@ -69,58 +73,63 @@ export function PantallaEntrada({ servicio, alEntrar }: Props) {
             enterKeyHint="next"
             required
           />
-          <label htmlFor="contrasena">Contraseña</label>
-          <input
+          <CampoContrasena
             id="contrasena"
             name="contrasena"
-            type="password"
+            etiqueta="Contraseña"
             autoComplete="current-password"
             enterKeyHint="go"
-            required
           />
           <button type="submit" disabled={enviando}>
             {enviando ? "Entrando…" : "Entrar"}
           </button>
+          <button
+            type="button"
+            className="enlace"
+            onClick={() => {
+              setError(null);
+              setAviso(null);
+              setFase("recuperar");
+            }}
+          >
+            ¿Has olvidado tu contraseña?
+          </button>
         </form>
+      )}
+
+      {fase === "recuperar" && (
+        <RecuperarContrasena
+          servicio={servicio}
+          alTerminar={() => {
+            setAviso("Contraseña cambiada. Entra con la nueva.");
+            setFase("credenciales");
+          }}
+          alVolver={() => {
+            setFase("credenciales");
+          }}
+        />
       )}
 
       {fase === "nueva-contrasena" && (
         <form
           aria-labelledby="titulo-nueva"
           onSubmit={(e) =>
-            void enviar(e, (datos) => {
-              const contrasena = texto(datos, "nueva");
-              if (contrasena !== texto(datos, "repetida")) {
-                return Promise.reject(new ContrasenasDistintas());
-              }
-              return servicio.fijarContrasenaNueva(contrasena);
-            })
+            void enviar(e, (datos) => servicio.fijarContrasenaNueva(texto(datos, "nueva")))
           }
         >
           <h2 id="titulo-nueva">Elige tu contraseña</h2>
           <p id="reglas-contrasena">
-            Es tu primera entrada. Al menos 8 caracteres, con mayúscula, minúscula y número.
+            Es tu primera entrada. Al menos 8 caracteres, con mayúscula, minúscula y número. Pulsa
+            «Mostrar» para comprobar lo que has escrito.
           </p>
-          <label htmlFor="nueva">Contraseña nueva</label>
-          <input
+          <CampoContrasena
             id="nueva"
             name="nueva"
-            type="password"
+            etiqueta="Contraseña nueva"
             autoComplete="new-password"
-            minLength={8}
-            aria-describedby="reglas-contrasena"
-            enterKeyHint="next"
-            required
-          />
-          <label htmlFor="repetida">Repítela</label>
-          <input
-            id="repetida"
-            name="repetida"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
             enterKeyHint="done"
-            required
+            minLength={8}
+            describedBy="reglas-contrasena"
           />
           <button type="submit" disabled={enviando}>
             {enviando ? "Guardando…" : "Guardar y entrar"}
@@ -154,6 +163,11 @@ export function PantallaEntrada({ servicio, alEntrar }: Props) {
         </form>
       )}
 
+      {aviso !== null && (
+        <p role="status" className="aviso-lista">
+          {aviso}
+        </p>
+      )}
       {error !== null && (
         <p role="alert" className="error">
           {error}
@@ -161,12 +175,6 @@ export function PantallaEntrada({ servicio, alEntrar }: Props) {
       )}
     </main>
   );
-}
-
-class ContrasenasDistintas extends Error {
-  constructor() {
-    super("Las dos contraseñas no coinciden.");
-  }
 }
 
 function texto(datos: FormData, campo: string): string {
