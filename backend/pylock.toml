@@ -146,14 +146,14 @@ sha256 = "499e4bbeb1e79b14756311a1d12cb88112f244423e152d80981d9bcaff3279fa"
 
 [[packages]]
 name = "cryptography"
-version = "51.0.0"
+version = "51.0.1"
 
 [[packages.wheels]]
-name = "cryptography-51.0.0-cp311-abi3-macosx_11_0_arm64.whl"
-url = "https://files.pythonhosted.org/packages/ce/0f/7008d4e600f157e5c5e46f22f5e28d73d4fe4464921dbd20b447512c685d/cryptography-51.0.0-cp311-abi3-macosx_11_0_arm64.whl"
+name = "cryptography-51.0.1-cp311-abi3-macosx_11_0_arm64.whl"
+url = "https://files.pythonhosted.org/packages/49/7f/8e4e67c45d820ac683a7c99e0542f2f2a30cc7431f1233bda41669edbd29/cryptography-51.0.1-cp311-abi3-macosx_11_0_arm64.whl"
 
 [packages.wheels.hashes]
-sha256 = "625b3525aa9d5d6533d3a4c6d16cbfc2fb399f6eebce03cce4bda4aa23ac6b13"
+sha256 = "bd30acaa76c9f3a0037cb2a9250558bf207b98b9fc97dc1322654986f8a789c2"
 
 [[packages]]
 name = "docker"
@@ -168,14 +168,14 @@ sha256 = "a3f45fdeb9165e2d25d9a1d02ddf3bc70fb572cf5ebbf9b58558c22caf29b71f"
 
 [[packages]]
 name = "idna"
-version = "3.20"
+version = "3.21"
 
 [[packages.wheels]]
-name = "idna-3.20-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl"
+name = "idna-3.21-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+sha256 = "387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7"
 
 [[packages]]
 name = "iniconfig"
@@ -198,6 +198,17 @@ url = "https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885
 
 [packages.wheels.hashes]
 sha256 = "a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64"
+
+[[packages]]
+name = "jsonpath-ng"
+version = "1.17.0"
+
+[[packages.wheels]]
+name = "jsonpath_ng-1.17.0-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/4e/07/f775b290a5708098c6555454b3a2525b6836c566866879c073efb52d4af5/jsonpath_ng-1.17.0-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "5a44c1d0a02d3f83228256a4a87fcab017f843bf3e0c091a5bb0054fa89431db"
 
 [[packages]]
 name = "jsonschema"
@@ -297,6 +308,28 @@ url = "https://files.pythonhosted.org/packages/6a/41/f4ececbceb13d1c2fbc1cfee56d
 
 [packages.wheels.hashes]
 sha256 = "2df84f71ff41fba5f12e803be19c4483daa64ba030fc9d62ba5e5f9f09a4def8"
+
+[[packages]]
+name = "mypy-boto3-events"
+version = "1.42.3"
+
+[[packages.wheels]]
+name = "mypy_boto3_events-1.42.3-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/d3/64/2d38bd863f8c5b2bdc8db4e21d7fd9d4b23940041918c5e863d5d61622af/mypy_boto3_events-1.42.3-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "b1ed74a02588e6de55087190a5ec4ab9eb3a36ed655c3d3b6337f834492d31b3"
+
+[[packages]]
+name = "mypy-boto3-sqs"
+version = "1.42.3"
+
+[[packages.wheels]]
+name = "mypy_boto3_sqs-1.42.3-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/00/fb/216fe53352b7f4abfafe25bb38a1cdba224b0280d552c789da592aa21bd2/mypy_boto3_sqs-1.42.3-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "a1f4ddf8f84112931a4814f0b5ff63e3ec026a07fbbc68e60bf15fa697dc214e"
 
 [[packages]]
 name = "mypy-extensions"
@@ -421,14 +454,14 @@ sha256 = "639a51931869c0594d8723b2f529c547db1aa33dc9571d001dc205d896170c08"
 
 [[packages]]
 name = "pydantic-settings"
-version = "2.16.3"
+version = "2.16.4"
 
 [[packages.wheels]]
-name = "pydantic_settings-2.16.3-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/4c/26/3e68379ca313b6aa58e11fbd8b28d5c6f1b9f4428d70222ba021a76797ec/pydantic_settings-2.16.3-py3-none-any.whl"
+name = "pydantic_settings-2.16.4-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/d3/35/b4540541f66c9bd9508e44e1147af2032a43bed1f279a696c22dfa4e0e4e/pydantic_settings-2.16.4-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "d1db16a2d34006323a1b42c0640898da58adfbad7ec30baaa9e2b18aafc08999"
+sha256 = "4847e7bee4579e8cc3c74beb22e462807270811e6aaadb4d07271a481e9daa75"
 
 [[packages]]
 name = "pygments"
@@ -663,11 +696,11 @@ sha256 = "269321b17467a10997cc6e14793bf1816e6ce488f9711c74b72552466d206739"
 
 [[packages]]
 name = "xmltodict"
-version = "1.0.5"
+version = "1.0.6"
 
 [[packages.wheels]]
-name = "xmltodict-1.0.5-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/c4/47/9b98185e95cc80345075498294ea77b65f7650521e71448b5c538b7810a7/xmltodict-1.0.5-py3-none-any.whl"
+name = "xmltodict-1.0.6-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/2e/f4/5dc2f6d0c555fe6552af35395fb94bc71bcd9b2e9b833e2675a32aed3294/xmltodict-1.0.6-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "d6d5bf02920d0ccb2ad94d5649fd93a4d2e121cb75cc2a03b5debd4091a80223"
+sha256 = "5f589176a225584a0f8332ccf58af15d6188339ab1b8700e49ec7b08ba34c29e"
