@@ -129,6 +129,11 @@ curl -sS -o /dev/null -D "$T/cors2.h" "$API/v1/transacciones?mes=2026-12" -H "Or
 comprobar "cabeceras expuestas" "etag,location" "$(cabecera cors2 access-control-expose-headers)"
 curl -sS -o /dev/null -D "$T/cors3.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: https://otra-web.example" -H "Access-Control-Request-Method: POST"
 comprobar "otro origen no recibe permiso" "" "$(cabecera cors3 access-control-allow-origin)"
+# El origen de la web desplegada (ADR 0014), si se indica: WEB_ORIGEN=https://<dominio>.cloudfront.net
+if [ -n "${WEB_ORIGEN:-}" ]; then
+  curl -sS -o /dev/null -D "$T/cors_web.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: $WEB_ORIGEN" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: authorization,idempotency-key,content-type"
+  comprobar "la web en CloudFront tiene permiso" "$WEB_ORIGEN" "$(cabecera cors_web access-control-allow-origin)"
+fi
 
 echo "9. Eliminar (y limpiar)"
 pedir delviejo DELETE "$RUTA_NUEVA" -H 'If-Match: "2"'
