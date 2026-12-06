@@ -197,4 +197,7 @@ Pasos:
 ADRs: 0005 (decidir), 0012 (plantillas), 0013 (frontend), 0014 (hosting); actualizar 0008/0009 y 0011.
 
 Avance:
-- Pasos 0 a 3 hechos (ADR 0005, contrato, transacciones con origen y tope, `compartido/peticion_http.py` y `texto.py`, contexto plantillas y ADR 0012). Siguiente: paso 4 (recursos AWS de plantillas).
+- Pasos 0 a 3 hechos (ADR 0005, contrato, transacciones con origen y tope, `compartido/peticion_http.py` y `texto.py`, contexto plantillas y ADR 0012).
+- Paso 4 hecho (2026-12-07): transacciones redesplegada (`mzT9…`); Lambda `finanzas-plantillas-api` con su grupo de logs, rol (simulador: solo `plantillas-api.*` y `USER#*`), integración `v8bgh18`, permiso y 5 rutas creadas ya con el authorizer. E2E: transacciones 0 fallos; plantillas 40/40 dos veces, con el doble toque (dos POST a la vez: una sola transacción). Utilidades E2E comunes en `scripts/lib/pruebas-e2e.sh`.
+- Aprendido en el paso 4: el bash de macOS (3.2) confunde el `)` de un `case` dentro de `$(...)` con el cierre de la sustitución; el guardián también analiza el contenido de los heredocs (archivos con `aws` partido en líneas: escribirlos con la herramienta de escritura).
+- Siguiente: paso 5 (esqueleto del frontend).
