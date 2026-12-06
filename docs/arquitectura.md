@@ -39,7 +39,8 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | Contexto | Lambda | Disparador | Responsabilidad única |
 |---|---|---|---|
 | transacciones | `finanzas-transacciones-api` | HTTP | Alta, edición, baja y listado de movimientos |
-| plantillas | `finanzas-plantillas-api` | HTTP | Gestionar plantillas y registrar desde una plantilla |
+| transacciones | `finanzas-solicitudes-transacciones` | Evento | Crear las transacciones que piden otros contextos (`TransaccionSolicitada`, ADR 0005; etapa 6 o 7) |
+| plantillas | `finanzas-plantillas-api` | HTTP | Gestionar plantillas (registrar desde una plantilla lo hace el frontend con la API de transacciones, ADR 0005) |
 | informes | `finanzas-informes-api` | HTTP | Leer resúmenes, proyección, comparativas, etiquetas |
 | informes | `finanzas-proyector-resumen` | Evento | Recalcular el resumen mensual afectado |
 | informes | `finanzas-proyector-etiquetas` | Evento | Mantener los índices por etiqueta |

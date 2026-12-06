@@ -38,9 +38,9 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 **Terminado cuando:** las 5 rutas tienen el authorizer (`get-routes`) y, sin token, responde API Gateway con 401 en todas; con el ID token, 401 de la Lambda; `x-usuario-prueba` no da identidad ni pasa CORS; la usuaria B no alcanza los datos de A (404 al leer, editar y borrar, y fuera de su listado); y todo lo de la etapa 2 sigue funcionando con token.
 
 ### Etapa 4 — Frontend y registro en 5 segundos
-0. **Antes de empezar: decidir el ADR 0005** (creación de transacciones desde otros contextos). Plantillas es el primer contexto que crea transacciones.
+0. **ADR 0005 decidido** (2026-12-06): solo transacciones escribe `TX#`. El toque en una plantilla lo compone el frontend con `POST /v1/transacciones` y `origen = PLANTILLA`.
 1. React + Vite + TypeScript. Cliente de API generado o tipado a partir de `openapi.yaml`. El cliente genera `Idempotency-Key` y los IDs, y gestiona `ETag`/`If-Match`.
-2. Contexto **plantillas** completo (dominio, API y Lambda).
+2. Contexto **plantillas** completo (dominio, API y Lambda), sin ruta de registro.
 3. Pantalla principal: botones de plantillas (un toque = movimiento registrado), formulario rápido con valores por defecto, lista del mes con filtros por etiqueta y método de pago.
 4. S3 privado + CloudFront con OAC, errores 403/404 → `/index.html`, `scripts/deploy-frontend.sh`, CORS.
 5. ESLint configurado en `frontend/` (el hook de calidad lo usa en cuanto existe).
@@ -61,13 +61,13 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 ### Etapa 6 — Proyección, comparativa e importación
 1. Funciones puras de proyección, "cuánto puedo gastar hoy" y comparativa, con tests de casos límite (primer día del mes, último día, mes sin ingresos, sin historia).
 2. Rutas `/proyeccion` y `/comparativa`, y sus pantallas.
-3. Contexto **importacion**: bucket con ciclo de vida de 7 días, presigned URL, `procesador-importacion` con ID por hash de fila, informe de filas importadas, duplicadas y **posibles duplicadas** con movimientos manuales (misma fecha e importe; se avisa, no se bloquea).
+3. Contexto **importacion**: bucket con ciclo de vida de 7 días, presigned URL, `procesador-importacion` con ID por hash de fila (las transacciones se piden con `TransaccionSolicitada`, ADR 0005, y aquí nace la Lambda `finanzas-solicitudes-transacciones` si llega antes que recurrentes), informe de filas importadas, duplicadas y **posibles duplicadas** con movimientos manuales (misma fecha e importe; se avisa, no se bloquea).
 
 **Terminado cuando:** importar el mismo CSV dos veces da 0 filas nuevas la segunda vez, y una fila que coincide con un gasto manual aparece como posible duplicada.
 
 ### Etapa 7 — Presupuestos y recurrentes
 1. Contexto **presupuestos**: API y `alertas-presupuesto` (consume `ResumenMensualRecalculado`, un aviso por categoría y mes).
-2. Contexto **recurrentes**: API y `ejecutor-recurrentes` con EventBridge Scheduler diario. ID determinista por mes y marca `ultimoMesGenerado` en la misma transacción (`docs/modelo-datos.md`).
+2. Contexto **recurrentes**: API y `ejecutor-recurrentes` con EventBridge Scheduler diario. ID determinista por mes: marca condicional `ultimoMesGenerado` en `REC#`, de la que sale `TransaccionSolicitada` (ADR 0005, `docs/modelo-datos.md`). Ampliar el filtro del mapeo de Streams a `REC#`.
 3. **Meses cortos**: el último día del mes, el ejecutor procesa también los recurrentes con `diaDelMes` mayor que ese día (consulta `REC#DIA#<dd>` para cada `dd` de hoy a 31). Tests de dominio para febrero (28 y 29) y meses de 30 días.
 4. SNS `finanzas-avisos` con suscripción por email.
 

@@ -7,6 +7,7 @@ Bus `finanzas-eventos`, `source = finanzas.<contexto>`. Cada evento lleva en `de
 | `TransaccionRegistrada` v1 | publicador-eventos | proyector-resumen, proyector-etiquetas | `INSERT` de un ítem `TX#` |
 | `TransaccionModificada` v1 (con antes y después) | publicador-eventos | proyector-resumen, proyector-etiquetas | `MODIFY` de un ítem `TX#`: edición **sin** cambio de fecha |
 | `TransaccionEliminada` v1 | publicador-eventos | proyector-resumen, proyector-etiquetas | `REMOVE` de un ítem `TX#` |
+| `TransaccionSolicitada` v1 (etapa 6 o 7) | publicador-eventos | transacciones (consumidor de solicitudes) | Un contexto pide una transacción (recurrentes: `MODIFY` de `REC#` que cambia `ultimoMesGenerado`; importacion: según su ADR). Lleva el ID determinista de la transacción y sus datos. El consumidor la crea con `attribute_not_exists(PK)` (ADR 0005) |
 | `ResumenMensualRecalculado` v1 | publicador-eventos | alertas-presupuesto | `INSERT` o `MODIFY` de un ítem `SUMMARY#` |
 
 **Cambio de fecha** (ADR 0002): no hay un evento propio. Llegan `TransaccionEliminada` (fecha vieja) y `TransaccionRegistrada` (fecha nueva). Como las proyecciones **se recalculan**, cada una recalcula su mes y los dos resúmenes quedan bien aunque los eventos lleguen desordenados o repetidos.

@@ -5,12 +5,11 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | Método | Ruta | Notas |
 |---|---|---|
 | GET | `/v1/transacciones?mes=YYYY-MM&etiqueta=&metodoPago=` | El mes completo, de la más reciente a la más antigua, sin paginación. Cada elemento lleva su `version` |
-| POST | `/v1/transacciones` | `Idempotency-Key`; el `id` lo genera el cliente. 201 con `ETag` y `Location` |
+| POST | `/v1/transacciones` | `Idempotency-Key`; el `id` lo genera el cliente. 201 con `ETag` y `Location`. `origen` opcional: `MANUAL` (por defecto) o `PLANTILLA` con su `origenId` (ADR 0005) |
 | GET | `/v1/transacciones/{fecha}/{id}` | Una transacción, con su versión en `ETag` |
 | PUT / DELETE | `/v1/transacciones/{fecha}/{id}` | `If-Match` obligatorio. Si el `PUT` cambia la fecha, la transacción se mueve (ADR 0002) y la respuesta lleva `Location` con la ruta nueva y el `ETag` nuevo |
-| GET / POST | `/v1/plantillas` | |
-| PUT / DELETE | `/v1/plantillas/{id}` | `If-Match` |
-| POST | `/v1/plantillas/{id}/registrar` | `Idempotency-Key`. El registro en 5 segundos |
+| GET / POST | `/v1/plantillas` | `POST` con `Idempotency-Key` |
+| GET / PUT / DELETE | `/v1/plantillas/{id}` | `PUT` y `DELETE` con `If-Match`. El registro en 5 segundos lo compone el frontend: lee la plantilla y llama a `POST /v1/transacciones` con `origen = PLANTILLA` (ADR 0005) |
 | GET | `/v1/informes/resumen?mes=` | Tasa de ahorro, fijos/variables, por categoría y método |
 | GET | `/v1/informes/evolucion?meses=6` | Tasa de ahorro mes a mes |
 | GET | `/v1/informes/proyeccion` | Proyección a fin de mes y cuánto puedo gastar hoy |
