@@ -42,7 +42,7 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 1. React + Vite + TypeScript. Cliente de API generado o tipado a partir de `openapi.yaml`. El cliente genera `Idempotency-Key` y los IDs, y gestiona `ETag`/`If-Match`.
 2. Contexto **plantillas** completo (dominio, API y Lambda), sin ruta de registro.
 3. Pantalla principal: botones de plantillas (un toque = movimiento registrado), formulario rápido con valores por defecto, lista del mes con filtros por etiqueta y método de pago.
-4. S3 privado + CloudFront con OAC, errores 403/404 → `/index.html`, `scripts/deploy-frontend.sh`, CORS.
+4. S3 privado + CloudFront con OAC, `scripts/deploy-frontend.sh`, CORS. *(Sin "errores 403/404 → `/index.html`": la web no tiene rutas, ADR 0014, decisión 6.)*
 5. ESLint configurado en `frontend/` (el hook de calidad lo usa en cuanto existe).
 6. **Mi usuario** (movido desde la etapa 3): `aws cognito-idp admin-create-user --user-pool-id eu-south-2_EVKzVxutg --username <EMAIL> --user-attributes Name=email,Value=<EMAIL> Name=email_verified,Value=true --desired-delivery-mediums EMAIL --profile finanzas` (invitación en español con la contraseña temporal; el email no se escribe en `docs/`) y la contraseña definitiva elegida en el propio login de la web (reto `NEW_PASSWORD_REQUIRED`, que Amplify atiende). Login con el cliente `finanzas-web` (SRP), reto TOTP para quien active el MFA y pantalla para activarlo (`setUpTOTP`). ADR 0011.
 

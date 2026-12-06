@@ -22,7 +22,7 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | POST | `/v1/tickets/{id}/confirmar` | `Idempotency-Key` |
 | POST | `/v1/importaciones/url-subida` · GET `/v1/importaciones/{id}` | El informe incluye `posiblesDuplicadas` |
 
-Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 conflicto, 412 versión, 422 clave de idempotencia reutilizada, 428 falta `If-Match`, 429, 500.
+Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 (`conflicto`: el id ya existe; `peticion-en-curso`: otra petición con la misma `Idempotency-Key` aún no ha terminado, se reintenta con la misma clave; `limite-alcanzado`: 30 plantillas, ADR 0012), 412 versión, 422 clave de idempotencia reutilizada, 428 falta `If-Match`, 429, 500.
 - `type` es una URN (`urn:finanzas:problema:<codigo>`): identifica el problema sin inventar un dominio. El 400 añade `errores` (`campo` y `mensaje` por cada fallo).
 - Los **429** (throttling), los **401 del authorizer** y los fallos de integración los genera **API Gateway** con su propio formato (`{"message": "..."}`), antes de llegar a la Lambda.
 

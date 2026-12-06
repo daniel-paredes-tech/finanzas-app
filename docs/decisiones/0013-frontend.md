@@ -24,7 +24,7 @@ La etapa 4 trae la web: el "registro en 5 segundos" desde el móvil. `docs/arqui
    - Descartado `openapi-generator`: genera mucho código que habría que revisar y mantener.
 3. **Idempotencia y bloqueo optimista en el cliente** (CLAUDE.md 3.5, ADR 0009):
    - El `id` de la transacción y su `Idempotency-Key` se preparan **antes** del primer intento y se repiten en cada reintento.
-   - Solo se reintentan los fallos de red (sin respuesta), con 300 y 600 ms de espera, 3 intentos en total.
+   - Se reintentan los fallos de red (sin respuesta), con 300 y 600 ms de espera, 3 intentos en total. En las altas, además, el 409 `peticion-en-curso` (un reintento que encuentra la primera petición aún guardándose), con 1 y 2 s de espera y la misma clave: al final llega la respuesta de la primera.
    - Un **412 tras un reintento** relee con `GET`: si lo guardado es la versión siguiente con lo que se envió, era nuestra edición. La comparación es prudente: ante la duda, se trata como conflicto y la persona decide.
    - Un **404 tras un reintento** de un borrado es nuestro propio borrado.
    - En el primer intento, un 412 o un 404 son lo que dicen.
@@ -35,7 +35,7 @@ La etapa 4 trae la web: el "registro en 5 segundos" desde el móvil. `docs/arqui
 5. **Tokens en `sessionStorage`**, no en `localStorage` (por defecto de Amplify), con `cognitoUserPoolsTokenProvider.setKeyValueStorage`:
    - Mueren al cerrar la pestaña.
    - Un XSS los vería mientras la pestaña está abierta, pero no días después.
-   - ESLint prohíbe `localStorage` en nuestro código.
+   - ESLint prohíbe `localStorage` en nuestro código, también como `window.localStorage` o `globalThis.localStorage`.
    - Cerrar sesión es **global**: revoca también el refresh token en Cognito.
 6. **Autenticación detrás de un puerto** (`autenticacion/servicio.ts`):
    - Las pantallas dependen de `ServicioAuth`, no de Amplify, y se prueban con un servicio falso.
@@ -57,6 +57,18 @@ La etapa 4 trae la web: el "registro en 5 segundos" desde el móvil. `docs/arqui
    - Botones de al menos 44 px.
    - El botón se desactiva **mientras** se envía, no para bloquear la validación.
 
+10. **Pantallas del paso 6:**
+    - **Inicio:** botones de plantilla (un toque registra con `origen = PLANTILLA`; sin importe, abre el formulario relleno), formulario rápido (hoy, variable y el último método usado del mes) y lista del mes (filtros por etiqueta y método, aviso de `truncado`, borrar con confirmación).
+    - **Plantillas:** crear (idempotente), editar (`If-Match`) y borrar; con 30, no deja crear otra.
+    - **Confirmaciones** con `<dialog>` nativo y `showModal()`: el navegador da el foco, `Esc`, el fondo inerte y devuelve el foco; el foco empieza en "Cancelar".
+    - **El envío idempotente** (`comun/useEnvioIdempotente`) **conserva `id` y clave ante la duda**: tras un fallo de red, un 409 `peticion-en-curso`, un 5xx, un 429 o un 400. La API no guarda las respuestas de error (ADR 0009), así que tras un 400 la misma clave sirve con el cuerpo corregido, y tras los demás no se sabe si se guardó. Solo prepara otros cuando están **gastados**: tras un éxito, tras un 422 (la clave ya se usó con otro cuerpo, así que aquello sí se guardó: "ya se había registrado, revisa la lista") o tras un 409 `conflicto` (el id ya existe). Tras cualquier error, la pantalla **recarga la lista**, para que se vea si en realidad se guardó.
+    - *Corrección de la revisión de arquitectura de la etapa 4 (B1, bloqueante):* la primera versión preparaba otros tras **cualquier** respuesta de error, con la idea, falsa, de que reenviar con la misma clave chocaría con un 422. Con un 409 `peticion-en-curso` o un 5xx tardío, el siguiente toque creaba un **segundo** movimiento.
+    - **Entrada** (paso 8, a petición del usuario): botón "Mostrar" en los campos de contraseña (conmutador con `aria-pressed`; el campo empieza siempre oculto) y, por eso, la contraseña nueva ya no se pide dos veces (Modern Web Guidance: "Don't double up inputs"). **"¿Has olvidado tu contraseña?"** con `resetPassword` y `confirmResetPassword` de Cognito: código al email verificado; el mensaje no dice si la cuenta existe (`PreventUserExistenceErrors`). Una trampa encontrada por un test: dos formularios en la misma posición de un `? :` comparten los `<input>` si no llevan `key`, y el email acababa en el campo del código.
+    - **Editar un movimiento** queda fuera del paso 6: la etapa no lo pide (pendiente en `docs/estado.md`).
+    - **El método también en los ingresos** (decisión del usuario, 2026-12-07): el modelo lo exige y sirve para los totales por método (cobrar en efectivo o por Bizum cambia el dinero de cada sitio, `docs/producto.md`, 7). En un ingreso se pregunta "Cómo lo recibes" y, por defecto, es transferencia. El "último método usado" sale del último **gasto**. Un método elegido a mano se respeta al cambiar de tipo. Descartado hacerlo opcional en los ingresos: cambiaría contrato, dominio y validación, y se perdería el caso del efectivo cobrado en mano.
+    - **Límite conocido** (revisión de arquitectura de la etapa 4, ya descrito en el ADR 0009): conservar el `id` tras un 5xx no protege si, entre un intento y otro, cambia la **fecha** (la persona la cambia en el formulario, o un botón de plantilla se reintenta pasada la medianoche). La clave de DynamoDB es fecha + id, así que podría quedar el mismo movimiento en dos días. Solo pasa si la primera escritura se aplicó y Powertools no la dio por terminada. Se acepta por rarísimo.
+    - Un **409 `conflicto`** en el formulario rápido se trata como un éxito: casi siempre es nuestro intento anterior, ya guardado. Se vacían los datos y la lista lo enseña.
+
 ## Alternativas descartadas
 - **Tokens en memoria** (sin almacenamiento): lo más seguro, pero obliga a entrar en cada recarga, y en el móvil la pestaña se recarga a menudo.
 - **Tokens en una cookie `HttpOnly`:** fuera del alcance de un XSS, pero exige un backend que haga de intermediario con Cognito (un BFF) o el login gestionado con dominio propio, que está prohibido (Route 53).
@@ -65,19 +77,11 @@ La etapa 4 trae la web: el "registro en 5 segundos" desde el móvil. `docs/arqui
 - **Un "toast" flotante para el aviso de registro:** Modern Web Guidance desaconseja los toasts por lo difícil que es hacerlos accesibles y propone un aviso en línea. Se usa una región fija con `aria-live`, que se queda hasta cerrarla o hasta el siguiente aviso. "Deshacer" es un atajo de algo que también se puede hacer desde la lista (borrar).
 - **MSW para simular la API en los tests:** con `fetch` inyectable, un `fetch` falso de 50 líneas basta y no añade otra dependencia.
 
-10. **Pantallas del paso 6:**
-    - **Inicio:** botones de plantilla (un toque registra con `origen = PLANTILLA`; sin importe, abre el formulario relleno), formulario rápido (hoy, variable y el último método usado del mes) y lista del mes (filtros por etiqueta y método, aviso de `truncado`, borrar con confirmación).
-    - **Plantillas:** crear (idempotente), editar (`If-Match`) y borrar; con 30, no deja crear otra.
-    - **Confirmaciones** con `<dialog>` nativo y `showModal()`: el navegador da el foco, `Esc`, el fondo inerte y devuelve el foco; el foco empieza en "Cancelar".
-    - **El envío idempotente** (`useEnvioIdempotente`) conserva `id` y clave tras un fallo de red (repetir no duplica) y prepara otros tras una respuesta de error (corregir y reenviar no choca con un 422).
-    - **Entrada** (paso 8, a petición del usuario): botón "Mostrar" en los campos de contraseña (conmutador con `aria-pressed`; el campo empieza siempre oculto) y, por eso, la contraseña nueva ya no se pide dos veces (Modern Web Guidance: "Don't double up inputs"). **"¿Has olvidado tu contraseña?"** con `resetPassword` y `confirmResetPassword` de Cognito: código al email verificado; el mensaje no dice si la cuenta existe (`PreventUserExistenceErrors`). Una trampa encontrada por un test: dos formularios en la misma posición de un `? :` comparten los `<input>` si no llevan `key`, y el email acababa en el campo del código.
-    - **Editar un movimiento** queda fuera del paso 6: la etapa no lo pide (pendiente en `docs/estado.md`).
-    - **El método también en los ingresos** (decisión del usuario, 2026-12-07): el modelo lo exige y sirve para los totales por método (cobrar en efectivo o por Bizum cambia el dinero de cada sitio, `docs/producto.md`, 7). En un ingreso se pregunta "Cómo lo recibes" y, por defecto, es transferencia. El "último método usado" sale del último **gasto**. Un método elegido a mano se respeta al cambiar de tipo. Descartado hacerlo opcional en los ingresos: cambiaría contrato, dominio y validación, y se perdería el caso del efectivo cobrado en mano.
-
 ## Consecuencias
 - `make lint` y `make test` incluyen el frontend; `make instalar` hace `npm ci`. `make frontend-dev` arranca la web contra la API de AWS (CORS ya admite `http://localhost:5173`).
 - El hook de calidad pasa ESLint en cada archivo `.ts`/`.tsx` que se edita.
 - El bundle ocupa unos 111 kB comprimido, la mayor parte de Amplify. Aceptable; si crece, se puede cargar Auth por partes.
 - **El doble toque tiene dos defensas.** React desactiva el botón antes del siguiente clic, y el *hook* devuelve la misma promesa si llega otro envío con uno en vuelo. Una prueba de mutación mostró que el test de la pantalla solo probaba la primera: el *hook* tiene sus propios tests.
 - Los tests de las pantallas usan una **API falsa en memoria** (`src/pruebas/apiFalsa.ts`) con idempotencia, bloqueo optimista y filtros como la real. No sustituye a la prueba de extremo a extremo contra AWS.
-- Queda para el paso 7 decidir **Trusted Types** en la CSP: React solo usa `innerHTML` para `dangerouslySetInnerHTML` (prohibido por ESLint) y para crear elementos `<script>` (no lo hacemos), pero hay que probarlo en el navegador.
+- **Riesgo aceptado: abuso de "He olvidado mi contraseña"** (revisión de seguridad de la etapa 4, R5). La petición no necesita sesión y los emails salen del cupo diario pequeño de `COGNITO_DEFAULT`, compartido por toda la cuenta. Alguien que conozca un email podría llenar ese buzón y agotar el cupo del día, y entonces no saldrían invitaciones ni otras recuperaciones. Cognito ya limita estas peticiones por usuario y no hay coste. Si pasa, se espera al día siguiente y se reenvía con `admin-create-user --message-action RESEND`.
+- **Trusted Types**: decidido en el paso 7 (ADR 0014): activado y comprobado en Safari. Restringir además las políticas (`trusted-types 'none'`) queda pendiente en `docs/estado.md` (revisión de seguridad de la etapa 4, R2). *(Texto original de esta viñeta:)* Queda para el paso 7 decidir **Trusted Types** en la CSP: React solo usa `innerHTML` para `dangerouslySetInnerHTML` (prohibido por ESLint) y para crear elementos `<script>` (no lo hacemos), pero hay que probarlo en el navegador.

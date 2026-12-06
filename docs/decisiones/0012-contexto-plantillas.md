@@ -57,4 +57,5 @@ Quedaban por decidir:
 ## Consecuencias
 - Hay **tres copias** de las mismas listas: transacciones, plantillas y `openapi.yaml`. Añadir una categoría obliga a tocar las tres, y los tests lo exigen.
 - `docs/modelo-datos.md` refleja los atributos reales de `TEMPLATE#`. `usos` se añadirá en la etapa 5 con un upcaster que lo ponga a 0.
+- **ADR 0005 garantizado por el código, no por IAM** (revisión de seguridad de la etapa 4, R6): `LeadingKeys` solo limita la PK, así que el rol de plantillas podría escribir un `TX#` bajo `USER#*`. Un test de integración (`test_solo_escribe_items_template`) comprueba que el repositorio solo deja ítems `TEMPLATE#`.
 - La Lambda `finanzas-plantillas-api` (etapa 4, paso 4) necesita su rol con `LeadingKeys` `USER#*` en `finanzas-datos` y `plantillas-api.*` en `finanzas-idempotencia`.
