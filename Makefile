@@ -7,9 +7,12 @@
 #   make test-unit  → solo unitarios (rápidos, sin AWS)
 #   make contratos  → eventos y API contra sus esquemas
 #   make empaquetar → dist/<contexto>.zip para Lambda (CONTEXTO=transacciones por defecto)
+#   make frontend-dev → la web en http://localhost:5173 contra la API de AWS
+# lint y test incluyen el frontend (ESLint, tsc y Vitest); instalar, su npm ci.
 
 PYTHON  ?= python3.13
 BACKEND := backend
+FRONTEND := frontend
 VENV    := $(BACKEND)/.venv
 # Rutas relativas a backend/ (las recetas hacen cd backend).
 BIN     := .venv/bin
@@ -41,7 +44,7 @@ define pytest
 endef
 
 .DEFAULT_GOAL := ayuda
-.PHONY: ayuda instalar bloquear lint test test-unit contratos empaquetar
+.PHONY: ayuda instalar bloquear lint test test-unit contratos empaquetar frontend-dev
 
 ayuda: ## Lista las tareas disponibles
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -55,18 +58,23 @@ $(VENV)/bin/python:
 instalar: $(VENV)/bin/python ## Crea backend/.venv e instala las herramientas desde pylock.toml
 	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --require-hashes -r requirements-pip.txt
 	cd $(BACKEND) && $(BIN)/python -m pip install --quiet -r pylock.toml
+	# npm ci instala exactamente package-lock.json (con sus hashes) y nunca lo cambia.
+	# .npmrc: sin scripts de instalación (ignore-scripts), por la cadena de suministro.
+	cd $(FRONTEND) && npm ci --no-fund
 
 bloquear: $(VENV)/bin/python ## Regenera pylock.toml desde el grupo dev de pyproject.toml
 	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --require-hashes -r requirements-pip.txt
 	cd $(BACKEND) && $(BIN)/python -m pip lock --quiet --group dev -o pylock.toml
 
-lint: ## ruff check + ruff format --check + mypy --strict
+lint: ## ruff + mypy --strict (backend) y ESLint + tsc (frontend)
 	cd $(BACKEND) && $(BIN)/ruff check .
 	cd $(BACKEND) && $(BIN)/ruff format --check .
 	cd $(BACKEND) && $(BIN)/mypy $(CODIGO)
+	cd $(FRONTEND) && npm run --silent lint
 
-test: ## Tests unitarios y de integración
+test: ## Tests unitarios y de integración (backend) y Vitest (frontend)
 	$(call pytest,tests/unit tests/integracion)
+	cd $(FRONTEND) && npm test --silent
 
 test-unit: ## Solo tests unitarios
 	$(call pytest,tests/unit)
@@ -79,3 +87,7 @@ CONTEXTO ?= transacciones
 
 empaquetar: ## Zip reproducible de un contexto en dist/ (CONTEXTO=transacciones)
 	scripts/empaquetar-lambda.sh $(CONTEXTO)
+
+# La configuración sale de AWS en cada arranque (scripts/config-frontend.sh, ADR 0013).
+frontend-dev: ## La web en http://localhost:5173 contra la API de AWS (con la sesión de la CLI)
+	eval "$$(scripts/config-frontend.sh)" && cd $(FRONTEND) && npm run dev

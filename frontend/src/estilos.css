@@ -1,0 +1,106 @@
+/* Estilos mínimos del esqueleto (paso 5). Pensados primero para el móvil: el registro en 5
+   segundos se hace con el teléfono en la mano. Las pantallas de verdad llegan en el paso 6. */
+
+:root {
+  color-scheme: light dark;
+  --texto: light-dark(#1b1b1f, #ececf1);
+  --fondo: light-dark(#ffffff, #121216);
+  --suave: light-dark(#f1f1f4, #1f1f25);
+  --acento: light-dark(#0b6e4f, #4cc79b);
+  --error: light-dark(#b3261e, #ff8a80);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: var(--texto);
+  background: var(--fondo);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#raiz {
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: 1rem;
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
+
+input,
+button {
+  font: inherit;
+  /* Al menos 44 px de alto: un dedo, no un puntero. */
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.5rem;
+}
+
+input {
+  border: 1px solid color-mix(in srgb, var(--texto) 30%, transparent);
+  background: var(--fondo);
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: var(--acento);
+  color: var(--fondo);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+:focus-visible {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cabecera h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.cabecera nav {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cabecera nav button {
+  background: var(--suave);
+  color: var(--texto);
+}
+
+.cabecera nav button[aria-current="page"] {
+  background: var(--acento);
+  color: var(--fondo);
+}
+
+.error {
+  color: var(--error);
+}
+
+.clave-totp {
+  font-size: 1.1rem;
+  letter-spacing: 0.05em;
+  user-select: all;
+}
