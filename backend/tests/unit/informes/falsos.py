@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from compartido.mes import Mes
+from contextos.informes.aplicacion.repositorio_indice_etiquetas import EntradaDeEtiqueta
 from contextos.informes.aplicacion.repositorio_resumenes import ResumenCambiado, ResumenGuardado
 from contextos.informes.dominio.movimiento import Movimiento, Naturaleza, TipoMovimiento
 
@@ -108,3 +109,53 @@ class RelojFalso:
 
     def __call__(self) -> datetime:
         return self.actual
+
+
+@dataclass
+class _Entrada:
+    version: int
+    entrada: EntradaDeEtiqueta | None  # None = lápida
+
+
+class IndiceEnMemoria:
+    def __init__(self) -> None:
+        self.entradas: dict[tuple[str, str, date, str], _Entrada] = {}
+
+    def indexar(
+        self, usuario_id: str, etiqueta: str, movimiento: Movimiento, ahora: datetime
+    ) -> None:
+        clave = (usuario_id, etiqueta, movimiento.fecha, movimiento.id)
+        actual = self.entradas.get(clave)
+        if actual is None or actual.version < movimiento.version:
+            self.entradas[clave] = _Entrada(
+                movimiento.version,
+                EntradaDeEtiqueta(
+                    etiqueta,
+                    movimiento.fecha,
+                    movimiento.id,
+                    movimiento.version,
+                    movimiento.tipo,
+                    movimiento.importe_centimos,
+                ),
+            )
+
+    def desindexar(
+        self,
+        usuario_id: str,
+        etiqueta: str,
+        movimiento: Movimiento,
+        version: int,
+        ahora: datetime,
+        expira_en: datetime,
+    ) -> None:
+        clave = (usuario_id, etiqueta, movimiento.fecha, movimiento.id)
+        actual = self.entradas.get(clave)
+        if actual is None or actual.version <= version:
+            self.entradas[clave] = _Entrada(version, None)
+
+    def con_etiqueta(self, usuario_id: str, etiqueta: str) -> list[EntradaDeEtiqueta]:
+        return [
+            e.entrada
+            for (u, et, _, _), e in sorted(self.entradas.items(), key=lambda par: par[0])
+            if u == usuario_id and et == etiqueta and e.entrada is not None
+        ]

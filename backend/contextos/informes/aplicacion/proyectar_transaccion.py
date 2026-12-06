@@ -6,8 +6,6 @@ Lambda murió entre la copia y el recálculo, el reintento es lo único que lo a
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 from compartido.mes import Mes
 from contextos.informes.aplicacion.cambio_de_transaccion import (
     CambioDeTransaccion,
@@ -15,12 +13,10 @@ from contextos.informes.aplicacion.cambio_de_transaccion import (
     Modificada,
     Registrada,
 )
+from contextos.informes.aplicacion.lapidas import VIDA_DE_UNA_LAPIDA
 from contextos.informes.aplicacion.recalcular_resumen_del_mes import RecalcularResumenDelMes
 from contextos.informes.aplicacion.reloj import Reloj
 from contextos.informes.aplicacion.repositorio_copias import RepositorioDeCopias
-
-# Lo que vive una lápida (ADR 0017): más que cualquier reintento automático de AWS.
-VIDA_DE_UNA_LAPIDA = timedelta(days=30)
 
 
 class ProyectarTransaccion:

@@ -117,3 +117,17 @@ def test_el_error_no_lleva_valores() -> None:
 
     assert "987654" not in str(error.value)
     assert error.value.__cause__ is None
+
+
+@pytest.mark.parametrize("etiqueta", ["con#almohadilla", "Mayúsculas", "-guion", "", "a" * 31, 7])
+def test_una_etiqueta_con_otra_forma_no_vale(etiqueta: object) -> None:
+    """La etiqueta va dentro de la clave TAG#...: un # la rompería."""
+    with pytest.raises(EventoNoValido):
+        leer_cambio(evento(transaccion=transaccion(etiquetas=[etiqueta])))
+
+
+def test_las_etiquetas_con_tildes_y_enes_valen() -> None:
+    _, cambio = leer_cambio(evento(transaccion=transaccion(etiquetas=["año-nuevo", "café"])))
+
+    assert isinstance(cambio, Registrada)
+    assert cambio.transaccion.etiquetas == ("año-nuevo", "café")

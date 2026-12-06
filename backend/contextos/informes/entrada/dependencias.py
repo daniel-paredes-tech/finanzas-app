@@ -12,11 +12,17 @@ from typing import TYPE_CHECKING
 
 import boto3
 
+from contextos.informes.aplicacion.actualizar_indice_de_etiquetas import (
+    ActualizarIndiceDeEtiquetas,
+)
 from contextos.informes.aplicacion.proyectar_transaccion import ProyectarTransaccion
 from contextos.informes.aplicacion.recalcular_resumen_del_mes import RecalcularResumenDelMes
 from contextos.informes.infraestructura.reloj_sistema import ahora_utc
 from contextos.informes.infraestructura.repositorio_copias_dynamodb import (
     RepositorioDeCopiasDynamoDB,
+)
+from contextos.informes.infraestructura.repositorio_indice_etiquetas_dynamodb import (
+    RepositorioDeIndiceDeEtiquetasDynamoDB,
 )
 from contextos.informes.infraestructura.repositorio_resumenes_dynamodb import (
     RepositorioDeResumenesDynamoDB,
@@ -35,6 +41,14 @@ def proyectar_transaccion(
     resumenes = RepositorioDeResumenesDynamoDB(cliente, tabla_datos, correlacion=correlacion)
     recalcular = RecalcularResumenDelMes(resumenes, copias, ahora_utc)
     return ProyectarTransaccion(copias, recalcular, ahora_utc)
+
+
+def actualizar_indice_de_etiquetas(
+    cliente: DynamoDBClient, tabla_datos: str
+) -> ActualizarIndiceDeEtiquetas:
+    return ActualizarIndiceDeEtiquetas(
+        RepositorioDeIndiceDeEtiquetasDynamoDB(cliente, tabla_datos), ahora_utc
+    )
 
 
 def cliente_dynamodb() -> DynamoDBClient:

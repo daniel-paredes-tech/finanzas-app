@@ -19,6 +19,7 @@ from contextos.informes.aplicacion.cambio_de_transaccion import (
     TransaccionRecibida,
 )
 from contextos.informes.dominio.errores import MovimientoInvalido
+from contextos.informes.dominio.etiqueta import validar_etiqueta
 from contextos.informes.dominio.movimiento import Movimiento, Naturaleza, TipoMovimiento
 
 FUENTE = "finanzas.transacciones"
@@ -74,6 +75,9 @@ def _transaccion(detalle: Mapping[str, Any], campo: str) -> TransaccionRecibida:
             metodo_pago=datos["metodoPago"],
             naturaleza=None if naturaleza is None else Naturaleza(naturaleza),
         )
-        return TransaccionRecibida(movimiento, tuple(etiquetas))
+        # Sin repetidas (el contrato ya lo exige) y con la forma que admite la clave TAG#.
+        return TransaccionRecibida(
+            movimiento, tuple(dict.fromkeys(validar_etiqueta(e) for e in etiquetas))
+        )
     except (KeyError, TypeError, ValueError, MovimientoInvalido) as error:
         raise EventoNoValido(f"{campo} no válida ({type(error).__name__}).") from None
