@@ -41,7 +41,11 @@ def repositorio(request: pytest.FixtureRequest) -> RepositorioDeTransacciones:
     if request.param == "memoria":
         return RepositorioEnMemoria()
     cliente: DynamoDBClient = request.getfixturevalue("cliente_dynamodb")
-    return RepositorioDeTransaccionesDynamoDB(cliente, "finanzas-datos-test")
+    # Con un correlationId, como en la Lambda (ADR 0015): los reintentos de la misma escritura
+    # deben seguir reconociéndose como propios.
+    return RepositorioDeTransaccionesDynamoDB(
+        cliente, "finanzas-datos-test", correlacion=lambda: "peticion-1"
+    )
 
 
 def nueva(id_: str = ID, **cambios: object) -> Transaccion:

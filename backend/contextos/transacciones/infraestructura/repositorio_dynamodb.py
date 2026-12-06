@@ -29,6 +29,7 @@ necesita: botocore le pone un `ClientRequestToken` y DynamoDB descarta la repeti
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -71,10 +72,18 @@ class RepositorioDeTransaccionesDynamoDB:
         nombre_tabla: str,
         cadena: CadenaDeUpcasters = CADENA,
         tamano_pagina: int | None = None,
+        correlacion: Callable[[], str | None] = lambda: None,
     ) -> None:
         """`cadena` y `tamano_pagina` solo se cambian en los tests (upcasters de prueba y
-        páginas pequeñas para probar la paginación)."""
+        páginas pequeñas para probar la paginación).
+
+        `correlacion` devuelve el `correlation_id` de la petición en curso (el handler le pasa
+        `logger.get_correlation_id`). Se guarda en cada ítem escrito para que el publicador de
+        eventos lo lleve a los eventos (ADR 0015). Es una función, y no un valor, porque el
+        repositorio se crea una vez por arranque en frío y la petición cambia en cada invocación.
+        """
         self._cliente = cliente
+        self._correlacion = correlacion
         self._tabla = nombre_tabla
         self._cadena = cadena
         self._tamano_pagina = tamano_pagina
@@ -84,7 +93,7 @@ class RepositorioDeTransaccionesDynamoDB:
     # --- Escrituras ----------------------------------------------------------------------
 
     def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
-        item = a_item(usuario_id, transaccion, self._cadena)
+        item = self._a_item(usuario_id, transaccion)
         try:
             self._cliente.put_item(
                 TableName=self._tabla,
@@ -131,7 +140,7 @@ class RepositorioDeTransaccionesDynamoDB:
             raise
 
     def _sustituir(self, usuario_id: str, transaccion: Transaccion, version_esperada: int) -> None:
-        item = a_item(usuario_id, transaccion, self._cadena)
+        item = self._a_item(usuario_id, transaccion)
         try:
             self._cliente.put_item(
                 TableName=self._tabla,
@@ -176,7 +185,7 @@ class RepositorioDeTransaccionesDynamoDB:
                     {
                         "Put": {
                             "TableName": self._tabla,
-                            "Item": self._serializar(a_item(usuario_id, transaccion, self._cadena)),
+                            "Item": self._serializar(self._a_item(usuario_id, transaccion)),
                             "ConditionExpression": "attribute_not_exists(PK)",
                         }
                     },
@@ -238,6 +247,9 @@ class RepositorioDeTransaccionesDynamoDB:
         return transacciones
 
     # --- Utilidades ----------------------------------------------------------------------
+
+    def _a_item(self, usuario_id: str, transaccion: Transaccion) -> dict[str, Any]:
+        return a_item(usuario_id, transaccion, self._cadena, self._correlacion())
 
     def _clave(self, usuario_id: str, fecha: date, id_: str) -> dict[str, Any]:
         return {"PK": {"S": pk(usuario_id)}, "SK": {"S": sk(fecha, id_)}}

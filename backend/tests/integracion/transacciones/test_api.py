@@ -678,3 +678,44 @@ def test_el_arranque_en_frio_registra_las_versiones_de_las_bibliotecas(
     ]
     assert len(arranques) == 1  # solo en el primero
     assert {"boto3", "botocore", "powertools"} <= arranques[0].keys()
+
+
+# --- correlationId en el ítem (ADR 0015) -------------------------------------------------
+
+
+def _correlation_id_guardado(tabla: Table) -> object:
+    items = tabla.scan()["Items"]
+    assert len(items) == 1
+    return items[0].get("correlationId")
+
+
+def test_cada_escritura_guarda_el_correlation_id_de_su_peticion(
+    llamar: Llamar, tabla_datos: Table
+) -> None:
+    """El publicador lleva a los eventos el correlationId del ítem. Cada petición de prueba lleva
+    un requestId (UUID) nuevo: el alta y la edición deben guardar el suyo, distinto."""
+    assert registrar(llamar).status == 201
+    al_crear = _correlation_id_guardado(tabla_datos)
+
+    assert editar(llamar, '"1"', importeCentimos=999).status == 200
+    al_editar = _correlation_id_guardado(tabla_datos)
+
+    assert isinstance(al_crear, str) and len(al_crear) == 36
+    assert isinstance(al_editar, str) and len(al_editar) == 36
+    assert al_crear != al_editar
+
+
+def test_mover_de_fecha_guarda_el_correlation_id(llamar: Llamar, tabla_datos: Table) -> None:
+    assert registrar(llamar).status == 201
+    al_crear = _correlation_id_guardado(tabla_datos)
+
+    assert editar(llamar, '"1"', fecha="2026-11-30").status == 200
+    al_mover = _correlation_id_guardado(tabla_datos)
+
+    assert isinstance(al_mover, str) and al_mover != al_crear
+
+
+def test_el_correlation_id_no_sale_en_la_api(llamar: Llamar) -> None:
+    registrar(llamar)
+
+    assert "correlationId" not in llamar("GET", RUTA).cuerpo
