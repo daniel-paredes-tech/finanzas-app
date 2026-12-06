@@ -41,5 +41,10 @@ class Mes:
     def contiene(self, fecha: date) -> bool:
         return (fecha.year, fecha.month) == (self.anio, self.numero)
 
+    def desplazar(self, meses: int) -> Mes:
+        """El mes `meses` después (o antes, si es negativo): 2026-12 + 1 = 2027-01."""
+        indice = self.anio * 12 + (self.numero - 1) + meses
+        return Mes(indice // 12, indice % 12 + 1)
+
     def __str__(self) -> str:
         return f"{self.anio:04d}-{self.numero:02d}"

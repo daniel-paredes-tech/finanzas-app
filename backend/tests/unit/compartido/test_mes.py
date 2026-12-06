@@ -50,3 +50,23 @@ def test_contiene_una_fecha() -> None:
 
 def test_se_ordena_cronologicamente() -> None:
     assert Mes(2026, 2) < Mes(2026, 11) < Mes(2027, 1)
+
+
+@pytest.mark.parametrize(
+    ("mes", "desplazamiento", "esperado"),
+    [
+        (Mes(2026, 12), 1, Mes(2027, 1)),
+        (Mes(2026, 12), -11, Mes(2026, 1)),
+        (Mes(2026, 12), -12, Mes(2025, 12)),
+        (Mes(2026, 1), -1, Mes(2025, 12)),
+        (Mes(2026, 6), 0, Mes(2026, 6)),
+        (Mes(2026, 3), -23, Mes(2024, 4)),
+    ],
+)
+def test_desplazar(mes: Mes, desplazamiento: int, esperado: Mes) -> None:
+    assert mes.desplazar(desplazamiento) == esperado
+
+
+def test_desplazar_fuera_del_rango_es_un_error() -> None:
+    with pytest.raises(MesInvalido):
+        Mes(1, 1).desplazar(-1)

@@ -10,8 +10,8 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | PUT / DELETE | `/v1/transacciones/{fecha}/{id}` | `If-Match` obligatorio. Si el `PUT` cambia la fecha, la transacción se mueve (ADR 0002) y la respuesta lleva `Location` con la ruta nueva y el `ETag` nuevo |
 | GET / POST | `/v1/plantillas` | `POST` con `Idempotency-Key` |
 | GET / PUT / DELETE | `/v1/plantillas/{id}` | `PUT` y `DELETE` con `If-Match`. El registro en 5 segundos lo compone el frontend: lee la plantilla y llama a `POST /v1/transacciones` con `origen = PLANTILLA` (ADR 0005) |
-| GET | `/v1/informes/resumen?mes=` | Tasa de ahorro, fijos/variables, por categoría y método |
-| GET | `/v1/informes/evolucion?meses=6` | Tasa de ahorro mes a mes |
+| GET | `/v1/informes/resumen?mes=` | Tasa de ahorro (`tasaAhorroPuntosBasicos`, entero: 10000 = 100 %), fijos/variables, por categoría y por método (solo gastos). Un mes sin datos: ceros y `recalculadoEn: null`. ADR 0017 |
+| GET | `/v1/informes/evolucion?hasta=YYYY-MM&meses=6` | Ingresos, gastos y tasa de ahorro de los `meses` (1 a 24) que acaban en `hasta` (obligatorio: el mes local lo sabe el cliente), también los meses sin datos. ADR 0017 |
 | GET | `/v1/informes/proyeccion` | Proyección a fin de mes y cuánto puedo gastar hoy |
 | GET | `/v1/informes/comparativa?mes=` | Frente al mes anterior y a la media de 3 meses |
 | GET | `/v1/informes/etiquetas/{etiqueta}` | |
@@ -41,7 +41,7 @@ El usuario es siempre el claim `sub` (`requestContext.authorizer.jwt.claims.sub`
 CORS limitado al dominio de CloudFront (y `http://localhost:5173` en desarrollo).
 
 ## Cálculos del dominio (funciones puras en `informes/dominio/`)
-- **Tasa de ahorro** = `(ingresos − gastos) / ingresos`; sin ingresos, `null` (nunca dividir entre cero).
+- **Tasa de ahorro** = `(ingresos − gastos) / ingresos`, en **puntos básicos enteros** redondeados (los .5 lejos del cero); sin ingresos, `null` (nunca dividir entre cero). ADR 0017.
 - **Proyección a fin de mes** = gastos fijos del mes (registrados + recurrentes pendientes) + (gastos variables hasta hoy ÷ días transcurridos) × días del mes.
 - **Cuánto puedo gastar hoy** = (ingresos del mes − fijos totales − gastos variables hasta hoy) ÷ días restantes, incluido hoy. Si es negativo, se muestra como aviso.
 - **Media de 3 meses**: solo con los meses que tengan datos; la respuesta indica cuántos meses se usaron.

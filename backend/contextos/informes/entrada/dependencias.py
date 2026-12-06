@@ -15,6 +15,8 @@ import boto3
 from contextos.informes.aplicacion.actualizar_indice_de_etiquetas import (
     ActualizarIndiceDeEtiquetas,
 )
+from contextos.informes.aplicacion.obtener_evolucion import ObtenerEvolucion
+from contextos.informes.aplicacion.obtener_resumen_del_mes import ObtenerResumenDelMes
 from contextos.informes.aplicacion.proyectar_transaccion import ProyectarTransaccion
 from contextos.informes.aplicacion.recalcular_resumen_del_mes import RecalcularResumenDelMes
 from contextos.informes.infraestructura.reloj_sistema import ahora_utc
@@ -49,6 +51,14 @@ def actualizar_indice_de_etiquetas(
     return ActualizarIndiceDeEtiquetas(
         RepositorioDeIndiceDeEtiquetasDynamoDB(cliente, tabla_datos), ahora_utc
     )
+
+
+def consultas(
+    cliente: DynamoDBClient, tabla_datos: str
+) -> tuple[ObtenerResumenDelMes, ObtenerEvolucion]:
+    """Los casos de uso de lectura de la API (solo leen `SUMMARY#`)."""
+    resumenes = RepositorioDeResumenesDynamoDB(cliente, tabla_datos)
+    return ObtenerResumenDelMes(resumenes), ObtenerEvolucion(resumenes)
 
 
 def cliente_dynamodb() -> DynamoDBClient:

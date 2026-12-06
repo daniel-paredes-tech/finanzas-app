@@ -137,6 +137,7 @@ def test_detail_type_y_version_son_los_del_nombre(
 
 DEFINICIONES_COPIADAS = (
     "Mes",
+    "Centimos",
     "IdTransaccion",
     "Fecha",
     "Instante",
@@ -382,3 +383,12 @@ def test_resumen_no_valido(errores_de_evento: Errores, datos: dict[str, Any]) ->
 
 def test_resumen_con_otro_source_no_valido(errores_de_evento: Errores) -> None:
     assert errores_de_evento(RESUMEN, recalculado(resumen(), source="finanzas.transacciones")) != []
+
+
+def test_los_codigos_de_los_desgloses_son_los_de_la_api(
+    esquemas_de_eventos: dict[str, dict[str, Any]], openapi: dict[str, Any]
+) -> None:
+    en_eventos = esquemas_de_eventos[COMUN]["$defs"]["Codigo"]["pattern"]
+    en_api = openapi["components"]["schemas"]["Desglose"]["propertyNames"]["pattern"]
+
+    assert en_eventos == en_api
