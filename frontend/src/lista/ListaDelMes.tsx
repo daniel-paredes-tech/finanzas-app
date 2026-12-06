@@ -1,14 +1,14 @@
 // La lista del mes, de la más reciente a la más antigua, con filtros por etiqueta y método de
-// pago (docs/api.md). Borrar pide confirmación con un <dialog> nativo (Modern Web Guidance: el
-// navegador da el foco, Esc, el fondo inerte y devolver el foco al cerrar).
+// pago (docs/api.md). Borrar pide confirmación (DialogoConfirmacion, un <dialog> nativo).
 //
 // El texto de las personas (nota, etiquetas) se pinta siempre como texto: React lo escapa, y
 // ESLint prohíbe dangerouslySetInnerHTML (revisión de seguridad de la etapa 2, R8).
 
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useState } from "react";
 
 import type { ClienteApi } from "../api/cliente";
 import { ErrorDeApi } from "../api/errores";
+import { DialogoConfirmacion } from "../comun/DialogoConfirmacion";
 import { mensajeDeErrorDeApi } from "../api/mensajes";
 import { eliminar, type FiltrosDelMes, type ListaDeTransacciones, listarMes, type Transaccion } from "../api/transacciones";
 import { type MetodoPago, METODOS_PAGO, nombreDe } from "../dominio/catalogos";
@@ -42,7 +42,6 @@ export function ListaDelMes({ cliente, mesInicial, version = 0 }: Props) {
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [aBorrar, setABorrar] = useState<Transaccion | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const dialogo = useRef<HTMLDialogElement>(null);
 
   const consulta = JSON.stringify([mes, filtros, version, recargas]);
   const datos = resultado?.consulta === consulta ? resultado : { estado: "cargando" as const };
@@ -68,13 +67,6 @@ export function ListaDelMes({ cliente, mesInicial, version = 0 }: Props) {
     };
   }, [cliente, mes, filtros, consulta]);
 
-  // El diálogo se abre con showModal() (modal de verdad), no con el atributo open.
-  useEffect(() => {
-    if (aBorrar !== null && dialogo.current?.open === false) {
-      dialogo.current.showModal();
-    }
-  }, [aBorrar]);
-
   function filtrar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
     const etiqueta = etiquetaEscrita.trim();
@@ -85,12 +77,10 @@ export function ListaDelMes({ cliente, mesInicial, version = 0 }: Props) {
     setFiltros((actuales) => filtrosDe(actuales.etiqueta, valor === "" ? undefined : (valor as MetodoPago)));
   }
 
-  async function alCerrarDialogo() {
-    const decision = dialogo.current?.returnValue ?? "";
-    if (dialogo.current) dialogo.current.returnValue = ""; // Esc no pone valor: que no quede el anterior
+  async function decidirBorrado(confirmado: boolean) {
     const transaccion = aBorrar;
     setABorrar(null);
-    if (decision !== "borrar" || transaccion === null) return;
+    if (!confirmado || transaccion === null) return;
     try {
       await eliminar(cliente, transaccion);
       setAviso(`Borrado: ${nombreDe(transaccion.categoria)} ${formatearImporte(transaccion.importeCentimos)}`);
@@ -188,23 +178,15 @@ export function ListaDelMes({ cliente, mesInicial, version = 0 }: Props) {
         </>
       )}
 
-      <dialog ref={dialogo} aria-labelledby="titulo-borrar" onClose={() => void alCerrarDialogo()}>
-        <h1 id="titulo-borrar">¿Borrar este movimiento?</h1>
-        {aBorrar && (
-          <p>
-            {nombreDe(aBorrar.categoria)} · {formatearImporte(aBorrar.importeCentimos)} · {fechaCorta(aBorrar.fecha)}
-          </p>
-        )}
-        <div className="acciones">
-          {/* El foco empieza en la acción segura (Modern Web Guidance). */}
-          <button type="button" className="secundario" autoFocus onClick={() => dialogo.current?.close("cancelar")}>
-            Cancelar
-          </button>
-          <button type="button" onClick={() => dialogo.current?.close("borrar")}>
-            Borrar
-          </button>
-        </div>
-      </dialog>
+      <DialogoConfirmacion
+        abierto={aBorrar !== null}
+        titulo="¿Borrar este movimiento?"
+        detalle={
+          aBorrar && `${nombreDe(aBorrar.categoria)} · ${formatearImporte(aBorrar.importeCentimos)} · ${fechaCorta(aBorrar.fecha)}`
+        }
+        accion="Borrar"
+        alDecidir={(confirmado) => void decidirBorrado(confirmado)}
+      />
     </section>
   );
 }

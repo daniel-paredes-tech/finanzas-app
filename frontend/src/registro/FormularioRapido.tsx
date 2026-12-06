@@ -21,6 +21,7 @@ import {
   type Tipo,
 } from "../dominio/catalogos";
 import { importeParaEditar, leerImporte } from "../dominio/dinero";
+import { leerEtiquetas } from "../dominio/etiquetas";
 import { useEnvioIdempotente } from "./useEnvioIdempotente";
 
 interface Valores {
@@ -67,14 +68,6 @@ function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla
     etiquetas: plantilla?.etiquetas.join(", ") ?? "",
     nota: "",
   };
-}
-
-/** "viaje, Cena " → ["viaje", "Cena"]. La API las normaliza y valida. */
-export function leerEtiquetas(texto: string): string[] {
-  return texto
-    .split(",")
-    .map((e) => e.trim())
-    .filter((e) => e !== "");
 }
 
 export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, alRegistrar, alCancelar }: Props) {
