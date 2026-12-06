@@ -95,6 +95,16 @@ describe("PantallaPlantillas", () => {
     expect(api.plantillas).toHaveLength(1);
   });
 
+  it("en una plantilla de ingreso pregunta cómo se recibe, por defecto transferencia", async () => {
+    preparar();
+    await userEvent.click(await screen.findByRole("button", { name: "Nueva plantilla" }));
+
+    await userEvent.click(screen.getByRole("radio", { name: "Ingreso" }));
+
+    const metodo = screen.getByLabelText("Cómo lo recibes");
+    expect(within(metodo).getByRole("option", { name: "Transferencia (por defecto)" })).toBeInTheDocument();
+  });
+
   it("sin nombre o con un orden raro, lo dice y no envía", async () => {
     const api = preparar();
     await userEvent.click(await screen.findByRole("button", { name: "Nueva plantilla" }));

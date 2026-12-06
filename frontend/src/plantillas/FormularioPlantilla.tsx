@@ -14,6 +14,7 @@ import { crearPlantilla, type DatosPlantilla, editarPlantilla, type Plantilla } 
 import {
   type Categoria,
   categoriasDe,
+  etiquetaDelMetodo,
   type MetodoPago,
   METODOS_PAGO,
   type NaturalezaGasto,
@@ -236,7 +237,7 @@ export function FormularioPlantilla({ cliente, plantilla, ordenSugerido = 0, alG
       </select>
       {mensaje("categoria")}
 
-      <label htmlFor={id("metodo")}>Método de pago</label>
+      <label htmlFor={id("metodo")}>{etiquetaDelMetodo(valores.tipo)}</label>
       <select
         id={id("metodo")}
         value={valores.metodoPago}
@@ -244,7 +245,7 @@ export function FormularioPlantilla({ cliente, plantilla, ordenSugerido = 0, alG
           cambiar("metodoPago", e.target.value as MetodoPago | "");
         }}
       >
-        <option value="">El último que uses</option>
+        <option value="">{valores.tipo === "GASTO" ? "El último que uses" : "Transferencia (por defecto)"}</option>
         {METODOS_PAGO.map((m) => (
           <option key={m.valor} value={m.valor}>
             {m.nombre}

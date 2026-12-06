@@ -148,13 +148,11 @@
 ## Pendiente
 - **Etapa 4:**
   - **Antes de las invitaciones:** bajar la contraseña temporal de 7 a 2-3 días (seguridad, revisión de la etapa 3). `update-user-pool` **sustituye toda la configuración del pool**: leerla antes con `describe-user-pool` y reenviarla entera. Si caduca: `admin-create-user --message-action RESEND`.
-  - Amplify guarda los tokens en `localStorage` por defecto (al alcance de un XSS): decidir dónde guardarlos (p. ej. `sessionStorage`). Un access token robado permite activar TOTP ajeno o `DeleteUser` (ADR 0011).
   - **Usuario del propietario** (movido desde la etapa 3): crearlo con invitación y entrar desde la web (`docs/etapas.md`, etapa 4, paso 6).
-  - MFA opcional (etapa 3): pantalla para activar TOTP en la cuenta propia (Amplify `setUpTOTP`) y atender el reto del código al iniciar sesión.
-  - Cliente:
-    - Ante un 412 o un 404 tras un reintento, releer con `GET` y comparar antes de mostrar un error (ADR 0009).
-    - Pintar la nota siempre como texto, nunca con `innerHTML` (seguridad, R8).
-    - Añadir el dominio de CloudFront a CORS.
+  - MFA: la pantalla y el reto ya existen (paso 5); falta probarlos con la cuenta propia (paso 8).
+  - **Editar un movimiento** desde la lista (fuera del paso 6 por decisión del usuario: la etapa no lo pide).
+  - Añadir el dominio de CloudFront a CORS (paso 7).
+  - *(Hechos en los pasos 5 y 6: tokens en `sessionStorage` (ADR 0013); relectura tras 412/404 en un reintento; la nota siempre como texto, con ESLint que prohíbe `innerHTML` y un test.)*
 - **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
 - **Antes de la etapa 5:**
   - Decidir (ADR 0006 o uno nuevo) **quién aplica los upcasters a ítems de otro contexto**: el publicador lee `TX#`/`SUMMARY#` y una migración puede reescribir `TX#`. Opciones: cadena pública del contexto dueño importable solo por `plataforma` y `migraciones/`, o el publicador emite `schemaVersion` y la conversión va en el contrato. Añadir a `modelo-datos.md` que las migraciones son una excepción aceptada a "solo el dueño escribe" (arquitectura, R3).
@@ -201,4 +199,5 @@ Avance:
 - Paso 4 hecho (2026-12-07): transacciones redesplegada (`mzT9…`); Lambda `finanzas-plantillas-api` con su grupo de logs, rol (simulador: solo `plantillas-api.*` y `USER#*`), integración `v8bgh18`, permiso y 5 rutas creadas ya con el authorizer. E2E: transacciones 0 fallos; plantillas 40/40 dos veces, con el doble toque (dos POST a la vez: una sola transacción). Utilidades E2E comunes en `scripts/lib/pruebas-e2e.sh`.
 - Aprendido en el paso 4: el bash de macOS (3.2) confunde el `)` de un `case` dentro de `$(...)` con el cierre de la sustitución; el guardián también analiza el contenido de los heredocs (archivos con `aws` partido en líneas: escribirlos con la herramienta de escritura).
 - Paso 5 hecho (2026-12-07): `frontend/` con React 19, Vite 8, TypeScript 5.9 (la 7 no la admiten typescript-eslint ni openapi-typescript), ESLint estricto, Vitest (66 tests), cliente tipado desde el contrato, reintentos con la misma clave y relectura tras 412, Amplify Auth con tokens en `sessionStorage`, entrada con nueva contraseña y TOTP, activar MFA. `scripts/config-frontend.sh` y `make frontend-dev`. ADR 0013.
-- Siguiente: paso 6 (pantallas: plantillas, formulario rápido, lista del mes).
+- Paso 6 hecho (2026-12-07): Inicio (plantillas con un toque y doble toque sin duplicar, formulario rápido, aviso con Deshacer, lista del mes con filtros y borrado con `<dialog>`), gestión de plantillas, 137 tests de Vitest. ADR 0013 ampliado.
+- Siguiente: paso 7 (S3 + CloudFront con OAC, CSP, `deploy-frontend.sh`, CORS).

@@ -122,7 +122,8 @@ export function PantallaPlantillas({ cliente }: Props) {
               <span className="categoria">{p.nombre}</span>
               <span className="importe">{p.importeCentimos === null ? "sin importe" : formatearImporte(p.importeCentimos)}</span>
               <span className="detalle">
-                {nombreDe(p.categoria)} · {p.metodoPago === null ? "último método usado" : nombreDe(p.metodoPago)}
+                {nombreDe(p.categoria)} ·{" "}
+                {p.metodoPago !== null ? nombreDe(p.metodoPago) : p.tipo === "GASTO" ? "último método usado" : "transferencia"}
                 {p.etiquetas.map((e) => ` #${e}`).join("")}
               </span>
               <span className="acciones">

@@ -14,6 +14,7 @@ import { registrar, type Transaccion, type TransaccionNueva } from "../api/trans
 import {
   type Categoria,
   categoriasDe,
+  etiquetaDelMetodo,
   type MetodoPago,
   METODOS_PAGO,
   type NaturalezaGasto,
@@ -21,6 +22,7 @@ import {
   type Tipo,
 } from "../dominio/catalogos";
 import { importeParaEditar, leerImporte } from "../dominio/dinero";
+import { metodoParaTipo } from "../dominio/desdePlantilla";
 import { leerEtiquetas } from "../dominio/etiquetas";
 import { useEnvioIdempotente } from "./useEnvioIdempotente";
 
@@ -62,7 +64,7 @@ function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla
     importe: plantilla?.importeCentimos == null ? "" : importeParaEditar(plantilla.importeCentimos),
     tipo: plantilla?.tipo ?? "GASTO",
     categoria: plantilla?.categoria ?? "ALIMENTACION",
-    metodoPago: plantilla?.metodoPago ?? metodo,
+    metodoPago: plantilla?.metodoPago ?? metodoParaTipo(plantilla?.tipo ?? "GASTO", metodo),
     naturalezaGasto: plantilla?.naturalezaGasto ?? "VARIABLE",
     fecha: hoy,
     etiquetas: plantilla?.etiquetas.join(", ") ?? "",
@@ -75,6 +77,8 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
   const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, plantilla));
   const [errores, setErrores] = useState<Partial<Record<keyof Valores, string>>>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  // Un método elegido a mano se respeta al cambiar de tipo; si no, se propone el del tipo.
+  const [metodoElegido, setMetodoElegido] = useState(plantilla?.metodoPago != null);
   const { enviar, enviando } = useEnvioIdempotente<Transaccion>();
 
   function cambiar<K extends keyof Valores>(campo: K, valor: Valores[K]) {
@@ -83,6 +87,9 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
       // Al cambiar de tipo, la categoría tiene que ser del tipo nuevo.
       if (campo === "tipo" && !categoriasDe(nuevos.tipo).some((c) => c.valor === nuevos.categoria)) {
         nuevos.categoria = categoriasDe(nuevos.tipo)[0]?.valor ?? nuevos.categoria;
+      }
+      if (campo === "tipo" && !metodoElegido) {
+        nuevos.metodoPago = metodoParaTipo(nuevos.tipo, metodoPorDefecto);
       }
       return nuevos;
     });
@@ -199,11 +206,12 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
       </select>
       {mensaje("categoria")}
 
-      <label htmlFor={id("metodo")}>Método de pago</label>
+      <label htmlFor={id("metodo")}>{etiquetaDelMetodo(valores.tipo)}</label>
       <select
         id={id("metodo")}
         value={valores.metodoPago}
         onChange={(e) => {
+          setMetodoElegido(true);
           cambiar("metodoPago", e.target.value as MetodoPago);
         }}
       >

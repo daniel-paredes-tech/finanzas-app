@@ -68,6 +68,18 @@ export const LISTAS_COMPLETAS: [
   Completa<NaturalezaGasto, typeof NATURALEZAS>,
 ] = [true, true, true, true];
 
+/**
+ * El método también se guarda en los ingresos: cobrar en efectivo o por Bizum cambia el dinero
+ * que tienes en cada sitio (totales por método, docs/producto.md, 7). Pero en un ingreso no se
+ * "paga": se pregunta cómo se recibe.
+ */
+export function etiquetaDelMetodo(tipo: Tipo): string {
+  return tipo === "GASTO" ? "Método de pago" : "Cómo lo recibes";
+}
+
+/** Un ingreso, por defecto, llega por transferencia (una nómina casi siempre). */
+export const METODO_INGRESO_POR_DEFECTO: MetodoPago = "TRANSFERENCIA";
+
 export function categoriasDe(tipo: Tipo): readonly Opcion<Categoria>[] {
   return tipo === "GASTO" ? CATEGORIAS_GASTO : CATEGORIAS_INGRESO;
 }

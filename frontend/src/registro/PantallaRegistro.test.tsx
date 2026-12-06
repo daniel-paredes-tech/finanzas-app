@@ -245,17 +245,34 @@ describe("formulario rápido", () => {
     expect(api.peticionesA("POST", POST_TX)).toHaveLength(0);
   });
 
-  it("un ingreso no lleva naturaleza y cambia las categorías", async () => {
-    const api = preparar([]);
+  it("un ingreso: sin naturaleza, sus categorías y 'Cómo lo recibes' por transferencia", async () => {
+    const api = preparar([], [transaccionDelMes("BIZUM")]);
 
-    await userEvent.click(await screen.findByRole("radio", { name: "Ingreso" }));
+    expect(await screen.findByLabelText("Método de pago")).toHaveValue("BIZUM");
+    await userEvent.click(screen.getByRole("radio", { name: "Ingreso" }));
     expect(screen.queryByRole("radio", { name: "Variable" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Categoría")).toHaveValue("NOMINA");
+    expect(screen.getByLabelText("Cómo lo recibes")).toHaveValue("TRANSFERENCIA");
     await userEvent.type(screen.getByLabelText("Importe (€)"), "1800");
     await userEvent.click(screen.getByRole("button", { name: "Registrar" }));
 
     await avisos().findByText(/Registrado/);
-    expect(cuerpos(api)[0]).toMatchObject({ tipo: "INGRESO", categoria: "NOMINA", naturalezaGasto: null });
+    expect(cuerpos(api)[0]).toMatchObject({
+      tipo: "INGRESO",
+      categoria: "NOMINA",
+      naturalezaGasto: null,
+      metodoPago: "TRANSFERENCIA",
+    });
+  });
+
+  it("un método elegido a mano se respeta al cambiar entre gasto e ingreso", async () => {
+    preparar([]);
+
+    await userEvent.selectOptions(await screen.findByLabelText("Método de pago"), "EFECTIVO");
+    await userEvent.click(screen.getByRole("radio", { name: "Ingreso" }));
+    expect(screen.getByLabelText("Cómo lo recibes")).toHaveValue("EFECTIVO");
+    await userEvent.click(screen.getByRole("radio", { name: "Gasto" }));
+    expect(screen.getByLabelText("Método de pago")).toHaveValue("EFECTIVO");
   });
 
   it("los errores de validación de la API van a su campo", async () => {

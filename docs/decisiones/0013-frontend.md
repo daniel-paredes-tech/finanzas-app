@@ -61,11 +61,22 @@ La etapa 4 trae la web: el "registro en 5 segundos" desde el móvil. `docs/arqui
 - **Tokens en memoria** (sin almacenamiento): lo más seguro, pero obliga a entrar en cada recarga, y en el móvil la pestaña se recarga a menudo.
 - **Tokens en una cookie `HttpOnly`:** fuera del alcance de un XSS, pero exige un backend que haga de intermediario con Cognito (un BFF) o el login gestionado con dominio propio, que está prohibido (Route 53).
 - **Commitear `esquema.d.ts`:** se vería el cambio de tipos en cada PR, pero puede desfasarse del contrato si alguien olvida regenerarlo.
-- **Un router (`react-router`):** tres pantallas no lo justifican todavía. Se valorará en el paso 6.
+- **Un router (`react-router`):** tres vistas (Inicio, Plantillas, Mi cuenta) se cambian con estado. Sin rutas, CloudFront tampoco tiene que reescribir ninguna (paso 7). Se valorará si la web crece.
+- **Un "toast" flotante para el aviso de registro:** Modern Web Guidance desaconseja los toasts por lo difícil que es hacerlos accesibles y propone un aviso en línea. Se usa una región fija con `aria-live`, que se queda hasta cerrarla o hasta el siguiente aviso. "Deshacer" es un atajo de algo que también se puede hacer desde la lista (borrar).
 - **MSW para simular la API en los tests:** con `fetch` inyectable, un `fetch` falso de 50 líneas basta y no añade otra dependencia.
+
+10. **Pantallas del paso 6:**
+    - **Inicio:** botones de plantilla (un toque registra con `origen = PLANTILLA`; sin importe, abre el formulario relleno), formulario rápido (hoy, variable y el último método usado del mes) y lista del mes (filtros por etiqueta y método, aviso de `truncado`, borrar con confirmación).
+    - **Plantillas:** crear (idempotente), editar (`If-Match`) y borrar; con 30, no deja crear otra.
+    - **Confirmaciones** con `<dialog>` nativo y `showModal()`: el navegador da el foco, `Esc`, el fondo inerte y devuelve el foco; el foco empieza en "Cancelar".
+    - **El envío idempotente** (`useEnvioIdempotente`) conserva `id` y clave tras un fallo de red (repetir no duplica) y prepara otros tras una respuesta de error (corregir y reenviar no choca con un 422).
+    - **Editar un movimiento** queda fuera del paso 6: la etapa no lo pide (pendiente en `docs/estado.md`).
+    - **El método también en los ingresos** (decisión del usuario, 2026-12-07): el modelo lo exige y sirve para los totales por método (cobrar en efectivo o por Bizum cambia el dinero de cada sitio, `docs/producto.md`, 7). En un ingreso se pregunta "Cómo lo recibes" y, por defecto, es transferencia. El "último método usado" sale del último **gasto**. Un método elegido a mano se respeta al cambiar de tipo. Descartado hacerlo opcional en los ingresos: cambiaría contrato, dominio y validación, y se perdería el caso del efectivo cobrado en mano.
 
 ## Consecuencias
 - `make lint` y `make test` incluyen el frontend; `make instalar` hace `npm ci`. `make frontend-dev` arranca la web contra la API de AWS (CORS ya admite `http://localhost:5173`).
 - El hook de calidad pasa ESLint en cada archivo `.ts`/`.tsx` que se edita.
 - El bundle ocupa unos 111 kB comprimido, la mayor parte de Amplify. Aceptable; si crece, se puede cargar Auth por partes.
+- **El doble toque tiene dos defensas.** React desactiva el botón antes del siguiente clic, y el *hook* devuelve la misma promesa si llega otro envío con uno en vuelo. Una prueba de mutación mostró que el test de la pantalla solo probaba la primera: el *hook* tiene sus propios tests.
+- Los tests de las pantallas usan una **API falsa en memoria** (`src/pruebas/apiFalsa.ts`) con idempotencia, bloqueo optimista y filtros como la real. No sustituye a la prueba de extremo a extremo contra AWS.
 - Queda para el paso 7 decidir **Trusted Types** en la CSP: React solo usa `innerHTML` para `dangerouslySetInnerHTML` (prohibido por ESLint) y para crear elementos `<script>` (no lo hacemos), pero hay que probarlo en el navegador.
