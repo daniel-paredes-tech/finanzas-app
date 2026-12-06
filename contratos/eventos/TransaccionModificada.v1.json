@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:eventos:TransaccionModificada:v1",
+  "title": "TransaccionModificada v1",
+  "description": "Se ha editado una transacción sin cambiar su fecha: MODIFY de un ítem TX#. `antes` y `despues` tienen el mismo `id` y la misma `fecha` (lo comprueba el test del traductor, no este esquema). Describe el evento tal como lo recibe un consumidor de EventBridge: los demás campos de la envoltura de EventBridge (id, time, account...) no se fijan. Lo publica finanzas-publicador-eventos con el traductor de transacciones (ADR 0015).",
+  "type": "object",
+  "required": [
+    "source",
+    "detail-type",
+    "detail"
+  ],
+  "properties": {
+    "source": {
+      "const": "finanzas.transacciones"
+    },
+    "detail-type": {
+      "const": "TransaccionModificada"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Envoltura"
+        }
+      ],
+      "required": [
+        "antes",
+        "despues"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "antes": {
+          "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Transaccion"
+        },
+        "despues": {
+          "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Transaccion"
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -22,3 +22,10 @@ Cómo se rellena la envoltura (ADR 0015):
 **Cambio de fecha** (ADR 0002): no hay un evento propio. Llegan `TransaccionEliminada` (fecha vieja) y `TransaccionRegistrada` (fecha nueva). Como las proyecciones **se recalculan**, cada una recalcula su mes y los dos resúmenes quedan bien aunque los eventos lleguen desordenados o repetidos.
 
 Cada esquema vive en `contratos/eventos/<Evento>.v<N>.json`, y hay un **test de contrato** que valida productor y consumidores contra él.
+
+**Forma de los esquemas** (etapa 5, bloque A):
+- Cada esquema describe el evento **tal como lo recibe un consumidor de EventBridge**: `source` y `detail-type` fijos (`const`) y el `detail`. Los demás campos que añade EventBridge (`id`, `time`, `account`...) no se fijan.
+- Lo común (envoltura, transacción, listas) está en `contratos/eventos/comun.v1.json`. Las listas y formatos repiten los de `openapi.yaml`, y `tests/contratos/test_eventos.py` exige que sean iguales.
+- El `detail` está **cerrado** (`unevaluatedProperties: false`): añadir un campo obliga a sacar una versión nueva del evento, así que ningún dato sale por el bus sin querer.
+- **La `nota` no viaja en los eventos** (lo mínimo, `docs/producto.md`, "Privacidad"): ningún consumidor la necesita. Tampoco `creadoEn`, `actualizadoEn` ni `correlationId` dentro de la transacción (el `correlationId` va en la envoltura).
+- El esquema de `ResumenMensualRecalculado` se escribe en el bloque C, con el modelo del `SUMMARY` (ADR 0017).

@@ -189,7 +189,7 @@
   - ~~`correlationId` en los eventos~~ → **ADR 0015** (atributo opcional en el `TX#`, sin upcaster; en un `REMOVE`, el de la última escritura).
   - ~~Publicador: permiso solo sobre el stream y sin imágenes en los logs~~ → **ADR 0015**, a cumplir al crear el rol (bloque D).
 - **Etapa 5 (en curso), aún por hacer:**
-  - Los contratos de los eventos de transacción, con `origen` y `origenId` desde la v1 (bloque A).
+  - ~~Los contratos de los eventos de transacción, con `origen` y `origenId` desde la v1~~ → **bloque A hecho** (`contratos/eventos/`, `tests/contratos/test_eventos.py`, 64 tests con 8 mutaciones detectadas). `ResumenMensualRecalculado` pasa al bloque C.
   - Cada Lambda nueva que use idempotencia: su propio prefijo fijo (`key_prefix`) y su `LeadingKeys` en `finanzas-idempotencia`.
   - Los techos de capacidad ya están puestos (etapa 2). Revisar si bastan cuando el stream empiece a generar escrituras.
   - `make lint`: `plataforma/` en las reglas TID251 y `mypy_boto3_events`/`mypy_boto3_sqs` en `banned-api` (ADR 0015).
