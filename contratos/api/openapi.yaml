@@ -245,7 +245,9 @@ paths:
       summary: Lista las plantillas del usuario, por `orden` (y por nombre a igual orden).
       responses:
         "200":
-          description: Las plantillas (como mucho 30; puede ser una lista vacía).
+          description: |
+            Las plantillas (puede ser una lista vacía). El límite de 30 es blando (ADR 0012):
+            dos altas a la vez podrían dejar alguna más, así que se leen como mucho 40.
           content:
             application/json:
               schema:
@@ -992,7 +994,7 @@ components:
       properties:
         plantillas:
           type: array
-          maxItems: 30
+          maxItems: 40
           items:
             $ref: "#/components/schemas/Plantilla"
 

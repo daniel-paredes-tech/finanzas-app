@@ -436,10 +436,13 @@ def test_rechaza_una_plantilla_de_respuesta_invalida(
     assert errores_de_esquema("Plantilla", cuerpo), caso
 
 
-def test_como_mucho_30_plantillas(errores_de_esquema: Errores) -> None:
-    lista = {"plantillas": [plantilla_respuesta()] * 31}
+def test_el_listado_de_plantillas_tiene_el_tope_de_lectura(errores_de_esquema: Errores) -> None:
+    # 40 y no 30: el límite de altas es blando (ADR 0012) y el listado deja margen.
+    def lista(n: int) -> dict[str, Any]:
+        return {"plantillas": [plantilla_respuesta()] * n}
 
-    assert errores_de_esquema("ListaDePlantillas", lista)
+    assert errores_de_esquema("ListaDePlantillas", lista(40)) == []
+    assert errores_de_esquema("ListaDePlantillas", lista(41))
 
 
 def test_problema_de_limite_alcanzado(errores_de_esquema: Errores) -> None:

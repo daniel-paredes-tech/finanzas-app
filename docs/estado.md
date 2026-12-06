@@ -195,3 +195,6 @@ Pasos:
 9. Prueba de extremo a extremo (criterio de "terminado" de `docs/etapas.md`).
 
 ADRs: 0005 (decidir), 0012 (plantillas), 0013 (frontend), 0014 (hosting); actualizar 0008/0009 y 0011.
+
+Avance:
+- Pasos 0 a 3 hechos (ADR 0005, contrato, transacciones con origen y tope, `compartido/peticion_http.py` y `texto.py`, contexto plantillas y ADR 0012). Siguiente: paso 4 (recursos AWS de plantillas).

@@ -9,7 +9,7 @@ Todos los ítems llevan: `tipoEntidad`, `schemaVersion`, `creadoEn`, `actualizad
 |---|---|---|---|---|
 | Perfil | transacciones | `USER#<sub>` | `PROFILE` | nombre, email, moneda, metodoPagoPorDefecto |
 | Transacción | transacciones | `USER#<sub>` | `TX#<YYYY-MM-DD>#<id>` | id, fecha (repiten las de la SK: un ítem en que no coinciden es corrupto), tipo (`INGRESO`/`GASTO`), importeCentimos (entero), moneda (`EUR`), categoria, metodoPago, naturalezaGasto (`FIJO`/`VARIABLE`, solo en gastos), etiquetas (lista), nota (opcional), origen (`MANUAL`/`PLANTILLA`/`RECURRENTE`/`TICKET`/`IMPORTACION`). origenId (el ID de la plantilla, del recurrente, del ticket o de la importación; ausente en `MANUAL`; no se edita, ADR 0005). Los atributos sin valor no se guardan |
-| Plantilla | plantillas | `USER#<sub>` | `TEMPLATE#<id>` | nombre, tipo, importeCentimos, categoria, metodoPago, naturalezaGasto, etiquetas, orden, usos |
+| Plantilla | plantillas | `USER#<sub>` | `TEMPLATE#<id>` | id (UUID v4 del cliente), nombre (1 a 40, una línea), tipo, categoria, etiquetas (lista), orden (0 a 999). importeCentimos con moneda, metodoPago y naturalezaGasto solo si tienen valor (los dos primeros son opcionales). Como mucho 30 por usuario (límite blando). `usos` llegará en la etapa 5. ADR 0012 |
 | Resumen mensual | informes (`proyector-resumen`) | `USER#<sub>` | `SUMMARY#<YYYY-MM>` | ingresos, gastos, fijos, variables, porCategoria (mapa), porMetodoPago (mapa), tasaAhorro, numTransacciones, recalculadoEn |
 | Índice de etiqueta | informes (`proyector-etiquetas`) | `USER#<sub>` | `TAG#<etiqueta>#<YYYY-MM-DD>#<id>` | importeCentimos, tipo |
 | Presupuesto | presupuestos | `USER#<sub>` | `BUDGET#<categoria>` | limiteMensualCentimos, ultimoAvisoMes |
