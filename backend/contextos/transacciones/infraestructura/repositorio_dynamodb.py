@@ -30,7 +30,7 @@ necesita: botocore le pone un `ClientRequestToken` y DynamoDB descarta la repeti
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
@@ -38,6 +38,7 @@ from botocore.exceptions import ClientError
 
 from compartido.mes import Mes
 from compartido.upcasters import CadenaDeUpcasters
+from contextos.transacciones.aplicacion.repositorio import ResultadoDeSolicitud
 from contextos.transacciones.dominio.errores import (
     TransaccionNoEncontrada,
     TransaccionYaExiste,
@@ -122,7 +123,18 @@ class RepositorioDeTransaccionesDynamoDB:
         else:
             self._mover(usuario_id, fecha_anterior, transaccion, version_esperada)
 
-    def eliminar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+    def eliminar(
+        self,
+        usuario_id: str,
+        fecha: date,
+        id_: str,
+        version_esperada: int,
+        *,
+        dejar_marca: bool = False,
+    ) -> None:
+        if dejar_marca:
+            self._eliminar_con_marca(usuario_id, fecha, id_, version_esperada)
+            return
         try:
             self._cliente.delete_item(
                 TableName=self._tabla,
@@ -138,6 +150,80 @@ class RepositorioDeTransaccionesDynamoDB:
             if _codigo(error) == _CONFLICTO_DE_TRANSACCION:
                 raise VersionDistinta() from error
             raise
+
+    def _eliminar_con_marca(
+        self, usuario_id: str, fecha: date, id_: str, version_esperada: int
+    ) -> None:
+        """Delete del TX# y Put de la marca TXBORRADA# en una sola transacción (ADR 0020, D4)."""
+        try:
+            self._cliente.transact_write_items(
+                TransactItems=[
+                    {
+                        "Delete": {
+                            "TableName": self._tabla,
+                            "Key": self._clave(usuario_id, fecha, id_),
+                            "ConditionExpression": _CONDICION_VERSION,
+                            "ExpressionAttributeNames": _NOMBRES_VERSION,
+                            "ExpressionAttributeValues": {
+                                ":esperada": {"N": str(version_esperada)}
+                            },
+                            "ReturnValuesOnConditionCheckFailure": "ALL_OLD",
+                        }
+                    },
+                    {
+                        "Put": {
+                            "TableName": self._tabla,
+                            "Item": self._serializar(_marca_de_borrado(usuario_id, id_)),
+                        }
+                    },
+                ]
+            )
+        except ClientError as error:
+            if _codigo(error) != _TRANSACCION_CANCELADA:
+                raise
+            motivos = error.response.get("CancellationReasons", [])
+            codigos = [motivo.get("Code") for motivo in motivos]
+            if "TransactionConflict" in codigos:
+                raise VersionDistinta() from error
+            if codigos[:1] == ["ConditionalCheckFailed"]:
+                raise _no_encontrada_o_version_distinta(motivos[0].get("Item")) from error
+            raise
+
+    def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
+        """Put del TX# si no existe + ConditionCheck de que no hay marca, juntos (ADR 0020)."""
+        try:
+            self._cliente.transact_write_items(
+                TransactItems=[
+                    {
+                        "Put": {
+                            "TableName": self._tabla,
+                            "Item": self._serializar(self._a_item(usuario_id, transaccion)),
+                            "ConditionExpression": "attribute_not_exists(PK)",
+                        }
+                    },
+                    {
+                        "ConditionCheck": {
+                            "TableName": self._tabla,
+                            "Key": {
+                                "PK": {"S": pk(usuario_id)},
+                                "SK": {"S": f"{PREFIJO_MARCA}{transaccion.id}"},
+                            },
+                            "ConditionExpression": "attribute_not_exists(PK)",
+                        }
+                    },
+                ]
+            )
+        except ClientError as error:
+            if _codigo(error) != _TRANSACCION_CANCELADA:
+                raise
+            codigos = [m.get("Code") for m in error.response.get("CancellationReasons", [])]
+            # La marca gana: aunque el TX# también exista (no debería), lo borrado no vuelve.
+            if codigos[1:2] == ["ConditionalCheckFailed"]:
+                return ResultadoDeSolicitud.BORRADA_A_PROPOSITO
+            if codigos[:1] == ["ConditionalCheckFailed"]:
+                return ResultadoDeSolicitud.YA_EXISTIA
+            raise
+        return ResultadoDeSolicitud.CREADA
 
     def _sustituir(self, usuario_id: str, transaccion: Transaccion, version_esperada: int) -> None:
         item = self._a_item(usuario_id, transaccion)
@@ -267,6 +353,22 @@ class RepositorioDeTransaccionesDynamoDB:
         de DynamoDB no importa.
         """
         return isinstance(devuelto, dict) and self._deserializar(devuelto) == item
+
+
+PREFIJO_MARCA = "TXBORRADA#"
+
+
+def _marca_de_borrado(usuario_id: str, id_: str) -> dict[str, Any]:
+    """Marca permanente de un ID determinista borrado a propósito (ADR 0020, D4). No es un
+    `tipoEntidad` del filtro de Streams: no produce ningún evento."""
+    return {
+        "PK": pk(usuario_id),
+        "SK": f"{PREFIJO_MARCA}{id_}",
+        "tipoEntidad": "TransaccionBorrada",
+        "schemaVersion": 1,
+        "id": id_,
+        "borradaEn": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
 
 
 def _codigo(error: ClientError) -> str:

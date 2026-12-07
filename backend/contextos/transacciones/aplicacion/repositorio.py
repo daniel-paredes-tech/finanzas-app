@@ -9,10 +9,19 @@ los efectos, una que no existe.
 """
 
 from datetime import date
+from enum import Enum
 from typing import Protocol
 
 from compartido.mes import Mes
 from contextos.transacciones.dominio.transaccion import Transaccion
+
+
+class ResultadoDeSolicitud(Enum):
+    """Qué pasó con una transacción pedida por otro contexto (ADR 0005 y 0020)."""
+
+    CREADA = "creada"
+    YA_EXISTIA = "ya-existia"  # una solicitud repetida: no es un error
+    BORRADA_A_PROPOSITO = "borrada-a-proposito"  # hay una marca TXBORRADA#: no se recrea
 
 
 class RepositorioDeTransacciones(Protocol):
@@ -48,11 +57,26 @@ class RepositorioDeTransacciones(Protocol):
         """
         ...
 
-    def eliminar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+    def eliminar(
+        self,
+        usuario_id: str,
+        fecha: date,
+        id_: str,
+        version_esperada: int,
+        *,
+        dejar_marca: bool = False,
+    ) -> None:
         """Elimina la transacción si sigue en `version_esperada`.
 
+        Con `dejar_marca`, en la misma escritura atómica deja una marca permanente
+        `TXBORRADA#<id>` (ADR 0020, D4): si el borrado falla, no queda marca.
         Lanza `TransaccionNoEncontrada` o `VersionDistinta`.
         """
+        ...
+
+    def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
+        """Crea una transacción pedida por otro contexto, solo si no existe **y** no hay una
+        marca de borrado de su id. Si ya existe, no la toca (aunque sea distinta)."""
         ...
 
     def listar_mes(self, usuario_id: str, mes: Mes, *, limite: int) -> list[Transaccion]:
