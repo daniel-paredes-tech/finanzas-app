@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import boto3
@@ -15,10 +17,13 @@ import boto3
 from contextos.informes.aplicacion.actualizar_indice_de_etiquetas import (
     ActualizarIndiceDeEtiquetas,
 )
+from contextos.informes.aplicacion.obtener_comparativa import ObtenerComparativa
 from contextos.informes.aplicacion.obtener_evolucion import ObtenerEvolucion
+from contextos.informes.aplicacion.obtener_proyeccion import ObtenerProyeccion
 from contextos.informes.aplicacion.obtener_resumen_del_mes import ObtenerResumenDelMes
 from contextos.informes.aplicacion.proyectar_transaccion import ProyectarTransaccion
 from contextos.informes.aplicacion.recalcular_resumen_del_mes import RecalcularResumenDelMes
+from contextos.informes.infraestructura.recurrentes_pendientes_cero import SinRecurrentesTodavia
 from contextos.informes.infraestructura.reloj_sistema import ahora_utc
 from contextos.informes.infraestructura.repositorio_copias_dynamodb import (
     RepositorioDeCopiasDynamoDB,
@@ -53,12 +58,28 @@ def actualizar_indice_de_etiquetas(
     )
 
 
-def consultas(
-    cliente: DynamoDBClient, tabla_datos: str
-) -> tuple[ObtenerResumenDelMes, ObtenerEvolucion]:
-    """Los casos de uso de lectura de la API (solo leen `SUMMARY#`)."""
+@dataclass(frozen=True, slots=True)
+class Consultas:
+    """Los casos de uso de la API de informes (solo leen) y el reloj para validar `hoy`."""
+
+    resumen: ObtenerResumenDelMes
+    evolucion: ObtenerEvolucion
+    proyeccion: ObtenerProyeccion
+    comparativa: ObtenerComparativa
+    reloj: Callable[[], datetime]
+
+
+def consultas(cliente: DynamoDBClient, tabla_datos: str) -> Consultas:
+    """Leen `SUMMARY#` (resumen, evolución, comparativa) e `INFTX#` (proyección, ADR 0021)."""
     resumenes = RepositorioDeResumenesDynamoDB(cliente, tabla_datos)
-    return ObtenerResumenDelMes(resumenes), ObtenerEvolucion(resumenes)
+    copias = RepositorioDeCopiasDynamoDB(cliente, tabla_datos)
+    return Consultas(
+        resumen=ObtenerResumenDelMes(resumenes),
+        evolucion=ObtenerEvolucion(resumenes),
+        proyeccion=ObtenerProyeccion(copias, SinRecurrentesTodavia()),
+        comparativa=ObtenerComparativa(resumenes),
+        reloj=ahora_utc,
+    )
 
 
 def cliente_dynamodb() -> DynamoDBClient:
