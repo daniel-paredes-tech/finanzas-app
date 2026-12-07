@@ -16,6 +16,14 @@ def mes_de_query(nombre: str, texto: str | None) -> Mes:
         raise PeticionInvalida((nombre, str(error))) from None
 
 
+def comprobar_rango(hasta: Mes, meses: int) -> None:
+    """El primer mes del rango también tiene que existir (con `hasta=0001-03&meses=24`, no)."""
+    try:
+        hasta.desplazar(-(meses - 1))
+    except MesInvalido:
+        raise PeticionInvalida(("hasta", "El rango empieza antes del año 1.")) from None
+
+
 def meses_de_query(texto: str | None) -> int:
     if texto is None:
         return MESES_POR_DEFECTO

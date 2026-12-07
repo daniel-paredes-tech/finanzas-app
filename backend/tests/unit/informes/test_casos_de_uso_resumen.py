@@ -227,3 +227,23 @@ def test_si_el_otro_dejo_un_resultado_viejo_el_reintento_lo_corrige() -> None:
     assert guardado is not None
     assert guardado.resumen == ResumenMensual.calcular(DICIEMBRE, [V2])
     assert guardado.version == 3
+
+
+# Cambio de fecha dentro del mismo mes (revisión de arquitectura de la etapa 5, R1): el REMOVE (v1,
+# día 3) y el INSERT (v2, día 20) caen en la misma clave INFTX#2026-12#<id>.
+MISMO_MES_V1 = movimiento(version=1, fecha=date(2026, 12, 3))
+MISMO_MES_V2 = movimiento(version=2, fecha=date(2026, 12, 20), importe_centimos=777)
+HISTORIA_MISMO_MES: list[CambioDeTransaccion] = [
+    registrada(MISMO_MES_V1),
+    Eliminada(rec(MISMO_MES_V1)),
+    registrada(MISMO_MES_V2),
+]
+
+
+@pytest.mark.parametrize("orden", list(itertools.permutations(range(len(HISTORIA_MISMO_MES)))))
+def test_cambiar_de_dia_sin_cambiar_de_mes_en_cualquier_orden(orden: tuple[int, ...]) -> None:
+    escenario = Escenario()
+
+    escenario.aplicar(*(HISTORIA_MISMO_MES[i] for i in orden))
+
+    assert escenario.resumen() == ResumenMensual.calcular(DICIEMBRE, [MISMO_MES_V2])

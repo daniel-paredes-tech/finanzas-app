@@ -183,3 +183,14 @@ def test_un_tipo_entidad_que_no_es_texto_se_ignora(tipo_entidad: object) -> None
     resultado = caso_de_uso(PublicadorFalso()).ejecutar([raro])
 
     assert (resultado.ignorados, resultado.fallo) == (1, None)
+
+
+def test_un_traductor_no_puede_pisar_la_envoltura() -> None:
+    """Revisión de arquitectura de la etapa 5, M1: con `envoltura | datos`, un `idEvento` en los
+    datos pisaría en silencio el del stream (y el esquema no lo vería)."""
+    from plataforma.publicador.aplicacion.evento_de_dominio import componer
+
+    traducido = EventoTraducido("finanzas.prueba", "AlgoPaso", 1, "u", {"idEvento": "otro"})
+
+    with pytest.raises(ValueError):
+        componer(cambio(1), traducido)

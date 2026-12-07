@@ -64,6 +64,7 @@ def crear_app(consultas_: Consultas) -> APIGatewayHttpResolver:
         usuario = usuario_del_token()
         hasta = peticion.mes_de_query("hasta", query("hasta"))
         meses = peticion.meses_de_query(query("meses"))
+        peticion.comprobar_rango(hasta, meses)
         return _json(200, evolucion_a_json(consultas_.evolucion.ejecutar(usuario, hasta, meses)))
 
     # Registrados llamando a exception_handler(...)(función): ver plantillas/entrada/api.py.

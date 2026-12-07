@@ -129,3 +129,25 @@ def test_el_comprobador_de_publicacion_detecta_todas_las_formas() -> None:
         "contextos.transacciones.publicacion.traductor.traducir",
         "contextos.transacciones.publicacion",
     ]
+
+
+def test_los_traductores_publicos_no_cargan_aws() -> None:
+    """ADR 0015: el traductor es puro. Importa formatos de su `infraestructura/`, donde ruff sí
+    permite AWS: un import de boto3 allí entraría en el publicador sin que el lint avisara
+    (revisión de arquitectura de la etapa 5, R3). Se comprueba en un proceso limpio."""
+    import subprocess
+    import sys
+
+    codigo = (
+        "import sys\n"
+        "import contextos.transacciones.publicacion.traductor\n"
+        "import contextos.informes.publicacion.traductor\n"
+        "cargados = [m for m in sys.modules if m.split('.')[0] in "
+        "('boto3', 'botocore', 'aws_lambda_powertools')]\n"
+        "print(','.join(sorted(cargados)))\n"
+    )
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo], cwd=BACKEND, capture_output=True, text=True, check=True
+    )
+
+    assert resultado.stdout.strip() == ""

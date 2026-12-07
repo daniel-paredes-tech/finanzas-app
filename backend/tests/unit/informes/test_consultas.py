@@ -77,3 +77,11 @@ def test_meses_de_query(texto: str | None, esperado: int) -> None:
 def test_meses_de_query_no_valido(texto: str) -> None:
     with pytest.raises(PeticionInvalida):
         meses_de_query(texto)
+
+
+def test_un_rango_que_empieza_antes_del_año_1_es_400() -> None:
+    from contextos.informes.entrada.peticion import comprobar_rango
+
+    comprobar_rango(Mes(1, 12), 12)  # de 0001-01 a 0001-12: existe
+    with pytest.raises(PeticionInvalida):
+        comprobar_rango(Mes(1, 3), 24)

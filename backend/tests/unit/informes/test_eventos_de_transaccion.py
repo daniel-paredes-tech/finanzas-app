@@ -131,3 +131,40 @@ def test_las_etiquetas_con_tildes_y_enes_valen() -> None:
 
     assert isinstance(cambio, Registrada)
     assert cambio.transaccion.etiquetas == ("año-nuevo", "café")
+
+
+@pytest.mark.parametrize("usuario", ["con espacio", "a#b", "x" * 129, "ñandú", 7, None])
+def test_un_usuario_id_con_otra_forma_no_vale(usuario: object) -> None:
+    """Con usuarioId se construye la clave USER#...: un # o un espacio crearía particiones basura
+    (revisión de seguridad de la etapa 5, M1)."""
+    with pytest.raises(EventoNoValido):
+        leer_cambio(evento(usuarioId=usuario))
+
+
+@pytest.mark.parametrize(
+    ("evento_", "esperado"),
+    [
+        pytest.param({"detail": {"idEvento": "c4ca4238"}}, "c4ca4238", id="valido"),
+        pytest.param({"detail": "texto"}, None, id="detail-no-es-un-objeto"),
+        pytest.param({"detail": {"idEvento": "con\\nsalto de linea"}}, None, id="con-espacios"),
+        pytest.param({"detail": {"idEvento": "x" * 129}}, None, id="demasiado-largo"),
+        pytest.param({"detail": {"idEvento": 7}}, None, id="no-es-texto"),
+        pytest.param("no es un objeto", None, id="evento-no-es-un-objeto"),
+    ],
+)
+def test_id_evento_para_log(evento_: object, esperado: str | None) -> None:
+    from contextos.informes.entrada.eventos_de_transaccion import id_evento_para_log
+
+    assert id_evento_para_log(evento_) == esperado
+
+
+@pytest.mark.parametrize(
+    "despues",
+    [
+        pytest.param(transaccion(fecha="2026-12-04"), id="otra-fecha"),
+        pytest.param(transaccion(id="7a2b3c4d-5e6f-4a7b-9c8d-1e2f3a4b5c6d"), id="otro-id"),
+    ],
+)
+def test_una_modificada_de_dos_movimientos_distintos_no_vale(despues: dict[str, Any]) -> None:
+    with pytest.raises(EventoNoValido):
+        leer_cambio(evento("TransaccionModificada", despues=despues))

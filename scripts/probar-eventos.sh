@@ -31,7 +31,7 @@ MES_ANT="$(date -v-1m +%Y-%m 2>/dev/null || date -d "$HOY -1 month" +%Y-%m)"
 FECHA_ANT="$MES_ANT-01"
 # Un importe raro: si aparece en algún log, es que un log lleva datos de la persona.
 IMPORTE=98765
-EDITADO=4321
+EDITADO=43219
 INICIO_PRUEBA="$(date -u +%s)"
 SUB_A=""
 
@@ -154,10 +154,13 @@ for _ in $(seq 1 20); do
 done
 comprobar "hay registros filtrados (INFTX#, TAG#)" true "$([ "${filtrados%.*}" -gt 0 ] 2>/dev/null && echo true || echo "false ($filtrados)")"
 
-echo "9. Los logs no llevan el importe de prueba"
-for grupo in finanzas-transacciones-api finanzas-publicador-eventos finanzas-proyector-resumen finanzas-proyector-etiquetas finanzas-informes-api; do
-  comprobar "$grupo" 0 "$(aws logs filter-log-events --log-group-name "/aws/lambda/$grupo" --start-time "${INICIO_PRUEBA}000" \
-    --filter-pattern "$IMPORTE" --profile finanzas --query 'length(events)' --output text)"
+echo "9. Los logs no llevan datos de la persona (importes, etiqueta, sub)"
+# Entre comillas en el patrón: un término exacto (el sub lleva guiones, que el patrón de
+# CloudWatch leería como exclusiones).
+for dato in "$IMPORTE" "$EDITADO" "prueba-e2e" "$SUB_A"; do
+  for grupo in finanzas-transacciones-api finanzas-publicador-eventos finanzas-proyector-resumen finanzas-proyector-etiquetas finanzas-informes-api; do
+    comprobar "$grupo sin ${dato:0:8}…" 0 "$(aws logs filter-log-events --log-group-name "/aws/lambda/$grupo" --start-time "${INICIO_PRUEBA}000" --filter-pattern "\"$dato\"" --profile finanzas --query 'length(events)' --output text)"
+  done
 done
 
 terminar

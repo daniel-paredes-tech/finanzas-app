@@ -24,7 +24,11 @@ from contextos.informes.entrada.dependencias import (
     cliente_dynamodb,
     variable,
 )
-from contextos.informes.entrada.eventos_de_transaccion import EventoNoValido, leer_cambio
+from contextos.informes.entrada.eventos_de_transaccion import (
+    EventoNoValido,
+    id_evento_para_log,
+    leer_cambio,
+)
 
 logger = Logger(service="proyector-etiquetas")
 tracer = Tracer(service="proyector-etiquetas")
@@ -46,7 +50,7 @@ def _caso_de_uso() -> ActualizarIndiceDeEtiquetas:
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> None:
-    id_evento = event.get("detail", {}).get("idEvento") if isinstance(event, dict) else None
+    id_evento = id_evento_para_log(event)
     try:
         usuario, cambio = leer_cambio(event)
     except EventoNoValido as error:

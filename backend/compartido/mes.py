@@ -1,7 +1,7 @@
 """Mes: un mes del calendario ("2026-12"), sin día ni zona horaria. Objeto de valor inmutable.
 
-Es una pieza de calendario, no de negocio: la usan las transacciones (listado del mes) y la
-usarán los informes (`SUMMARY#<YYYY-MM>`).
+Es una pieza de calendario, no de negocio: la usan las transacciones (listado del mes) y los
+informes (`SUMMARY#<YYYY-MM>`, evolución).
 """
 
 from __future__ import annotations

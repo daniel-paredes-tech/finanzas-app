@@ -26,7 +26,11 @@ from contextos.informes.entrada.dependencias import (
     proyectar_transaccion,
     variable,
 )
-from contextos.informes.entrada.eventos_de_transaccion import EventoNoValido, leer_cambio
+from contextos.informes.entrada.eventos_de_transaccion import (
+    EventoNoValido,
+    id_evento_para_log,
+    leer_cambio,
+)
 
 # service fijo y distinto por Lambda: comparten paquete y sesión de pytest (ADR 0012).
 logger = Logger(service="proyector-resumen")
@@ -51,7 +55,7 @@ def _caso_de_uso() -> ProyectarTransaccion:
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> None:
-    id_evento = event.get("detail", {}).get("idEvento") if isinstance(event, dict) else None
+    id_evento = id_evento_para_log(event)
     try:
         usuario, cambio = leer_cambio(event)
     except EventoNoValido as error:

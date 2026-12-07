@@ -7,6 +7,7 @@ cuadra es `EventoNoValido`, con un motivo **sin valores** (pueden ser importes).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
@@ -24,6 +25,9 @@ from contextos.informes.dominio.movimiento import Movimiento, Naturaleza, TipoMo
 
 FUENTE = "finanzas.transacciones"
 VERSIONES_ACEPTADAS = frozenset({1})
+# `IdOpaco` del contrato (comun.v1.json): ASCII imprimible, sin espacios, de 1 a 128. Con él se
+# construye la clave `USER#<usuarioId>`: un `#` o un espacio crearía particiones basura.
+_ID_OPACO = re.compile(r"[!-~]{1,128}")
 
 
 class EventoNoValido(ValueError):
@@ -41,19 +45,34 @@ def leer_cambio(evento: Mapping[str, Any]) -> tuple[str, CambioDeTransaccion]:
     if type(version) is not int or version not in VERSIONES_ACEPTADAS:
         raise EventoNoValido("Versión del evento no aceptada.")
     usuario = detalle.get("usuarioId")
-    if not isinstance(usuario, str) or not usuario:
-        raise EventoNoValido("Sin usuarioId.")
+    if not isinstance(usuario, str) or not _ID_OPACO.fullmatch(usuario) or "#" in usuario:
+        raise EventoNoValido("usuarioId no válido.")
 
     match evento.get("detail-type"):
         case "TransaccionRegistrada":
             cambio: CambioDeTransaccion = Registrada(_transaccion(detalle, "transaccion"))
         case "TransaccionModificada":
-            cambio = Modificada(_transaccion(detalle, "antes"), _transaccion(detalle, "despues"))
+            antes, despues = _transaccion(detalle, "antes"), _transaccion(detalle, "despues")
+            # Una edición no cambia la fecha ni el id (ADR 0002): si no, el evento está mal.
+            if (antes.movimiento.id, antes.movimiento.fecha) != (
+                despues.movimiento.id,
+                despues.movimiento.fecha,
+            ):
+                raise EventoNoValido("antes y despues no son el mismo movimiento.")
+            cambio = Modificada(antes, despues)
         case "TransaccionEliminada":
             cambio = Eliminada(_transaccion(detalle, "transaccion"))
         case _:
             raise EventoNoValido("detail-type inesperado.")
     return usuario, cambio
+
+
+def id_evento_para_log(evento: object) -> str | None:
+    """El `idEvento`, para registrarlo, solo si tiene la forma del contrato: nunca falla, y un
+    evento mal formado no mete en los logs lo que quiera."""
+    detalle = evento.get("detail") if isinstance(evento, Mapping) else None
+    id_evento = detalle.get("idEvento") if isinstance(detalle, Mapping) else None
+    return id_evento if isinstance(id_evento, str) and _ID_OPACO.fullmatch(id_evento) else None
 
 
 def _transaccion(detalle: Mapping[str, Any], campo: str) -> TransaccionRecibida:
