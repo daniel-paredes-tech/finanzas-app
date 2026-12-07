@@ -468,6 +468,76 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/informes/proyeccion:
+    get:
+      tags: [informes]
+      operationId: obtenerProyeccion
+      summary: Proyección a fin de mes y cuánto se puede gastar hoy (ADR 0021).
+      description: |
+        `hoy` es la fecha local del dispositivo: el servidor no sabe qué día es para la persona
+        (como `hasta` en `/evolucion`). Solo se acepta el día UTC actual ±1 (cubre todas las
+        zonas horarias); otra fecha da 400. El mes de la proyección es el de `hoy`.
+
+        - `proyeccionGastos = fijos + recurrentesPendientes + extrapolación de
+          variablesHastaHoy + variablesFuturos` (la extrapolación, redondeada al céntimo).
+        - `puedoGastarHoy = (ingresos − fijos − recurrentesPendientes − variablesHastaHoy −
+          variablesFuturos) ÷ diasRestantes`, redondeado **hacia abajo**. Negativo: aviso.
+          Sin ingresos en el mes: `null` con `motivoSinPuedoGastar: SIN_INGRESOS`.
+        - `recurrentesPendientes` vale 0 hasta la etapa 7.
+      parameters:
+        - name: hoy
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Fecha"
+      responses:
+        "200":
+          description: La proyección del mes de `hoy`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Proyeccion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/informes/comparativa:
+    get:
+      tags: [informes]
+      operationId: obtenerComparativa
+      summary: Un mes frente al anterior y a la media de los 3 anteriores, por categoría (ADR 0021).
+      description: |
+        La media usa solo los meses con datos de los 3 anteriores (`mesesEnLaMedia`, de 0 a
+        3); con 0, `media` es `null`. Una categoría que falta en un mes vale 0 en ese mes. Las
+        categorías van en orden alfabético, las de ingreso y las de gasto juntas: informes no
+        conoce el catálogo (ADR 0017) y las separa el cliente.
+      parameters:
+        - name: mes
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Mes"
+      responses:
+        "200":
+          description: La comparativa del mes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comparativa"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1039,6 +1109,121 @@ components:
           maxItems: 24
           items:
             $ref: "#/components/schemas/MesDeLaEvolucion"
+
+    Proyeccion:
+      type: object
+      additionalProperties: false
+      required:
+        - mes
+        - hoy
+        - diasDelMes
+        - diasTranscurridos
+        - diasRestantes
+        - ingresos
+        - fijos
+        - recurrentesPendientes
+        - variablesHastaHoy
+        - variablesFuturos
+        - proyeccionGastos
+        - puedoGastarHoy
+        - motivoSinPuedoGastar
+      properties:
+        mes:
+          $ref: "#/components/schemas/Mes"
+        hoy:
+          $ref: "#/components/schemas/Fecha"
+        diasDelMes:
+          type: integer
+          minimum: 28
+          maximum: 31
+        diasTranscurridos:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: El día de `hoy` (incluido).
+        diasRestantes:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: Desde `hoy` hasta fin de mes, ambos incluidos.
+        ingresos:
+          $ref: "#/components/schemas/Centimos"
+        fijos:
+          $ref: "#/components/schemas/Centimos"
+        recurrentesPendientes:
+          allOf:
+            - $ref: "#/components/schemas/Centimos"
+          description: Recurrentes del mes aún sin generar. 0 hasta la etapa 7 (ADR 0021, B6).
+        variablesHastaHoy:
+          $ref: "#/components/schemas/Centimos"
+        variablesFuturos:
+          allOf:
+            - $ref: "#/components/schemas/Centimos"
+          description: Gastos variables del mes con fecha posterior a `hoy`. No se extrapolan.
+        proyeccionGastos:
+          $ref: "#/components/schemas/Centimos"
+        puedoGastarHoy:
+          description: Céntimos por día, redondeado hacia abajo. Puede ser negativo. `null` sin ingresos.
+          oneOf:
+            - type: integer
+            - type: "null"
+        motivoSinPuedoGastar:
+          oneOf:
+            - type: string
+              enum: [SIN_INGRESOS]
+            - type: "null"
+    FilaDeComparativa:
+      type: object
+      additionalProperties: false
+      required: [actual, anterior, media]
+      properties:
+        actual:
+          $ref: "#/components/schemas/Centimos"
+        anterior:
+          $ref: "#/components/schemas/Centimos"
+        media:
+          description: Media de los meses con datos de los 3 anteriores. `null` si no hay ninguno.
+          oneOf:
+            - $ref: "#/components/schemas/Centimos"
+            - type: "null"
+    CategoriaDeComparativa:
+      description: Una fila de `FilaDeComparativa` con su categoría (sin allOf, para poder cerrarla).
+      type: object
+      additionalProperties: false
+      required: [categoria, actual, anterior, media]
+      properties:
+        categoria:
+          type: string
+          pattern: "^[A-Z][A-Z_]{0,39}$"
+        actual:
+          $ref: "#/components/schemas/Centimos"
+        anterior:
+          $ref: "#/components/schemas/Centimos"
+        media:
+          oneOf:
+            - $ref: "#/components/schemas/Centimos"
+            - type: "null"
+    Comparativa:
+      type: object
+      additionalProperties: false
+      required: [mes, mesAnterior, mesesEnLaMedia, ingresos, gastos, categorias]
+      properties:
+        mes:
+          $ref: "#/components/schemas/Mes"
+        mesAnterior:
+          $ref: "#/components/schemas/Mes"
+        mesesEnLaMedia:
+          type: integer
+          minimum: 0
+          maximum: 3
+        ingresos:
+          $ref: "#/components/schemas/FilaDeComparativa"
+        gastos:
+          $ref: "#/components/schemas/FilaDeComparativa"
+        categorias:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoriaDeComparativa"
 
     # --- Plantillas ------------------------------------------------------------------
     CamposPlantilla:

@@ -12,8 +12,8 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | GET / PUT / DELETE | `/v1/plantillas/{id}` | `PUT` y `DELETE` con `If-Match`. El registro en 5 segundos lo compone el frontend: lee la plantilla y llama a `POST /v1/transacciones` con `origen = PLANTILLA` (ADR 0005) |
 | GET | `/v1/informes/resumen?mes=` | Tasa de ahorro (`tasaAhorroPuntosBasicos`, entero: 10000 = 100 %), fijos/variables, por categoría y por método (solo gastos). Un mes sin datos: ceros y `recalculadoEn: null`. ADR 0017 |
 | GET | `/v1/informes/evolucion?hasta=YYYY-MM&meses=6` | Ingresos, gastos y tasa de ahorro de los `meses` (1 a 24) que acaban en `hasta` (obligatorio: el mes local lo sabe el cliente), también los meses sin datos. ADR 0017 |
-| GET | `/v1/informes/proyeccion` | Proyección a fin de mes y cuánto puedo gastar hoy |
-| GET | `/v1/informes/comparativa?mes=` | Frente al mes anterior y a la media de 3 meses |
+| GET | `/v1/informes/proyeccion?hoy=` | Proyección a fin de mes y cuánto puedo gastar hoy. `hoy` es la fecha local del dispositivo, a ±1 día de la UTC (ADR 0021) |
+| GET | `/v1/informes/comparativa?mes=` | Frente al mes anterior y a la media de 3 meses (ADR 0021) |
 | GET | `/v1/informes/etiquetas/{etiqueta}` | |
 | GET / PUT | `/v1/presupuestos` | |
 | GET / POST | `/v1/recurrentes` · DELETE `/v1/recurrentes/{id}` | |
@@ -45,6 +45,6 @@ CORS limitado al dominio de CloudFront (y `http://localhost:5173` en desarrollo)
 
 ## Cálculos del dominio (funciones puras en `informes/dominio/`)
 - **Tasa de ahorro** = `(ingresos − gastos) / ingresos`, en **puntos básicos enteros** redondeados (los .5 lejos del cero); sin ingresos, `null` (nunca dividir entre cero). ADR 0017.
-- **Proyección a fin de mes** = gastos fijos del mes (registrados + recurrentes pendientes) + (gastos variables hasta hoy ÷ días transcurridos) × días del mes.
-- **Cuánto puedo gastar hoy** = (ingresos del mes − fijos totales − gastos variables hasta hoy) ÷ días restantes, incluido hoy. Si es negativo, se muestra como aviso.
-- **Media de 3 meses**: solo con los meses que tengan datos; la respuesta indica cuántos meses se usaron.
+- **Proyección a fin de mes** (ADR 0021, desde las copias `INFTX#` del mes) = fijos del mes + recurrentes pendientes (0 hasta la etapa 7) + redondear(variables hasta hoy × días del mes ÷ día de hoy) + variables con fecha futura. "Hasta hoy" incluye hoy; los futuros no se extrapolan.
+- **Cuánto puedo gastar hoy** = suelo((ingresos del mes − fijos − recurrentes pendientes − variables hasta hoy − variables futuros) ÷ días restantes, incluido hoy). Negativo: se muestra como aviso. **Sin ingresos en el mes: `null`** (`SIN_INGRESOS`), para no avisar en falso a principio de mes.
+- **Media de 3 meses** (comparativa): solo con los meses que tengan datos (`numTransacciones > 0`); la respuesta indica cuántos se usaron. Redondeos: al céntimo, con los ,5 lejos del cero; "puedo gastar", siempre hacia abajo.
