@@ -11,6 +11,18 @@
       }
     },
     {
+      "Sid": "CupoDiarioSoloSusContadores",
+      "Effect": "Allow",
+      "Action": ["dynamodb:UpdateItem"],
+      "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-idempotencia",
+      "Condition": {
+        "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["cupo#*"] },
+        "ForAllValues:StringEquals": {
+          "dynamodb:Attributes": ["id", "escrituras", "lecturas", "expiration"]
+        }
+      }
+    },
+    {
       "Sid": "LogsSoloEnSuGrupo",
       "Effect": "Allow",
       "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
