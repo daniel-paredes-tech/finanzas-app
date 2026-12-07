@@ -47,7 +47,7 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | informes | `finanzas-proyector-resumen` | Evento | Recalcular el resumen mensual afectado |
 | informes | `finanzas-proyector-etiquetas` | Evento | Mantener los índices por etiqueta |
 | presupuestos | `finanzas-presupuestos-api` | HTTP | Definir presupuestos |
-| presupuestos | `finanzas-alertas-presupuesto` | Evento | Avisar al superar un presupuesto |
+| presupuestos | `finanzas-alertas-presupuesto` | Evento | Avisar al superar un presupuesto: un email por categoría y mes, por el tema SNS `finanzas-avisos` con una *filter policy* por persona (ADR 0022; etapa 7) |
 | recurrentes | `finanzas-recurrentes-api` | HTTP | Definir recurrentes |
 | recurrentes | `finanzas-ejecutor-recurrentes` | Programado | Crear los movimientos recurrentes del día |
 | tickets | `finanzas-tickets-api` | HTTP | URL de subida, listar y confirmar tickets |

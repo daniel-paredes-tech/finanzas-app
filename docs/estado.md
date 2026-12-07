@@ -136,11 +136,11 @@
 - **D3:** recurrentes editables: `GET/POST /v1/recurrentes`, `GET/PUT/DELETE /v1/recurrentes/{id}` con `If-Match`.
 - **D4:** los "recurrentes pendientes" de la proyección siguen a 0; pasa a "Pendiente".
 - **D5:** Scheduler diario a las 06:00 Europe/Madrid; "hoy" es la fecha de Madrid. Un recurrente creado después de su día empieza el mes siguiente.
-- **D6:** solo se avisa del mes en curso o posteriores (`ultimoAvisoMes < :mes`).
+- **D6:** solo se avisa del mes en curso o posteriores. La marca va en su propio ítem `AVISOPRES#<categoria>#<YYYY-MM>`, no en `BUDGET#` (ADR 0022, punto 2).
 - **D7:** marcar el aviso, enviar y, si SNS falla, deshacer la marca (condicional) y lanzar el error para reintentar.
 
 **Pasos:**
-- [ ] **A. Presupuestos:** contrato, tests, contexto `presupuestos` (puerto `Notificador` y adaptador SNS); tema `finanzas-avisos` y suscripciones; Lambdas `finanzas-presupuestos-api` y `finanzas-alertas-presupuesto` con sus recursos invisibles (ADR 0016).
+- [x] **A. Presupuestos** (08/12/2026): código, tema `finanzas-avisos`, las dos Lambdas con sus recursos, corte de Budgets con 13 roles, ADR 0022 y `scripts/probar-presupuestos.sh` con 0 fallos. Decisiones: sin alarma para la cola nueva (ya hay 10 gratuitas); prueba del email con una suscripción temporal filtrada por `prueba-a`. **Falta:** las suscripciones de email (el usuario dará su dirección) y ver llegar un único email.
 - [ ] **B. Recurrentes:** contrato, tests de fechas (28 y 29 de febrero, meses de 30 días, día 31 → 30/11), contexto `recurrentes` con `publicacion/` (traductor `MODIFY`, solo si cambia `ultimoMesGenerado`); `REC#` con `naturalezaGasto`, `nombre` (viaja como `nota`) y `fechaGenerada`; Lambdas `finanzas-recurrentes-api` y `finanzas-ejecutor-recurrentes` (admite `{"hoy"}` en invocación manual); programación de Scheduler con su rol, reintentos y cola de fallidos; filtro del stream ampliado a `Recurrente`.
 - [ ] **C. Frontend:** pantallas Presupuestos y Recurrentes.
 - [ ] **D. Pendientes incluidos:** alarma sobre las colas `…-fallidos` hacia `finanzas-alarmas`; aumento de concurrencia en Service Quotas (`L-B99A9384`).
@@ -251,6 +251,7 @@
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
 - **Revisión de la etapa 3 (cuando convenga):** `"authorizerError":"$context.authorizer.error"` en el formato de los logs de acceso (sin claims); regla TID251 que impida importar `compartido.identidad` desde `dominio/` y `aplicacion/`; **(lo edita el usuario)** añadir `identidad`, `mes`, `etag` y `enteros` a la lista de `compartido/` de CLAUDE.md, sección 5.
+- **(Lo edita el usuario) CLAUDE.md 3.5, "Avisos y emails":** cambiar el ejemplo `ultimoAvisoMes` por `AVISOPRES#<categoria>#<YYYY-MM>` (ADR 0022, punto 2).
 - **Harness (lo edita el usuario):**
   - Añadir a `PROHIBIDOS` en el guardián: `delete-user-policy`, `put-user-policy`, `detach-user-policy`, `create-access-key`, el paso del plan gratuito a pago (verificar el nombre del comando) y `CreateProvisionedModelThroughput` de Bedrock.
   - Valorar que `aws logs filter-log-events` y `aws logs tail` pidan confirmación.

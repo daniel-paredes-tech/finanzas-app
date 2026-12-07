@@ -60,8 +60,9 @@ limpiar_informes() { # <sub de A>
   for sk in $(aws dynamodb query --table-name finanzas-datos --key-condition-expression "PK = :pk" --expression-attribute-values "$pk" --consistent-read --profile finanzas --query 'Items[].SK.S' --output text); do
     case "$sk" in
       # Informes (ADR 0017), el contador de usos de plantillas (ADR 0018) y las huellas de
-      # importacion (ADR 0020): los escriben los consumidores y la API no deja borrarlos.
-      INFTX#*|TAG#*|SUMMARY#*|USOPLANTILLA#*|CONTEOUSOS#*|IMPHUELLA#*)
+      # importacion (ADR 0020) y las marcas de aviso de presupuestos (ADR 0022): los escriben
+      # los consumidores y la API no deja borrarlos.
+      INFTX#*|TAG#*|SUMMARY#*|USOPLANTILLA#*|CONTEOUSOS#*|IMPHUELLA#*|AVISOPRES#*)
         aws dynamodb delete-item --table-name finanzas-datos --key "$(jq -n --arg pk "USER#$1" --arg sk "$sk" '{PK:{S:$pk},SK:{S:$sk}}')" --profile finanzas ;;
     esac
   done
