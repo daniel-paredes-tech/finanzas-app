@@ -19,13 +19,16 @@ from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 
 from compartido.enteros import a_entero
+from compartido.upcasters import CadenaDeUpcasters, ErrorDeUpcasters
 from contextos.plantillas.aplicacion.repositorio_usos import ConteoCambiado, ConteoGuardado
 from contextos.plantillas.dominio.uso import UsoDePlantilla
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
-ESQUEMA = 1
+# Una cadena de upcasters por tipoEntidad (CLAUDE.md 3.4): toda lectura pasa por ella.
+USO = CadenaDeUpcasters("UsoPlantilla", version_actual=1, pasos={})
+CONTEO = CadenaDeUpcasters("ConteoUsos", version_actual=1, pasos={})
 _CONDICION_FALLIDA = "ConditionalCheckFailedException"
 _MAS_NUEVA = "attribute_not_exists(PK) OR versionTx < :v"
 _IGUAL_O_MAS_NUEVA = "attribute_not_exists(PK) OR versionTx <= :v"
@@ -95,7 +98,7 @@ class RepositorioDeUsosDynamoDB:
         crudo = respuesta.get("Item")
         if crudo is None:
             return None
-        item = self._leer(crudo)
+        item = _actualizar(CONTEO, self._leer(crudo))
         return ConteoGuardado(
             usos=a_entero(item["usos"], "usos"), version=a_entero(item["version"], "version")
         )
@@ -111,8 +114,8 @@ class RepositorioDeUsosDynamoDB:
         item = {
             "PK": _pk(usuario_id),
             "SK": f"{PREFIJO_CONTEO}{id_plantilla}",
-            "tipoEntidad": "ConteoUsos",
-            "schemaVersion": ESQUEMA,
+            "tipoEntidad": CONTEO.tipo_entidad,
+            "schemaVersion": CONTEO.version_actual,
             "idPlantilla": id_plantilla,
             "usos": conteo.usos,
             "version": conteo.version,
@@ -139,12 +142,13 @@ class RepositorioDeUsosDynamoDB:
                 ":pk": {"S": _pk(usuario_id)},
                 ":prefijo": {"S": PREFIJO_CONTEO},
             },
-            "ProjectionExpression": "idPlantilla, usos",
+            # tipoEntidad y schemaVersion: los necesitan los upcasters.
+            "ProjectionExpression": "idPlantilla, usos, tipoEntidad, schemaVersion",
         }
         conteos: dict[str, int] = {}
         for respuesta in self._paginas(argumentos):
             for crudo in respuesta.get("Items", []):
-                item = self._leer(crudo)
+                item = _actualizar(CONTEO, self._leer(crudo))
                 conteos[str(item["idPlantilla"])] = a_entero(item["usos"], "usos")
         return conteos
 
@@ -154,8 +158,8 @@ class RepositorioDeUsosDynamoDB:
         return {
             "PK": _pk(usuario_id),
             "SK": f"{PREFIJO_MARCA}{uso.id_plantilla}#{uso.id_transaccion}",
-            "tipoEntidad": "UsoPlantilla",
-            "schemaVersion": ESQUEMA,
+            "tipoEntidad": USO.tipo_entidad,
+            "schemaVersion": USO.version_actual,
             "idPlantilla": uso.id_plantilla,
             "idTransaccion": uso.id_transaccion,
             "versionTx": uso.version_tx,
@@ -191,6 +195,18 @@ class RepositorioDeUsosDynamoDB:
 
     def _leer(self, crudo: dict[str, Any]) -> dict[str, Any]:
         return {k: self._deserializador.deserialize(v) for k, v in crudo.items()}
+
+
+class ConteoCorrupto(Exception):
+    """El ítem no se puede llevar a la versión actual (sin versión, futura o de otro tipo)."""
+
+
+def _actualizar(cadena: CadenaDeUpcasters, item: dict[str, Any]) -> dict[str, Any]:
+    """El ítem en la versión actual. El mensaje no lleva el contenido: puede acabar en logs."""
+    try:
+        return cadena.actualizar(item)
+    except ErrorDeUpcasters as error:
+        raise ConteoCorrupto(f"{cadena.tipo_entidad} no válido ({type(error).__name__}).") from None
 
 
 def _codigo(error: ClientError) -> str:

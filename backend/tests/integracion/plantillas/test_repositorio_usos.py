@@ -19,6 +19,7 @@ from contextos.plantillas.aplicacion.repositorio_usos import (
 )
 from contextos.plantillas.dominio.uso import UsoDePlantilla
 from contextos.plantillas.infraestructura.repositorio_usos_dynamodb import (
+    ConteoCorrupto,
     RepositorioDeUsosDynamoDB,
 )
 from tests.unit.plantillas.usos_en_memoria import UsosEnMemoria
@@ -183,3 +184,34 @@ def test_el_adaptador_solo_escribe_marcas_y_contadores(cliente_dynamodb: DynamoD
         str(item["SK"]).startswith(("USOPLANTILLA#", "CONTEOUSOS#"))
         for item in _items(cliente_dynamodb)
     )
+
+
+# --- Versiones de esquema (CLAUDE.md 3.4, revisión A-B2) ------------------------------------
+
+
+def _cambiar_version(cliente: DynamoDBClient, version: int | None) -> None:
+    clave = {"PK": {"S": f"USER#{USUARIO}"}, "SK": {"S": f"CONTEOUSOS#{PLANTILLA}"}}
+    if version is None:
+        cliente.update_item(TableName=TABLA, Key=clave, UpdateExpression="REMOVE schemaVersion")
+    else:
+        cliente.update_item(
+            TableName=TABLA,
+            Key=clave,
+            UpdateExpression="SET schemaVersion = :v",
+            ExpressionAttributeValues={":v": {"N": str(version)}},
+        )
+
+
+@pytest.mark.parametrize("version", [None, 2])
+def test_un_contador_sin_version_o_de_una_futura_no_se_lee(
+    cliente_dynamodb: DynamoDBClient, version: int | None
+) -> None:
+    usos = RepositorioDeUsosDynamoDB(cliente_dynamodb, TABLA)
+    usos.guardar_conteo(USUARIO, PLANTILLA, ConteoGuardado(usos=3, version=1), None, AHORA)
+    assert usos.conteos_del_usuario(USUARIO) == {PLANTILLA: 3}  # la versión actual, sí
+    _cambiar_version(cliente_dynamodb, version)
+
+    with pytest.raises(ConteoCorrupto):
+        usos.obtener_conteo(USUARIO, PLANTILLA)
+    with pytest.raises(ConteoCorrupto):
+        usos.conteos_del_usuario(USUARIO)
