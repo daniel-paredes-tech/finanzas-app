@@ -1,6 +1,6 @@
 # 0018: Contador de usos de las plantillas
 
-- **Estado:** aceptada (se implementa en la etapa 6)
+- **Estado:** aceptada e implementada (etapa 6, bloque C)
 - **Fecha:** 2026-12-06
 - **Decidida por:** Claude, con la aprobación del usuario (decisión D2 del plan de la etapa 5)
 
@@ -42,3 +42,11 @@ Se sigue el mismo patrón que el modelo de lectura de informes (ADR 0017): **mar
 - Cada uso cuesta un `Put` de la marca, una `Query` con `COUNT` y un `Put` del contador. Con el uso previsto, es irrelevante.
 - Las lápidas caducan a los 30 días. Un evento atrasado más de 30 días (p. ej. un mensaje reprocesado a mano desde una DLQ) podría resucitar una marca: no se reprocesan mensajes de más de 30 días sin revisarlos.
 - El rol de la Lambda necesita `LeadingKeys` `USER#*` en `finanzas-datos` y solo las acciones `GetItem`, `PutItem` y `Query`. Que solo toque `USOPLANTILLA#` y `CONTEOUSOS#` lo garantiza el código, con un test (como en el ADR 0012).
+
+## Implementación (etapa 6, 07/12/2026)
+- **Decisión C1 del usuario:** `usos` se **muestra** ("usada N veces") pero **no cambia el orden**, que sigue siendo `orden` (ADR 0012): los botones de registro rápido no se mueven solos.
+- `usos` solo va en el listado (`GET /v1/plantillas`), opcional en el esquema `Plantilla`: así `GET`, `POST` y `PUT` de una plantilla no dependen del contador.
+- El listado con usos es un caso de uso propio (`ListarPlantillasConUsos`) que compone `ListarPlantillas` con los contadores: `ListarPlantillas` no cambia.
+- Plantillas tiene su propio lector de eventos (`entrada/eventos_de_uso.py`): ignora sin error otro origen y `TransaccionModificada` (la regla de EventBridge ya los filtra; es la defensa en profundidad).
+- La regla usa el patrón `infra/eventos/patron-usos-plantillas.json`, que filtra por `detail.transaccion.origen = PLANTILLA`.
+

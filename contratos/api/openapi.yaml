@@ -1359,6 +1359,15 @@ components:
           $ref: "#/components/schemas/Instante"
         actualizadoEn:
           $ref: "#/components/schemas/Instante"
+        usos:
+          type: integer
+          minimum: 0
+          readOnly: true
+          description: |
+            Cuántas transacciones vivas se registraron desde esta plantilla (ADR 0018). Solo en
+            el listado (`GET /v1/plantillas`): se recalcula a partir de los eventos, así que
+            tarda unos segundos en reflejar un registro. Sin contador todavía, 0. No cambia el
+            orden: la lista sigue ordenada por `orden`.
 
     ListaDePlantillas:
       type: object
