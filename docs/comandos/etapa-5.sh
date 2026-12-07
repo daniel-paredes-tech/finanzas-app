@@ -140,3 +140,21 @@ API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POO
 API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POOL_ID=eu-south-2_EVKzVxutg COGNITO_CLIENTE_PRUEBAS_ID=3a1c7839i5pnvgeejjh5qk07mk WEB_ORIGEN=https://d2p2v3xreq3qqe.cloudfront.net scripts/probar-api-transacciones.sh
 API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POOL_ID=eu-south-2_EVKzVxutg COGNITO_CLIENTE_PRUEBAS_ID=3a1c7839i5pnvgeejjh5qk07mk scripts/probar-api-plantillas.sh
 aws dynamodb scan --table-name finanzas-datos --projection-expression 'PK,SK' --profile finanzas --output text --query 'Items[].[PK.S,SK.S]'
+
+# ---------------------------------------------------------------------------
+# Cierre: código final tras las revisiones de arquitectura y seguridad
+# ---------------------------------------------------------------------------
+# Validación de usuarioId e idEvento en el borde, antes/despues del mismo movimiento, hasta
+# imposible → 400, envoltura protegida en el publicador. Mismos comandos para las cinco.
+scripts/empaquetar-lambda.sh informes
+scripts/empaquetar-lambda.sh plataforma
+scripts/empaquetar-lambda.sh transacciones
+# → informes aXbMdCKOv4m8H9w6533jHFimWXsSiJ6JKwJIvkUwHiA=, plataforma
+#   WR99e0ZC9ES+ZIQnKgxuTxNW/wlGFbdDhHR9nVptFGA=, transacciones d4fIsBQ9YDgoY8CN+jXjOKP0tcssWs6TulLZ5PHfbZo=
+#   (en transacciones solo cambió un comentario de compartido/mes.py).
+aws lambda update-function-code --function-name finanzas-proyector-resumen --zip-file fileb://dist/informes.zip --profile finanzas --query CodeSha256 --output text
+aws lambda update-function-code --function-name finanzas-proyector-etiquetas --zip-file fileb://dist/informes.zip --profile finanzas --query CodeSha256 --output text
+aws lambda update-function-code --function-name finanzas-informes-api --zip-file fileb://dist/informes.zip --profile finanzas --query CodeSha256 --output text
+aws lambda update-function-code --function-name finanzas-publicador-eventos --zip-file fileb://dist/plataforma.zip --profile finanzas --query CodeSha256 --output text
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --profile finanzas --query CodeSha256 --output text
+# E2E de nuevo: 0 fallos, con los logs revisados también para el importe editado, la etiqueta y el sub.
