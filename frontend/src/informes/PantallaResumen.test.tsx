@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { crearClienteApi } from "../api/cliente";
-import type { ResumenDelMes } from "../api/informes";
-import { ApiFalsa, problemaFalso } from "../pruebas/apiFalsa";
+import type { Proyeccion, ResumenDelMes } from "../api/informes";
+import { ApiFalsa, problemaFalso, proyeccionVacia } from "../pruebas/apiFalsa";
 import { PantallaResumen } from "./PantallaResumen";
 
 const DICIEMBRE: ResumenDelMes = {
@@ -21,11 +21,14 @@ const DICIEMBRE: ResumenDelMes = {
   recalculadoEn: "2026-12-07T09:30:00Z",
 };
 
-function preparar(resumenes: ResumenDelMes[] = [DICIEMBRE]) {
+const HOY = "2026-12-10";
+
+function preparar(resumenes: ResumenDelMes[] = [DICIEMBRE], proyeccion?: Proyeccion) {
   const api = new ApiFalsa();
   for (const r of resumenes) api.resumenes.set(r.mes, r);
+  if (proyeccion) api.proyecciones.set(proyeccion.hoy, proyeccion);
   const cliente = crearClienteApi({ baseUrl: "https://api.ejemplo", obtenerToken: () => Promise.resolve("t"), fetch: api.fetch });
-  render(<PantallaResumen cliente={cliente} mesInicial="2026-12" />);
+  render(<PantallaResumen cliente={cliente} mesInicial="2026-12" hoy={HOY} />);
   return { api };
 }
 
@@ -126,11 +129,101 @@ describe("PantallaResumen", () => {
       const api = new ApiFalsa();
       api.preparar("GET", /resumen/, () => problemaFalso(500, "error-interno"));
       const cliente = crearClienteApi({ baseUrl: "https://api.ejemplo", obtenerToken: () => Promise.resolve("t"), fetch: api.fetch });
-      render(<PantallaResumen cliente={cliente} mesInicial="2026-12" />);
+      render(<PantallaResumen cliente={cliente} mesInicial="2026-12" hoy={HOY} />);
       return { api };
     })();
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(api.peticionesA("GET", /resumen/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  // --- Proyección (ADR 0021) ---------------------------------------------------------------
+
+  const PROYECCION: Proyeccion = {
+    ...proyeccionVacia(HOY),
+    ingresos: 200000,
+    fijos: 85000,
+    variablesHastaHoy: 4000,
+    variablesFuturos: 2500,
+    proyeccionGastos: 99900,
+    puedoGastarHoy: 4931,
+    motivoSinPuedoGastar: null,
+  };
+
+  it("en el mes en curso pide la proyección con la fecha de hoy y la muestra", async () => {
+    const { api } = preparar([DICIEMBRE], PROYECCION);
+
+    const bloque = await screen.findByRole("region", { name: "Este mes, hasta fin de mes" });
+    expect(api.peticionesA("GET", /proyeccion\?hoy=2026-12-10$/)).toHaveLength(1);
+    const cifras = within(bloque);
+    expect(texto(cifras.getByText("Gastos previstos a fin de mes").nextElementSibling?.textContent ?? null)).toBe(
+      "999,00 €",
+    );
+    expect(texto(cifras.getByText("Hoy puedes gastar").nextElementSibling?.textContent ?? null)).toBe("49,31 €");
+    expect(cifras.getByText(/22 días/)).toBeInTheDocument();
+  });
+
+  it("sin ingresos no da una cifra de lo que se puede gastar", async () => {
+    preparar([DICIEMBRE], { ...proyeccionVacia(HOY), proyeccionGastos: 80000 });
+
+    const bloque = await screen.findByRole("region", { name: "Este mes, hasta fin de mes" });
+    expect(within(bloque).getByText(/Apunta los ingresos del mes/)).toBeInTheDocument();
+    expect(within(bloque).queryByText("Hoy puedes gastar")).not.toBeInTheDocument();
+  });
+
+  it("si ya se ha comprometido más de lo ingresado, avisa", async () => {
+    preparar([DICIEMBRE], { ...PROYECCION, puedoGastarHoy: -1819 });
+
+    const bloque = await screen.findByRole("region", { name: "Este mes, hasta fin de mes" });
+    expect(within(bloque).getByText(/más de lo que has ingresado/)).toBeInTheDocument();
+  });
+
+  it("en otro mes no pide ni muestra la proyección", async () => {
+    const { api } = preparar();
+    await screen.findByRole("region", { name: "Este mes, hasta fin de mes" });
+
+    await userEvent.click(screen.getByRole("button", { name: "← Mes anterior" }));
+
+    expect(await screen.findByRole("heading", { name: /noviembre de 2026/ })).toBeInTheDocument();
+    await screen.findByRole("table", { name: /Gastos de noviembre de 2026 frente a meses anteriores/ });
+    expect(screen.queryByRole("region", { name: "Este mes, hasta fin de mes" })).not.toBeInTheDocument();
+    expect(api.peticionesA("GET", /proyeccion/)).toHaveLength(1);
+  });
+
+  // --- Comparativa (ADR 0021) --------------------------------------------------------------
+
+  it("compara los gastos por categoría con el mes anterior y la media, sin las de ingreso", async () => {
+    const noviembre = { ...DICIEMBRE, mes: "2026-11", porCategoria: { NOMINA: 200000, VIVIENDA: 80000, OCIO: 4000 } };
+    const { api } = preparar([DICIEMBRE, noviembre]);
+
+    const tabla = await screen.findByRole("table", { name: /Gastos de diciembre de 2026 frente a meses anteriores/ });
+    expect(api.peticionesA("GET", /comparativa\?mes=2026-12$/)).toHaveLength(1);
+    const filas = within(tabla).getAllByRole("row");
+    const cabecera = filas[0];
+    expect(within(cabecera ?? tabla).getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
+      "Categoría",
+      "Este mes",
+      "Mes anterior",
+      "Media (1 mes)",
+      "Frente a la media",
+    ]);
+    const nombres = filas.slice(1).map((f) => within(f).getByRole("rowheader").textContent);
+    expect(nombres).not.toContain("Nómina");
+    const ocio = filas.find((f) => within(f).queryByRole("rowheader", { name: "Ocio" }));
+    if (ocio === undefined) throw new Error("Falta la fila de Ocio.");
+    // 20,00 € este mes frente a 40,00 € de media: 20,00 € menos. Con palabra, no solo flecha.
+    expect(texto(ocio.lastElementChild?.textContent ?? null)).toBe("▼ 20,00 € menos");
+    const restaurantes = filas.find((f) => within(f).queryByRole("rowheader", { name: "Restaurantes" }));
+    expect(texto(restaurantes?.lastElementChild?.textContent ?? null)).toBe("▲ 30,00 € más");
+  });
+
+  it("sin meses anteriores con datos, la comparativa lo dice y no inventa una media", async () => {
+    preparar();
+
+    const tabla = await screen.findByRole("table", { name: /Gastos de diciembre de 2026 frente a meses anteriores/ });
+    expect(within(tabla).getAllByRole("columnheader").map((c) => c.textContent)).toContain("Media");
+    expect(screen.getByText(/Aún no hay meses anteriores con datos/)).toBeInTheDocument();
+    const vivienda = within(tabla).getAllByRole("row").find((f) => within(f).queryByRole("rowheader", { name: "Vivienda" }));
+    expect(vivienda?.lastElementChild?.textContent).toBe("—");
   });
 });

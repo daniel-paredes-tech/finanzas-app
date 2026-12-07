@@ -1,6 +1,7 @@
 // La pantalla "Resumen" (ADR 0017): la tasa de ahorro del mes como cifra principal, ingresos,
 // gastos, fijos y variables, los desgloses por categoría y por método de pago, y la evolución de
-// los últimos 6 meses (con su tabla).
+// los últimos 6 meses (con su tabla). En el mes en curso, la proyección a fin de mes y cuánto se
+// puede gastar hoy; en cualquier mes, la comparativa con los anteriores (ADR 0021).
 //
 // El resumen se calcula con los eventos de transacciones: tarda unos segundos en reflejar un
 // cambio. Por eso dice cuándo se calculó y tiene un botón para volver a leerlo.
@@ -8,23 +9,42 @@
 import { useEffect, useState } from "react";
 
 import type { ClienteApi } from "../api/cliente";
-import { type Evolucion, obtenerEvolucion, obtenerResumen, type ResumenDelMes } from "../api/informes";
+import {
+  type Comparativa,
+  type Evolucion,
+  obtenerComparativa,
+  obtenerEvolucion,
+  obtenerProyeccion,
+  obtenerResumen,
+  type Proyeccion,
+  type ResumenDelMes,
+} from "../api/informes";
 import { mensajeDeErrorDeApi } from "../api/mensajes";
 import { CATEGORIAS_INGRESO } from "../dominio/catalogos";
 import { formatearImporte } from "../dominio/dinero";
 import { mesAnterior, mesConAnio, mesSiguiente, nombreDelMes } from "../fechas";
 import { BarrasOrdenadas, type Parte } from "./BarrasOrdenadas";
+import { ComparativaDelMes } from "./ComparativaDelMes";
 import { formatearTasa } from "./formato";
 import { GraficoIngresosGastos } from "./GraficoIngresosGastos";
 import { GraficoTasa } from "./GraficoTasa";
+import { ProyeccionDelMes } from "./ProyeccionDelMes";
 
 interface Props {
   cliente: ClienteApi;
   mesInicial: string;
+  /** La fecha local de hoy ("2026-12-10"): la proyección solo se pide en su mes (ADR 0021). */
+  hoy: string;
 }
 
 type Resultado = { consulta: string } & (
-  | { estado: "listo"; resumen: ResumenDelMes; evolucion: Evolucion }
+  | {
+      estado: "listo";
+      resumen: ResumenDelMes;
+      evolucion: Evolucion;
+      comparativa: Comparativa;
+      proyeccion: Proyeccion | null;
+    }
   | { estado: "error"; mensaje: string }
 );
 
@@ -37,7 +57,7 @@ function partes(desglose: Record<string, number>, incluir: (codigo: string) => b
     .map(([codigo, centimos]) => ({ codigo, centimos }));
 }
 
-export function PantallaResumen({ cliente, mesInicial }: Props) {
+export function PantallaResumen({ cliente, mesInicial, hoy }: Props) {
   const [mes, setMes] = useState(mesInicial);
   const [recargas, setRecargas] = useState(0);
   const [resultado, setResultado] = useState<Resultado | null>(null);
@@ -49,9 +69,15 @@ export function PantallaResumen({ cliente, mesInicial }: Props) {
 
   useEffect(() => {
     let vigente = true;
-    Promise.all([obtenerResumen(cliente, mes), obtenerEvolucion(cliente, mes)]).then(
-      ([resumen, evolucion]) => {
-        if (vigente) setResultado({ consulta, estado: "listo", resumen, evolucion });
+    const enCurso = mes === hoy.slice(0, 7);
+    Promise.all([
+      obtenerResumen(cliente, mes),
+      obtenerEvolucion(cliente, mes),
+      obtenerComparativa(cliente, mes),
+      enCurso ? obtenerProyeccion(cliente, hoy) : Promise.resolve(null),
+    ]).then(
+      ([resumen, evolucion, comparativa, proyeccion]) => {
+        if (vigente) setResultado({ consulta, estado: "listo", resumen, evolucion, comparativa, proyeccion });
       },
       (error: unknown) => {
         if (vigente) setResultado({ consulta, estado: "error", mensaje: mensajeDeErrorDeApi(error) });
@@ -60,7 +86,7 @@ export function PantallaResumen({ cliente, mesInicial }: Props) {
     return () => {
       vigente = false;
     };
-  }, [cliente, mes, consulta]);
+  }, [cliente, mes, hoy, consulta]);
 
   return (
     <section aria-labelledby="titulo-resumen" aria-busy={datos.estado === "cargando"}>
@@ -87,6 +113,7 @@ export function PantallaResumen({ cliente, mesInicial }: Props) {
       {mostrado.estado === "listo" && (
         <div className={datos.estado === "cargando" ? "informe recargando" : "informe"}>
           <Cifras resumen={mostrado.resumen} />
+          {mostrado.proyeccion !== null && <ProyeccionDelMes proyeccion={mostrado.proyeccion} />}
 
           <h3 id="titulo-gastos-categoria">Gastos por categoría</h3>
           <BarrasOrdenadas
@@ -108,6 +135,8 @@ export function PantallaResumen({ cliente, mesInicial }: Props) {
             partes={partes(mostrado.resumen.porCategoria, (c) => INGRESOS.has(c))}
             vacio="Sin ingresos este mes."
           />
+
+          <ComparativaDelMes comparativa={mostrado.comparativa} />
 
           <Evolucion meses={mostrado.evolucion.meses} />
         </div>

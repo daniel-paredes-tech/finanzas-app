@@ -7,7 +7,7 @@ import type { ClienteApi } from "./api/cliente";
 import { PantallaCuenta } from "./autenticacion/PantallaCuenta";
 import { PantallaEntrada } from "./autenticacion/PantallaEntrada";
 import type { ServicioAuth, Usuario } from "./autenticacion/servicio";
-import { mesLocal } from "./fechas";
+import { fechaLocal, mesLocal } from "./fechas";
 import { PantallaResumen } from "./informes/PantallaResumen";
 import { ListaDelMes } from "./lista/ListaDelMes";
 import { PantallaPlantillas } from "./plantillas/PantallaPlantillas";
@@ -86,7 +86,7 @@ export function App({ servicio, cliente, hoy = () => new Date() }: Props) {
             lista={(version) => <ListaDelMes cliente={cliente} mesInicial={mesLocal(hoy())} version={version} />}
           />
         )}
-        {vista === "resumen" && <PantallaResumen cliente={cliente} mesInicial={mesLocal(hoy())} />}
+        {vista === "resumen" && <PantallaResumen cliente={cliente} mesInicial={mesLocal(hoy())} hoy={fechaLocal(hoy())} />}
         {vista === "plantillas" && <PantallaPlantillas cliente={cliente} />}
         {vista === "cuenta" && <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />}
       </main>

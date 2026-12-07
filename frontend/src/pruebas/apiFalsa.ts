@@ -10,6 +10,15 @@ import type { components } from "../api/esquema";
 type Plantilla = components["schemas"]["Plantilla"];
 type Transaccion = components["schemas"]["Transaccion"];
 type ResumenDelMes = components["schemas"]["ResumenDelMes"];
+type Proyeccion = components["schemas"]["Proyeccion"];
+type FilaDeComparativa = components["schemas"]["FilaDeComparativa"];
+
+/** "2026-12" desplazado `n` meses. */
+function desplazarMes(mes: string, n: number): string {
+  const [anio, numero] = mes.split("-").map(Number);
+  const fecha = new Date(anio ?? 0, (numero ?? 1) - 1 + n, 1);
+  return `${String(fecha.getFullYear())}-${String(fecha.getMonth() + 1).padStart(2, "0")}`;
+}
 
 export interface PeticionRegistrada {
   metodo: string;
@@ -34,6 +43,8 @@ export class ApiFalsa {
   transacciones: Transaccion[] = [];
   /** Los resúmenes calculados, por mes (en la API real los calcula informes con los eventos). */
   resumenes = new Map<string, ResumenDelMes>();
+  /** Las proyecciones, por fecha `hoy`. Sin una preparada: todo a 0 y sin ingresos. */
+  proyecciones = new Map<string, Proyeccion>();
   peticiones: PeticionRegistrada[] = [];
   /** Respuestas preparadas para la siguiente petición que coincida: un fallo de red o una respuesta. */
   private preparadas: { metodo: string; ruta: RegExp; respuesta: "fallo-de-red" | (() => Response) }[] = [];
@@ -120,6 +131,11 @@ export class ApiFalsa {
       });
       return json(200, { meses });
     }
+    if (recurso === "proyeccion") {
+      const hoy = url.searchParams.get("hoy") ?? "";
+      return json(200, this.proyecciones.get(hoy) ?? proyeccionVacia(hoy));
+    }
+    if (recurso === "comparativa") return json(200, comparativa(url.searchParams.get("mes") ?? "", resumen));
     return problema(404, "no-encontrada");
   }
 
@@ -235,3 +251,46 @@ export class ApiFalsa {
 }
 
 export { problema as problemaFalso };
+
+/** Una proyección sin movimientos, como la de la API (ADR 0021). */
+export function proyeccionVacia(hoy: string): Proyeccion {
+  const [anio, numero, dia] = hoy.split("-").map(Number);
+  const diasDelMes = new Date(anio ?? 0, numero ?? 1, 0).getDate();
+  return {
+    mes: hoy.slice(0, 7),
+    hoy,
+    diasDelMes,
+    diasTranscurridos: dia ?? 1,
+    diasRestantes: diasDelMes - (dia ?? 1) + 1,
+    ingresos: 0,
+    fijos: 0,
+    recurrentesPendientes: 0,
+    variablesHastaHoy: 0,
+    variablesFuturos: 0,
+    proyeccionGastos: 0,
+    puedoGastarHoy: null,
+    motivoSinPuedoGastar: "SIN_INGRESOS",
+  };
+}
+
+/** La comparativa calculada con los resúmenes, con las mismas reglas que la API (ADR 0021). */
+function comparativa(mes: string, resumen: (mes: string) => ResumenDelMes) {
+  const actual = resumen(mes);
+  const anterior = resumen(desplazarMes(mes, -1));
+  const conDatos = [1, 2, 3].map((n) => resumen(desplazarMes(mes, -n))).filter((r) => r.numTransacciones > 0);
+  const fila = (valor: (r: ResumenDelMes) => number): FilaDeComparativa => ({
+    actual: valor(actual),
+    anterior: valor(anterior),
+    // Solo importes positivos: Math.round redondea los ,5 hacia arriba, como la API.
+    media: conDatos.length === 0 ? null : Math.round(conDatos.reduce((s, r) => s + valor(r), 0) / conDatos.length),
+  });
+  const nombres = [...new Set([actual, ...conDatos].flatMap((r) => Object.keys(r.porCategoria)))].sort();
+  return {
+    mes,
+    mesAnterior: desplazarMes(mes, -1),
+    mesesEnLaMedia: conDatos.length,
+    ingresos: fila((r) => r.ingresos),
+    gastos: fila((r) => r.gastos),
+    categorias: nombres.map((categoria) => ({ categoria, ...fila((r) => r.porCategoria[categoria] ?? 0) })),
+  };
+}
