@@ -1,8 +1,13 @@
 """Caso de uso: convertir el CSV subido en solicitudes de transacción y su informe (ADR 0020).
 
-1. Solo si la importación existe y no ha terminado (un evento de S3 repetido no hace nada). Un
-   archivo sin importación se borra sin más.
-2. Lee el archivo (como mucho 1 MB) y lo valida entero: si no vale, `RECHAZADA` con el motivo.
+1. Reserva la importación para **esa versión** del archivo (su etag, que trae el evento de S3).
+   Un evento repetido de una importación terminada no hace nada, salvo borrar el archivo (una
+   subida tardía con la misma URL). Otro archivo mientras se procesa el primero no entra: nunca
+   se mezclan dos archivos (revisión S-B1). Un evento duplicado del mismo archivo puede entrar a
+   la vez, sin efectos duplicados (ver "Naturalmente idempotente").
+   Un archivo sin importación se borra.
+2. Lee **esa versión** del archivo (como mucho 1 MB) y la valida entera: si no vale, o si el
+   archivo ya es otro (se volvió a subir), `RECHAZADA` con el motivo.
 3. Por cada fila válida, su ID determinista y su `SOLICITUDTX#` (el outbox), **a ritmo
    controlado** (E4). Ya pedida por otra importación: "ya importada". Si la pidió esta misma
    (un reintento tras un fallo a medias), cuenta como nueva.
@@ -19,6 +24,7 @@ from collections.abc import Callable
 
 from contextos.importacion.aplicacion.almacen_de_archivos import (
     AlmacenDeArchivos,
+    ArchivoCambiado,
     ArchivoDemasiadoGrande,
 )
 from contextos.importacion.aplicacion.clave_de_archivo import clave_del_archivo
@@ -61,16 +67,21 @@ class ProcesarArchivo:
         self._reloj = reloj
         self._dormir = dormir
 
-    def ejecutar(self, usuario_id: str, id_importacion: str) -> bool:
+    def ejecutar(self, usuario_id: str, id_importacion: str, etag: str) -> bool:
         """True si la ha procesado ahora; False si no había nada que hacer."""
         clave = clave_del_archivo(usuario_id, id_importacion)
-        if self._importaciones.obtener(usuario_id, id_importacion) is None:
+        importacion = self._importaciones.obtener(usuario_id, id_importacion)
+        if importacion is None:
             self._almacen.borrar(clave)
             return False
-        if not self._importaciones.empezar_proceso(usuario_id, id_importacion, self._reloj()):
+        if not self._importaciones.empezar_proceso(usuario_id, id_importacion, etag, self._reloj()):
+            # Si ya terminó, lo que haya en la clave sobra. Si se está procesando otro archivo,
+            # no se toca: ese proceso lo borrará al terminar (E6).
+            if importacion.estado.terminada:
+                self._almacen.borrar(clave)
             return False
         try:
-            extracto = self._extracto(clave)
+            extracto = self._extracto(clave, etag)
         except ArchivoRechazado as rechazo:
             self._terminar(
                 usuario_id, id_importacion, Estado.RECHAZADA, Informe(motivo_rechazo=str(rechazo))
@@ -80,11 +91,15 @@ class ProcesarArchivo:
         self._terminar(usuario_id, id_importacion, Estado.COMPLETADA, informe)
         return True
 
-    def _extracto(self, clave: str) -> Extracto:
+    def _extracto(self, clave: str, etag: str) -> Extracto:
         try:
-            datos = self._almacen.leer(clave, TAMANO_MAXIMO_BYTES)
+            datos = self._almacen.leer(clave, TAMANO_MAXIMO_BYTES, etag)
         except ArchivoDemasiadoGrande:
             raise ArchivoRechazado("El archivo pasa de 1 MB.") from None
+        except ArchivoCambiado:
+            raise ArchivoRechazado(
+                "El archivo cambió mientras se importaba. Vuelve a importarlo."
+            ) from None
         if datos is None:
             raise ArchivoRechazado("No se ha recibido el archivo. Vuelve a importarlo.")
         return leer_extracto(decodificar(datos))

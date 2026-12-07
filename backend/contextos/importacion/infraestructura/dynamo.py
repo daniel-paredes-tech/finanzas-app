@@ -8,7 +8,6 @@ from typing import Any
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 
-ESQUEMA = 1
 CONDICION_FALLIDA = "ConditionalCheckFailedException"
 TRANSACCION_CANCELADA = "TransactionCanceledException"
 _FORMATO = "%Y-%m-%dT%H:%M:%SZ"

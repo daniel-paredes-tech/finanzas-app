@@ -1,8 +1,10 @@
 """Adaptador: las importaciones (`IMPORT#<id>`) y su cupo (`IMPORTCUPO#<día>`), ADR 0020.
 
 Formato de `IMPORT#` (schemaVersion 1): tipoEntidad = Importacion, id, estado, creadaEn,
-actualizadaEn y, al terminar, el informe (filasTotales, nuevas, yaImportadas,
-posiblesDuplicadas, errores, motivoRechazo). El cupo: importaciones (contador) y expiraEn (TTL).
+actualizadaEn, etagArchivo (desde que se reserva: el archivo que se procesa, revisión S-B1; es
+opcional y lo lee solo la condición, así que no sube schemaVersion) y, al terminar, el informe
+(filasTotales, nuevas, yaImportadas, posiblesDuplicadas, errores, motivoRechazo).
+El cupo: importaciones (contador) y expiraEn (TTL).
 """
 
 from __future__ import annotations
@@ -23,7 +25,6 @@ from contextos.importacion.dominio.importacion import (
 )
 from contextos.importacion.infraestructura.dynamo import (
     CONDICION_FALLIDA,
-    ESQUEMA,
     TRANSACCION_CANCELADA,
     codigo,
     escribir,
@@ -31,6 +32,11 @@ from contextos.importacion.infraestructura.dynamo import (
     leer,
     leer_instante,
     pk,
+)
+from contextos.importacion.infraestructura.esquemas import (
+    IMPORTACION,
+    ItemDeImportacionCorrupto,
+    actualizar,
 )
 
 if TYPE_CHECKING:
@@ -91,26 +97,33 @@ class RepositorioDeImportacionesDynamoDB:
             TableName=self._tabla, Key=self._clave(usuario_id, id_), ConsistentRead=True
         )
         crudo = respuesta.get("Item")
-        return None if crudo is None else _desde_item(leer(crudo))
+        return None if crudo is None else _desde_item(actualizar(IMPORTACION, leer(crudo)))
 
-    def empezar_proceso(self, usuario_id: str, id_: str, ahora: datetime) -> bool:
+    def empezar_proceso(self, usuario_id: str, id_: str, etag: str, ahora: datetime) -> bool:
         try:
             self._cliente.update_item(
                 TableName=self._tabla,
                 Key=self._clave(usuario_id, id_),
-                UpdateExpression="SET estado = :procesando, actualizadaEn = :ahora",
-                ConditionExpression="estado IN (:esperando, :procesando)",
+                UpdateExpression=(
+                    "SET estado = :procesando, actualizadaEn = :ahora, etagArchivo = :etag"
+                ),
+                # Esperando el archivo, o un reintento con **el mismo** archivo. La condición y la
+                # escritura son atómicas: dos eventos a la vez no pueden reservarla los dos.
+                ConditionExpression=(
+                    "estado = :esperando OR (estado = :procesando AND etagArchivo = :etag)"
+                ),
                 ExpressionAttributeValues=escribir(
                     {
                         ":procesando": Estado.PROCESANDO.value,
                         ":esperando": Estado.ESPERANDO_ARCHIVO.value,
                         ":ahora": instante(ahora),
+                        ":etag": etag,
                     }
                 ),
             )
         except ClientError as error:
             if codigo(error) == CONDICION_FALLIDA:
-                return False  # no existe o ya terminó
+                return False  # no existe, ya terminó o procesa otro archivo
             raise
         return True
 
@@ -141,8 +154,8 @@ def _item(usuario_id: str, importacion: Importacion) -> dict[str, Any]:
     return {
         "PK": pk(usuario_id),
         "SK": f"{PREFIJO}{importacion.id}",
-        "tipoEntidad": "Importacion",
-        "schemaVersion": ESQUEMA,
+        "tipoEntidad": IMPORTACION.tipo_entidad,
+        "schemaVersion": IMPORTACION.version_actual,
         "id": importacion.id,
         "estado": importacion.estado.value,
         "creadaEn": instante(importacion.creada_en),
@@ -173,6 +186,17 @@ def _informe_a_item(informe: Informe) -> dict[str, Any]:
 
 
 def _desde_item(item: dict[str, Any]) -> Importacion:
+    """El ítem ya actualizado, como `Importacion`. Un error solo lleva su clase: el mensaje de
+    `date.fromisoformat` o de un `Enum` incluiría el valor (una fecha de un movimiento)."""
+    try:
+        return _importacion(item)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ItemDeImportacionCorrupto(
+            f"Importacion no válida ({type(error).__name__})."
+        ) from None
+
+
+def _importacion(item: dict[str, Any]) -> Importacion:
     informe = Informe()
     if "filasTotales" in item:
         informe = Informe(

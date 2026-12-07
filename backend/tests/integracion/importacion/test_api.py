@@ -183,7 +183,7 @@ def test_una_importacion_completada_trae_su_informe(
 
     pedir(llamar)
     repositorio = RepositorioDeImportacionesDynamoDB(cliente_dynamodb, "finanzas-datos-test")
-    repositorio.empezar_proceso(USUARIO, ID, datetime.now(UTC))
+    repositorio.empezar_proceso(USUARIO, ID, "etag-1", datetime.now(UTC))
     informe = Informe(
         filas_totales=3,
         nuevas=2,

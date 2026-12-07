@@ -20,9 +20,16 @@ class RepositorioDeImportaciones(Protocol):
 
     def obtener(self, usuario_id: str, id_: str) -> Importacion | None: ...
 
-    def empezar_proceso(self, usuario_id: str, id_: str, ahora: datetime) -> bool:
-        """Pasa a `PROCESANDO` si está esperando el archivo **o ya procesándose** (un reintento
-        tras un fallo a medias). False si no existe o ya terminó (un evento de S3 repetido)."""
+    def empezar_proceso(self, usuario_id: str, id_: str, etag: str, ahora: datetime) -> bool:
+        """Reserva la importación para procesar **esa versión** del archivo (`etag`).
+
+        True si estaba esperando el archivo, o si ya se estaba procesando **el mismo** archivo
+        (un reintento tras un fallo a medias). False si no existe, si ya terminó (un evento de
+        S3 repetido) o si se está procesando otro archivo (una segunda subida con la misma URL):
+        así nunca se procesan dos archivos distintos de la misma importación (revisión S-B1).
+        Un evento de S3 duplicado del mismo archivo sí puede entrar a la vez que el primero:
+        no duplica nada, porque el proceso es naturalmente idempotente.
+        """
         ...
 
     def terminar(

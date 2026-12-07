@@ -35,6 +35,7 @@ from tests.unit.importacion.falsos import (
     HuellasEnMemoria,
     ImportacionesEnMemoria,
     SolicitudesEnMemoria,
+    etag_de,
 )
 
 CSV = (
@@ -116,10 +117,14 @@ class Escenario:
         PedirUrlDeSubida(self.importaciones, self.almacen, lambda: AHORA).ejecutar(USUARIO, id_)
         return clave_del_archivo(USUARIO, id_)
 
-    def procesar(self, id_: str = ID, datos: bytes | None = CSV) -> bool:
+    def procesar(self, id_: str = ID, datos: bytes | None = CSV, etag: str | None = None) -> bool:
+        """Como el evento de S3: por defecto, con el etag del archivo que hay ahora."""
         clave = clave_del_archivo(USUARIO, id_)
         if datos is not None:
             self.almacen.archivos[clave] = datos
+        if etag is None:
+            guardado = self.almacen.archivos.get(clave)
+            etag = "sin-archivo" if guardado is None else etag_de(guardado)
         caso = ProcesarArchivo(
             self.importaciones,
             self.almacen,
@@ -128,7 +133,7 @@ class Escenario:
             lambda: AHORA,
             self.pausas.append,
         )
-        return caso.ejecutar(USUARIO, id_)
+        return caso.ejecutar(USUARIO, id_, etag)
 
     def importacion(self, id_: str = ID) -> Importacion:
         importacion = self.importaciones.obtener(USUARIO, id_)
@@ -199,6 +204,52 @@ def test_un_evento_repetido_de_una_importacion_terminada_no_hace_nada() -> None:
 
     assert escenario.procesar(datos=None) is False
     assert escenario.importacion() == antes
+
+
+# --- Una sola versión del archivo por importación (revisión S-B1) -----------------------------
+
+CSV_DISTINTO = CSV + b"02/12/2026;OTRA COSA;-1,00\n"
+
+
+def test_otro_archivo_subido_mientras_se_procesa_no_entra() -> None:
+    """La URL deja subir varias veces: la segunda subida no arranca otro proceso a la vez."""
+    escenario = Escenario()
+    clave = escenario.pedir()
+    # Un proceso en curso con el primer archivo.
+    assert escenario.importaciones.empezar_proceso(USUARIO, ID, etag_de(CSV), AHORA)
+
+    assert escenario.procesar(datos=CSV_DISTINTO) is False
+    assert escenario.solicitudes.solicitudes == {}
+    assert escenario.importacion().estado is Estado.PROCESANDO
+    # No se borra: el proceso en curso lo leerá con su etag, verá que cambió y lo rechazará.
+    assert clave not in escenario.almacen.borrados
+
+
+def test_si_el_archivo_ya_no_es_el_del_evento_se_rechaza() -> None:
+    """El evento de la primera subida llega cuando ya hay otro archivo: no se mezclan."""
+    escenario = Escenario()
+    escenario.pedir()
+
+    assert escenario.procesar(datos=CSV_DISTINTO, etag=etag_de(CSV)) is True
+
+    importacion = escenario.importacion()
+    assert importacion.estado is Estado.RECHAZADA
+    assert "cambió" in (importacion.informe.motivo_rechazo or "")
+    assert escenario.solicitudes.solicitudes == {}
+
+
+def test_un_archivo_que_llega_con_la_importacion_terminada_se_borra() -> None:
+    """Una subida tardía con la misma URL no se procesa ni se queda en el bucket."""
+    escenario = Escenario()
+    clave = escenario.pedir()
+    escenario.procesar()
+    antes = escenario.importacion()
+
+    assert escenario.procesar(datos=CSV_DISTINTO) is False
+
+    assert escenario.importacion() == antes
+    assert clave not in escenario.almacen.archivos
+    assert len(escenario.solicitudes.solicitudes) == 2
 
 
 def test_un_archivo_sin_importacion_se_borra_sin_mas() -> None:

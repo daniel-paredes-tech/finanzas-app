@@ -30,7 +30,11 @@ CLAVE = f"{USUARIO}/{ID}.csv"
 CSV = "fecha;concepto;importe\n28/11/2026;CAFÉ AÑO;-1,50\n30/11/2026;NÓMINA;1.850,00\n"
 
 
-def evento_s3(clave: str = CLAVE) -> dict[str, Any]:
+def evento_s3(clave: str = CLAVE, etag: str | None = "sin-etag") -> dict[str, Any]:
+    """Como lo manda S3: el etag del objeto, sin comillas. None: un evento sin etag."""
+    objeto: dict[str, Any] = {"key": quote_plus(clave), "size": 10}
+    if etag is not None:
+        objeto["eTag"] = etag
     return {
         "Records": [
             {
@@ -38,7 +42,7 @@ def evento_s3(clave: str = CLAVE) -> dict[str, Any]:
                 "eventName": "ObjectCreated:Post",
                 "s3": {
                     "bucket": {"name": BUCKET},
-                    "object": {"key": quote_plus(clave), "size": 10},
+                    "object": objeto,
                 },
             }
         ]
@@ -59,10 +63,23 @@ def procesar(
     procesador._caso_de_uso.cache_clear()
 
 
-def preparar(cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client, datos: bytes) -> None:
+def preparar(cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client, datos: bytes) -> str:
+    """Crea la importación y sube el archivo. Devuelve su etag."""
     importaciones = RepositorioDeImportacionesDynamoDB(cliente_dynamodb, TABLA)
     importaciones.crear_con_cupo(USUARIO, Importacion.nueva(ID, datetime.now(UTC)), date.today(), 3)
-    cliente_s3.put_object(Bucket=BUCKET, Key=CLAVE, Body=datos)
+    return subir(cliente_s3, datos)
+
+
+def subir(cliente_s3: S3Client, datos: bytes) -> str:
+    return cliente_s3.put_object(Bucket=BUCKET, Key=CLAVE, Body=datos)["ETag"].strip('"')
+
+
+def solicitudes(cliente_dynamodb: DynamoDBClient) -> list[dict[str, Any]]:
+    return [
+        i
+        for i in cliente_dynamodb.scan(TableName=TABLA)["Items"]
+        if i["SK"]["S"].startswith("SOLICITUDTX#")
+    ]
 
 
 def importacion(cliente_dynamodb: DynamoDBClient) -> Importacion:
@@ -74,9 +91,9 @@ def importacion(cliente_dynamodb: DynamoDBClient) -> Importacion:
 def test_procesa_un_csv_de_excel_en_windows_1252(
     procesar: Any, cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client
 ) -> None:
-    preparar(cliente_dynamodb, cliente_s3, CSV.encode("cp1252"))
+    etag = preparar(cliente_dynamodb, cliente_s3, CSV.encode("cp1252"))
 
-    procesar(evento_s3())
+    procesar(evento_s3(etag=etag))
 
     hecha = importacion(cliente_dynamodb)
     assert hecha.estado is Estado.COMPLETADA
@@ -94,13 +111,74 @@ def test_procesa_un_csv_de_excel_en_windows_1252(
 def test_un_evento_repetido_no_vuelve_a_procesar(
     procesar: Any, cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client
 ) -> None:
-    preparar(cliente_dynamodb, cliente_s3, CSV.encode("utf-8"))
-    procesar(evento_s3())
+    etag = preparar(cliente_dynamodb, cliente_s3, CSV.encode("utf-8"))
+    procesar(evento_s3(etag=etag))
     antes = importacion(cliente_dynamodb)
 
-    procesar(evento_s3())
+    procesar(evento_s3(etag=etag))
 
     assert importacion(cliente_dynamodb) == antes
+
+
+# --- Una sola versión del archivo por importación (revisión S-B1) -----------------------------
+
+OTRO_CSV = (CSV + "01/12/2026;OTRA COSA;-1,00\n").encode("utf-8")
+
+
+def test_otro_archivo_mientras_se_procesa_no_arranca_otro_proceso(
+    procesar: Any, cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client
+) -> None:
+    primero = preparar(cliente_dynamodb, cliente_s3, CSV.encode("utf-8"))
+    # Un proceso en curso con el primer archivo (otra Lambda, a mitad).
+    repositorio = RepositorioDeImportacionesDynamoDB(cliente_dynamodb, TABLA)
+    assert repositorio.empezar_proceso(USUARIO, ID, primero, datetime.now(UTC))
+    segundo = subir(cliente_s3, OTRO_CSV)
+    assert segundo != primero
+
+    procesar(evento_s3(etag=segundo))
+
+    assert importacion(cliente_dynamodb).estado is Estado.PROCESANDO
+    assert solicitudes(cliente_dynamodb) == []
+    assert cliente_s3.list_objects_v2(Bucket=BUCKET).get("KeyCount") == 1
+
+
+def test_el_evento_de_un_archivo_que_ya_se_ha_sustituido_lo_rechaza(
+    procesar: Any, cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client
+) -> None:
+    """S3 responde 412 a GetObject con un If-Match que ya no es el del objeto."""
+    primero = preparar(cliente_dynamodb, cliente_s3, CSV.encode("utf-8"))
+    subir(cliente_s3, OTRO_CSV)
+
+    procesar(evento_s3(etag=primero))
+
+    rechazada = importacion(cliente_dynamodb)
+    assert rechazada.estado is Estado.RECHAZADA
+    assert "cambió" in (rechazada.informe.motivo_rechazo or "")
+    assert solicitudes(cliente_dynamodb) == []
+    assert cliente_s3.list_objects_v2(Bucket=BUCKET).get("KeyCount") == 0
+
+
+def test_una_subida_con_la_importacion_terminada_se_borra(
+    procesar: Any, cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client
+) -> None:
+    procesar(evento_s3(etag=preparar(cliente_dynamodb, cliente_s3, CSV.encode("utf-8"))))
+    antes = importacion(cliente_dynamodb)
+
+    procesar(evento_s3(etag=subir(cliente_s3, OTRO_CSV)))
+
+    assert importacion(cliente_dynamodb) == antes
+    assert cliente_s3.list_objects_v2(Bucket=BUCKET).get("KeyCount") == 0
+    assert len(solicitudes(cliente_dynamodb)) == 2
+
+
+def test_un_evento_sin_etag_se_ignora(
+    procesar: Any, cliente_dynamodb: DynamoDBClient, cliente_s3: S3Client
+) -> None:
+    preparar(cliente_dynamodb, cliente_s3, CSV.encode("utf-8"))
+
+    procesar(evento_s3(etag=None))
+
+    assert importacion(cliente_dynamodb).estado is Estado.ESPERANDO_ARCHIVO
 
 
 def test_una_clave_con_otra_forma_se_ignora(procesar: Any, cliente_s3: S3Client) -> None:
@@ -117,11 +195,11 @@ def test_los_logs_no_llevan_conceptos_ni_importes(
     cliente_s3: S3Client,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    preparar(
+    etag = preparar(
         cliente_dynamodb, cliente_s3, b"fecha;concepto;importe\n28/11/2026;SECRETO;-98.765,00\n"
     )
 
-    procesar(evento_s3())
+    procesar(evento_s3(etag=etag))
 
     salida = capsys.readouterr().out
     assert "SECRETO" not in salida and "98765" not in salida and "98.765" not in salida

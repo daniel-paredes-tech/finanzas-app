@@ -6,10 +6,15 @@ que los falsos no mientan.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
-from contextos.importacion.aplicacion.almacen_de_archivos import ArchivoDemasiadoGrande, UrlDeSubida
+from contextos.importacion.aplicacion.almacen_de_archivos import (
+    ArchivoCambiado,
+    ArchivoDemasiadoGrande,
+    UrlDeSubida,
+)
 from contextos.importacion.aplicacion.repositorio_solicitudes import ResultadoDeRegistro
 from contextos.importacion.dominio.errores import ImportacionYaExiste, LimiteDeImportaciones
 from contextos.importacion.dominio.huella import Huella
@@ -27,6 +32,8 @@ class ImportacionesEnMemoria:
     def __init__(self) -> None:
         self.importaciones: dict[tuple[str, str], Importacion] = {}
         self.cupos: dict[tuple[str, date], int] = {}
+        # El archivo (su etag) que procesa cada importación reservada.
+        self.etags: dict[tuple[str, str], str] = {}
 
     def crear_con_cupo(
         self, usuario_id: str, importacion: Importacion, dia: date, limite: int
@@ -42,11 +49,14 @@ class ImportacionesEnMemoria:
     def obtener(self, usuario_id: str, id_: str) -> Importacion | None:
         return self.importaciones.get((usuario_id, id_))
 
-    def empezar_proceso(self, usuario_id: str, id_: str, ahora: datetime) -> bool:
+    def empezar_proceso(self, usuario_id: str, id_: str, etag: str, ahora: datetime) -> bool:
         actual = self.importaciones.get((usuario_id, id_))
         if actual is None or actual.estado.terminada:
             return False
+        if actual.estado is Estado.PROCESANDO and self.etags.get((usuario_id, id_)) != etag:
+            return False  # se está procesando otro archivo
         self.importaciones[(usuario_id, id_)] = replace(actual, estado=Estado.PROCESANDO)
+        self.etags[(usuario_id, id_)] = etag
         return True
 
     def terminar(
@@ -119,12 +129,21 @@ class AlmacenEnMemoria:
             caduca_en=ahora,
         )
 
-    def leer(self, clave: str, tamano_maximo: int) -> bytes | None:
+    def leer(self, clave: str, tamano_maximo: int, etag: str) -> bytes | None:
         datos = self.archivos.get(clave)
-        if datos is not None and len(datos) > tamano_maximo:
+        if datos is None:
+            return None
+        if etag_de(datos) != etag:
+            raise ArchivoCambiado()
+        if len(datos) > tamano_maximo:
             raise ArchivoDemasiadoGrande()
         return datos
 
     def borrar(self, clave: str) -> None:
         self.archivos.pop(clave, None)
         self.borrados.append(clave)
+
+
+def etag_de(datos: bytes) -> str:
+    """Como S3 con una subida de una sola parte: el MD5 del contenido, en hexadecimal."""
+    return hashlib.md5(datos, usedforsecurity=False).hexdigest()

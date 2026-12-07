@@ -17,19 +17,19 @@ from contextos.importacion.aplicacion.repositorio_solicitudes import ResultadoDe
 from contextos.importacion.dominio.solicitud import SolicitudDeTransaccion
 from contextos.importacion.infraestructura.dynamo import (
     CONDICION_FALLIDA,
-    ESQUEMA,
     codigo,
     escribir,
     instante,
     leer,
     pk,
 )
+from contextos.importacion.infraestructura.esquemas import SOLICITUD, actualizar
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 PREFIJO = "SOLICITUDTX#"
-TIPO_ENTIDAD = "SolicitudTransaccion"
+TIPO_ENTIDAD = SOLICITUD.tipo_entidad
 
 
 class RepositorioDeSolicitudesDynamoDB:
@@ -44,7 +44,7 @@ class RepositorioDeSolicitudesDynamoDB:
             "PK": pk(usuario_id),
             "SK": f"{PREFIJO}{solicitud.id}",
             "tipoEntidad": TIPO_ENTIDAD,
-            "schemaVersion": ESQUEMA,
+            "schemaVersion": SOLICITUD.version_actual,
             "idImportacion": solicitud.origen_id,
             "correlationId": solicitud.origen_id,
             "creadaEn": instante(ahora),
@@ -61,7 +61,8 @@ class RepositorioDeSolicitudesDynamoDB:
             if codigo(error) != CONDICION_FALLIDA:
                 raise
             crudo = error.response.get("Item")
-            anterior = leer(crudo) if isinstance(crudo, dict) else {}
+            # Lo que ya había pasa por los upcasters: puede ser de una versión anterior.
+            anterior = actualizar(SOLICITUD, leer(crudo)) if isinstance(crudo, dict) else {}
             if anterior.get("idImportacion") == solicitud.origen_id:
                 return ResultadoDeRegistro.YA_DE_ESTA_IMPORTACION
             return ResultadoDeRegistro.YA_IMPORTADA_ANTES

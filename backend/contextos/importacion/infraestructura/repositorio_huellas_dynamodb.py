@@ -15,13 +15,13 @@ from botocore.exceptions import ClientError
 from contextos.importacion.dominio.huella import Huella
 from contextos.importacion.infraestructura.dynamo import (
     CONDICION_FALLIDA,
-    ESQUEMA,
     codigo,
     escribir,
     instante,
     leer,
     pk,
 )
+from contextos.importacion.infraestructura.esquemas import HUELLA, actualizar
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -61,12 +61,16 @@ class RepositorioDeHuellasDynamoDB:
             "ExpressionAttributeValues": escribir(
                 {":pk": pk(usuario_id), ":prefijo": _prefijo(fecha, importe_con_signo)}
             ),
-            "ProjectionExpression": "idTransaccion",
+            # tipoEntidad y schemaVersion: los necesitan los upcasters.
+            "ProjectionExpression": "idTransaccion, tipoEntidad, schemaVersion",
         }
         ids: list[str] = []
         while True:
             respuesta = self._cliente.query(**argumentos)
-            ids.extend(str(leer(i)["idTransaccion"]) for i in respuesta.get("Items", []))
+            ids.extend(
+                str(actualizar(HUELLA, leer(i))["idTransaccion"])
+                for i in respuesta.get("Items", [])
+            )
             siguiente = respuesta.get("LastEvaluatedKey")
             if not siguiente:
                 return sorted(ids)
@@ -76,8 +80,8 @@ class RepositorioDeHuellasDynamoDB:
         return {
             "PK": pk(usuario_id),
             "SK": _prefijo(huella.fecha, huella.importe_con_signo) + huella.id_transaccion,
-            "tipoEntidad": "HuellaTransaccion",
-            "schemaVersion": ESQUEMA,
+            "tipoEntidad": HUELLA.tipo_entidad,
+            "schemaVersion": HUELLA.version_actual,
             "idTransaccion": huella.id_transaccion,
             "versionTx": huella.version_tx,
             "actualizadaEn": instante(ahora),

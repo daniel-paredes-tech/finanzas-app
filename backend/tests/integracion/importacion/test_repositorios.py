@@ -85,14 +85,14 @@ def test_crear_obtener_y_terminar(importaciones: RepositorioDeImportaciones) -> 
 
     assert importaciones.obtener(USUARIO, ID) == Importacion(ID, Estado.ESPERANDO_ARCHIVO, AHORA)
     assert importaciones.obtener(OTRO_USUARIO, ID) is None
-    assert importaciones.empezar_proceso(USUARIO, ID, AHORA) is True
+    assert importaciones.empezar_proceso(USUARIO, ID, "etag-1", AHORA) is True
     importaciones.terminar(USUARIO, ID, Estado.COMPLETADA, INFORME, AHORA)
     assert importaciones.obtener(USUARIO, ID) == Importacion(ID, Estado.COMPLETADA, AHORA, INFORME)
 
 
 def test_una_rechazada_guarda_su_motivo(importaciones: RepositorioDeImportaciones) -> None:
     importaciones.crear_con_cupo(USUARIO, Importacion.nueva(ID, AHORA), HOY, 3)
-    importaciones.empezar_proceso(USUARIO, ID, AHORA)
+    importaciones.empezar_proceso(USUARIO, ID, "etag-1", AHORA)
 
     importaciones.terminar(USUARIO, ID, Estado.RECHAZADA, Informe(motivo_rechazo="Vacío."), AHORA)
 
@@ -117,13 +117,14 @@ def test_el_cupo_y_el_id_repetido(importaciones: RepositorioDeImportaciones) -> 
 
 
 def test_empezar_el_proceso(importaciones: RepositorioDeImportaciones) -> None:
-    assert importaciones.empezar_proceso(USUARIO, ID, AHORA) is False  # no existe
+    assert importaciones.empezar_proceso(USUARIO, ID, "etag-1", AHORA) is False  # no existe
     importaciones.crear_con_cupo(USUARIO, Importacion.nueva(ID, AHORA), HOY, 3)
 
-    assert importaciones.empezar_proceso(USUARIO, ID, AHORA) is True
-    assert importaciones.empezar_proceso(USUARIO, ID, AHORA) is True  # reintento a medias
+    assert importaciones.empezar_proceso(USUARIO, ID, "etag-1", AHORA) is True
+    assert importaciones.empezar_proceso(USUARIO, ID, "etag-1", AHORA) is True  # reintento a medias
+    assert importaciones.empezar_proceso(USUARIO, ID, "etag-2", AHORA) is False  # otro archivo
     importaciones.terminar(USUARIO, ID, Estado.COMPLETADA, INFORME, AHORA)
-    assert importaciones.empezar_proceso(USUARIO, ID, AHORA) is False  # ya terminada
+    assert importaciones.empezar_proceso(USUARIO, ID, "etag-1", AHORA) is False  # ya terminada
 
 
 def test_terminar_solo_si_sigue_procesando(importaciones: RepositorioDeImportaciones) -> None:
@@ -257,7 +258,7 @@ def test_los_adaptadores_solo_tocan_sus_prefijos(cliente_dynamodb: DynamoDBClien
     """Los roles pueden escribir en todo `USER#*`: lo limita el código (como en el ADR 0012)."""
     importaciones = RepositorioDeImportacionesDynamoDB(cliente_dynamodb, TABLA)
     importaciones.crear_con_cupo(USUARIO, Importacion.nueva(ID, AHORA), HOY, 3)
-    importaciones.empezar_proceso(USUARIO, ID, AHORA)
+    importaciones.empezar_proceso(USUARIO, ID, "etag-1", AHORA)
     importaciones.terminar(USUARIO, ID, Estado.COMPLETADA, INFORME, AHORA)
     RepositorioDeSolicitudesDynamoDB(cliente_dynamodb, TABLA).registrar(USUARIO, SOLICITUD, AHORA)
     RepositorioDeHuellasDynamoDB(cliente_dynamodb, TABLA).registrar(USUARIO, huella(), AHORA)

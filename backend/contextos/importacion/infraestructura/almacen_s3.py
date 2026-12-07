@@ -4,7 +4,11 @@
   (`content-length-range`), y S3 rechaza lo que no cumpla. Una presigned PUT no puede limitar
   el tamaño. La firma la hace el rol de la Lambda de la API, que solo puede `PutObject` en el
   bucket; la clave la fija la política, así que nadie sube a la carpeta de otro.
-- Leer: como mucho `tamano_maximo + 1` bytes (por si el objeto miente sobre su tamaño).
+- Leer: con `IfMatch` del etag del evento, para leer **esa** versión y no otra subida posterior
+  (S3 responde 412 si el objeto ya es otro, revisión S-B1); y como mucho `tamano_maximo + 1`
+  bytes (por si el objeto miente sobre su tamaño).
+- La URL vale 5 minutos: de sobra para elegir el archivo, y la ventana para volver a subir con
+  la misma URL es corta.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from typing import TYPE_CHECKING
 from botocore.exceptions import ClientError
 
 from contextos.importacion.aplicacion.almacen_de_archivos import (
+    ArchivoCambiado,
     ArchivoDemasiadoGrande,
     UrlDeSubida,
 )
@@ -22,8 +27,9 @@ from contextos.importacion.aplicacion.almacen_de_archivos import (
 if TYPE_CHECKING:
     from mypy_boto3_s3.client import S3Client
 
-SEGUNDOS_DE_VALIDEZ = 900  # 15 minutos para empezar la subida
+SEGUNDOS_DE_VALIDEZ = 300  # 5 minutos para empezar la subida
 _NO_EXISTE = ("NoSuchKey", "404")
+_OTRA_VERSION = ("PreconditionFailed", "412")
 
 
 class AlmacenS3:
@@ -44,12 +50,17 @@ class AlmacenS3:
             caduca_en=ahora + timedelta(seconds=SEGUNDOS_DE_VALIDEZ),
         )
 
-    def leer(self, clave: str, tamano_maximo: int) -> bytes | None:
+    def leer(self, clave: str, tamano_maximo: int, etag: str) -> bytes | None:
         try:
-            respuesta = self._cliente.get_object(Bucket=self._bucket, Key=clave)
+            respuesta = self._cliente.get_object(
+                Bucket=self._bucket, Key=clave, IfMatch=_entre_comillas(etag)
+            )
         except ClientError as error:
-            if str(error.response.get("Error", {}).get("Code", "")) in _NO_EXISTE:
+            codigo = str(error.response.get("Error", {}).get("Code", ""))
+            if codigo in _NO_EXISTE:
                 return None
+            if codigo in _OTRA_VERSION:
+                raise ArchivoCambiado() from None
             raise
         if respuesta.get("ContentLength", 0) > tamano_maximo:
             raise ArchivoDemasiadoGrande()
@@ -60,3 +71,8 @@ class AlmacenS3:
 
     def borrar(self, clave: str) -> None:
         self._cliente.delete_object(Bucket=self._bucket, Key=clave)
+
+
+def _entre_comillas(etag: str) -> str:
+    """El evento de S3 trae el etag sin comillas; la cabecera If-Match las lleva."""
+    return etag if etag.startswith('"') else f'"{etag}"'

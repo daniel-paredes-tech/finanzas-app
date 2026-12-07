@@ -53,9 +53,14 @@ def handler(event: dict[str, Any], context: LambdaContext) -> None:
         if partes is None:
             logger.warning("Objeto con una clave inesperada: se ignora")
             continue
+        # El etag identifica esta versión del objeto: si se vuelve a subir, cambia (S-B1).
+        etag = registro.get("s3", {}).get("object", {}).get("eTag")
+        if not isinstance(etag, str) or not etag:
+            logger.warning("Objeto sin etag en el evento: se ignora")
+            continue
         usuario, id_importacion = partes
         logger.set_correlation_id(id_importacion)
-        procesada = _caso_de_uso().ejecutar(usuario, id_importacion)
+        procesada = _caso_de_uso().ejecutar(usuario, id_importacion, etag)
         if procesada:
             metrics.add_metric(name="ImportacionesProcesadas", unit=MetricUnit.Count, value=1)
         logger.info("Archivo de importación", procesada=procesada)

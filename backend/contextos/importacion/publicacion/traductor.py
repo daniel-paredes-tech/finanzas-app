@@ -13,6 +13,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from compartido.eventos import EventoTraducido, TipoDeCambio
+from contextos.importacion.infraestructura.esquemas import (
+    SOLICITUD,
+    ItemDeImportacionCorrupto,
+    actualizar,
+)
 
 FUENTE = "finanzas.importacion"
 NOMBRE = "TransaccionSolicitada"
@@ -33,8 +38,13 @@ def traducir(
         return None
     if nueva is None:
         raise SolicitudCorrupta("Falta la imagen nueva de un INSERT.")
+    try:
+        # Los upcasters llevan la imagen a la versión actual (CLAUDE.md 3.4).
+        nueva = actualizar(SOLICITUD, nueva)
+    except ItemDeImportacionCorrupto as error:
+        raise SolicitudCorrupta(str(error)) from None
     solicitud = nueva.get("solicitud")
-    if nueva.get("schemaVersion") != 1 or not isinstance(solicitud, Mapping):
+    if not isinstance(solicitud, Mapping):
         raise SolicitudCorrupta("Solicitud sin la forma esperada.")
     correlacion = nueva.get("correlationId")
     return EventoTraducido(
