@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 7, Presupuestos y recurrentes (**pendiente de empezar** con `/empezar-etapa`)
-- **Última etapa cerrada:** 6, Proyección, comparativa e importación (07/12/2026, rama `etapa/06-importacion`; PR pendiente de crear y fusionar por el usuario)
+- **Etapa actual:** 7, Presupuestos y recurrentes (**en curso** desde el 08/12/2026, rama `etapa/07-presupuestos-recurrentes`; plan abajo)
+- **Última etapa cerrada:** 6, Proyección, comparativa e importación (07/12/2026, PR #7 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 16 rutas (transacciones, plantillas, informes e importaciones, ADR 0011) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
@@ -259,7 +259,7 @@
   - **Segunda revisión (07/12/2026), sin bloqueantes. Aplicado:** la guarda toma la hora de la transacción (Arch R4), la fila del ADR 0020 (Arch R5), el caso límite documentado en E6 (Arch R3), los docstrings precisados y el lector de `IMPORT#` sin valores en los errores (Sec R1 y R3). Para más adelante:
     - **Arch R1 y R2:** condiciones de `schemaVersion` en las escrituras parciales (`empezar_proceso`, `terminar`: `AND schemaVersion = :actual`) y en las escrituras a ciegas de huellas y marcas de uso (`schemaVersion <= :actual`), para que un código viejo no mezcle ni rebaje un ítem más nuevo. Hoy solo hay v1: hacerlo antes de la primera v2.
     - **Sec R1 (con Arch R4):** una reserva con plazo (`procesandoDesde`) para que un evento duplicado del mismo archivo no procese en paralelo y una importación atascada pueda reintentarse.
-  - **Rol del procesador sin `s3:ListBucket` (segunda revisión de seguridad, R2):** en AWS, un CSV que falta da 403 en vez de 404, así que en vez de "rechazada" se reintenta y acaba en `finanzas-importacion-fallidos`. Propuesta: `s3:ListBucket` solo sobre `arn:aws:s3:::finanzas-importaciones-48109cfd`. Cambio de IAM: espera la decisión del usuario.
+  - ~~**Rol del procesador sin `s3:ListBucket`**~~ (segunda revisión de seguridad, R2): aplicado el 08/12/2026 con la aprobación del usuario, solo sobre el bucket de importaciones. Commit en la rama de la etapa 7.
   - **Factura:** a partir del 08/12/2026, comprobar si se cobraron los 401 del experimento del 07/12 (peticiones de HTTP API facturadas frente a `Count`). Cierra el bloque A.
   - **Probar de nuevo** `apagar-app.sh` / `encender-app.sh` (lo ejecuta el usuario): ahora también la notificación de S3 y el mapeo de la cola, con sus comprobaciones.
   - **Sec R8:** inyección de fórmulas en CSV: **no aplica**, la app solo lee CSV y nunca genera uno. Revisarlo si algún día exporta.

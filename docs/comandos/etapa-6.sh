@@ -294,3 +294,8 @@ aws lambda update-function-code --function-name finanzas-solicitudes-transaccion
 aws lambda update-function-code --function-name finanzas-importacion-api --zip-file fileb://dist/importacion.zip --profile finanzas
 aws lambda update-function-code --function-name finanzas-procesador-importacion --zip-file fileb://dist/importacion.zip --profile finanzas
 aws lambda update-function-code --function-name finanzas-proyector-huellas-importacion --zip-file fileb://dist/importacion.zip --profile finanzas
+# D15 Tras el cierre (08/12/2026, aprobado por el usuario): s3:ListBucket solo sobre el bucket de
+#     importaciones, para que un CSV que no existe dé 404 (rechazada) y no 403 (cola de fallidos).
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-procesador-importacion/permisos.json --profile finanzas
+aws iam put-role-policy --role-name finanzas-procesador-importacion --policy-name finanzas-procesador-importacion --policy-document file://infra/politicas/finanzas-procesador-importacion/permisos.json --profile finanzas
+aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::211107604348:role/finanzas-procesador-importacion --action-names s3:ListBucket --resource-arns arn:aws:s3:::finanzas-importaciones-48109cfd --profile finanzas

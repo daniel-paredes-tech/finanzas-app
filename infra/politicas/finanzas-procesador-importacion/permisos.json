@@ -29,6 +29,12 @@
       "Resource": "arn:aws:s3:::finanzas-importaciones-48109cfd/*"
     },
     {
+      "Sid": "ListarSoloParaDistinguirNoExiste",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::finanzas-importaciones-48109cfd"
+    },
+    {
       "Sid": "FallidosDeLaInvocacionAsincronaASuCola",
       "Effect": "Allow",
       "Action": "sqs:SendMessage",
