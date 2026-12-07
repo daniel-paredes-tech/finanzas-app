@@ -47,3 +47,18 @@ scripts/probar-cupo.sh
 scripts/probar-api-transacciones.sh
 scripts/probar-api-plantillas.sh
 scripts/probar-eventos.sh
+
+# ---------------------------------------------------------------------------
+# A1 Throttling por ruta (lo ejecutó el usuario, 07/12/2026)
+# ---------------------------------------------------------------------------
+# Lo estricto por defecto (escrituras y rutas nuevas); las 6 rutas GET, a 5 / 10.
+aws apigatewayv2 update-stage --api-id z95mnpns7e --stage-name '$default' --default-route-settings ThrottlingRateLimit=1,ThrottlingBurstLimit=5 --route-settings '{"GET /v1/transacciones":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/transacciones/{fecha}/{id}":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/plantillas":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/plantillas/{id}":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/informes/resumen":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/informes/evolucion":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10}}' --profile finanzas
+aws apigatewayv2 get-stage --api-id z95mnpns7e --stage-name '$default' --profile finanzas --query '{porDefecto:DefaultRouteSettings,rutas:RouteSettings}'
+# Medición (script temporal, no guardado): 20 PUT seguidos → 8 pasan y 12 dan 429 de API
+# Gateway; 30 GET seguidos → 30 pasan. 15 peticiones simultáneas → 503 (concurrencia de Lambda
+# de la cuenta, 10). Detalle en el ADR 0019, "Lo medido".
+# Regresión con el límite activo (0 fallos en las cuatro):
+scripts/probar-cupo.sh
+scripts/probar-api-transacciones.sh
+scripts/probar-api-plantillas.sh
+scripts/probar-eventos.sh

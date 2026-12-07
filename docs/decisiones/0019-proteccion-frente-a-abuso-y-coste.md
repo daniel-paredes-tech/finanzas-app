@@ -83,6 +83,11 @@ Un monitor por servicio con un aviso por **email en resumen diario** (sin SNS), 
   - el rol que asume Budgets solo puede `iam:AttachRolePolicy` y `iam:DetachRolePolicy` con la condición `iam:PolicyARN` igual a `finanzas-cortar-app` (si pudiera adjuntar cualquier política, sería una escalada de privilegios).
 - Las alarmas avisan en minutos; el corte lo decide una persona con el script. Budgets solo actúa si nadie ha reaccionado.
 
+### Lo medido tras aplicarlo (07/12/2026)
+- **Peticiones seguidas** (sin paralelismo), con un token válido: de 20 `PUT` en unos 2 s pasaron 8 y 12 recibieron el 429 de API Gateway (`{"message":"Too Many Requests"}`); 30 `GET` en unos 3 s pasaron todos. El throttling es "de mejor esfuerzo", como dice AWS: un objetivo aproximado, no un techo exacto.
+- **Peticiones simultáneas** (15 a la vez): actúa antes la **concurrencia de Lambda de la cuenta (10)**. Lambda rechaza las que sobran y API Gateway responde **503** `Service Unavailable` (en el log de acceso: `integrationStatus` 429, "The Lambda function is being throttled"). Esas invocaciones no se cobran, pero el límite es de toda la cuenta: una ráfaga contra una ruta deja sin servicio a las demás. Lo vigila `finanzas-lambda-throttles`. El frontend no reintenta los 503 automáticamente.
+- Los scripts E2E reintentan el 429 de API Gateway (hasta 5 veces, con 1,1 s de espera, `scripts/lib/pruebas-e2e.sh`): una petición frenada no llega a la Lambda, así que repetirla no duplica nada. El 429 `cupo-agotado` no se reintenta.
+
 ## Alternativas descartadas
 - **AWS WAF** con reglas por IP: es lo correcto contra un ataque anónimo, pero cuesta al menos unos 6 $ al mes (prohibido sin preguntar por CLAUDE.md).
 - **REST API con planes de uso y API keys:** cambiar de tipo de API, más cara por petición, y las API keys no son un mecanismo de autenticación.
