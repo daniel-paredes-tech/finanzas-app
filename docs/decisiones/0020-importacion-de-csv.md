@@ -69,6 +69,14 @@ El procesador **borra el objeto** al terminar (con éxito o con error del archiv
 
 Estados de una importación (`IMPORT#<id>`): `ESPERANDO_ARCHIVO` → `PROCESANDO` (transición condicional: un evento de S3 repetido no procesa dos veces) → `COMPLETADA` o `RECHAZADA` (error del archivo entero: codificación, cabeceras, más de 500 filas, vacío).
 
+## Lo medido (07/12/2026, `scripts/probar-importacion.sh`)
+- Un CSV de Excel (Windows-1252) con tildes y eñes llega intacto a la `nota`. Se procesa en unos 3 a 6 s y sus transacciones aparecen en segundos.
+- **500 filas:** el procesador tarda unos 60 s (10 solicitudes por segundo) y la última transacción llega a los **unos 180 s** de la subida.
+- **Sin throttling en DynamoDB** (`WriteMaxOnDemandThroughputThrottleEvents` y `ReadMaxOnDemandThroughputThrottleEvents` = 0) y **sin mensajes en ninguna cola de fallidos**.
+- Invocaciones de Lambda frenadas: **7 en la primera ejecución y 0 en la segunda**. Con la concurrencia de la cuenta en 10, 500 eventos hacia los consumidores asíncronos pueden frenar algunas; Lambda las reintenta sola y no se perdió nada. Mientras tanto, una petición a la API podría recibir un 503. Es un motivo más para pedir el aumento de concurrencia (ya pendiente antes de la etapa 8).
+- La limpieza de la prueba (borrar unas 500 transacciones directamente en DynamoDB, mucho más rápido que la importación dosificada) sí provocó cientos de invocaciones frenadas en los proyectores, todas reintentadas sin pérdidas: la dosificación de E4 es lo que evita eso en el uso normal.
+- La CSP de la web tuvo que incluir la URL del bucket en `connect-src`: sin ella, el navegador bloquearía la subida.
+
 ## Alternativas descartadas
 - **Importar llamando a `POST /v1/transacciones` desde el navegador:** gastaría el cupo diario de la API, dependería de que la pestaña siga abierta y saltaría el throttling por ruta.
 - **Transacciones detecta las duplicadas** y lo comunica con un evento: el informe llegaría tarde y sería otro evento que versionar.

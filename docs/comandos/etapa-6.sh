@@ -192,3 +192,71 @@ aws sqs purge-queue --queue-url https://sqs.eu-south-2.amazonaws.com/21110760434
 # ---------------------------------------------------------------------------
 # D0 Para no pasar de 10 alarmas (gratis), se borra la más redundante (decisión del usuario).
 aws cloudwatch delete-alarms --alarm-names finanzas-lambda-throttles --profile finanzas
+# D1 Bucket de los CSV (sufijo aleatorio: openssl rand -hex 4).
+aws s3api create-bucket --bucket finanzas-importaciones-48109cfd --create-bucket-configuration LocationConstraint=eu-south-2 --profile finanzas
+aws s3api put-public-access-block --bucket finanzas-importaciones-48109cfd --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true --profile finanzas
+aws s3api put-bucket-encryption --bucket finanzas-importaciones-48109cfd --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"},"BucketKeyEnabled":false}]}' --profile finanzas
+aws s3api put-bucket-lifecycle-configuration --bucket finanzas-importaciones-48109cfd --lifecycle-configuration file://infra/s3/importaciones/ciclo-de-vida.json --profile finanzas
+aws s3api put-bucket-cors --bucket finanzas-importaciones-48109cfd --cors-configuration file://infra/s3/importaciones/cors.json --profile finanzas
+aws s3api put-bucket-policy --bucket finanzas-importaciones-48109cfd --policy file://infra/s3/importaciones/politica.json --profile finanzas
+aws s3api put-bucket-tagging --bucket finanzas-importaciones-48109cfd --tagging 'TagSet=[{Key=Proyecto,Value=finanzas-app},{Key=Etapa,Value=6},{Key=Contexto,Value=importacion},{Key=GestionadoPor,Value=cli}]' --profile finanzas
+# D2 Colas. Atributos generados con jq (la política como texto); en la de solicitudes, además
+#    VisibilityTimeout 180 y RedrivePolicy {deadLetterTargetArn: ...-fallidos, maxReceiveCount: 3}.
+aws sqs create-queue --queue-name finanzas-importacion-fallidos --attributes "file://<TEMPORAL>/a1.json" --tags Proyecto=finanzas-app,Etapa=6,Contexto=importacion,GestionadoPor=cli --profile finanzas
+aws sqs create-queue --queue-name finanzas-solicitudes-transacciones-fallidos --attributes "file://<TEMPORAL>/a2.json" --tags Proyecto=finanzas-app,Etapa=6,Contexto=transacciones,GestionadoPor=cli --profile finanzas
+aws sqs create-queue --queue-name finanzas-solicitudes-transacciones --attributes "file://<TEMPORAL>/a3.json" --tags Proyecto=finanzas-app,Etapa=6,Contexto=transacciones,GestionadoPor=cli --profile finanzas
+# D3 Por cada N (importacion-api, procesador-importacion, proyector-huellas-importacion con
+#    Contexto=importacion; solicitudes-transacciones con Contexto=transacciones): logs, rol y política.
+aws logs create-log-group --log-group-name "/aws/lambda/${N}" --tags "Proyecto=finanzas-app,Etapa=6,Contexto=${CTX},GestionadoPor=cli" --profile finanzas
+aws logs put-retention-policy --log-group-name "/aws/lambda/${N}" --retention-in-days 7 --profile finanzas
+aws iam create-role --role-name "${N}" --assume-role-policy-document "file://infra/politicas/${N}/confianza.json" --description "Rol de ejecucion de la Lambda ${N}, etapa 6" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value="${CTX}" Key=GestionadoPor,Value=cli --profile finanzas
+aws iam put-role-policy --role-name "${N}" --policy-name "${N}" --policy-document "file://infra/politicas/${N}/permisos.json" --profile finanzas
+# D4 Las funciones (create-function con los parámetros del registro; reintentando si el rol aún
+#    no se ha propagado) y su prueba de humo con un evento que no cumple el contrato.
+scripts/empaquetar-lambda.sh importacion
+scripts/empaquetar-lambda.sh transacciones
+aws lambda create-function --function-name finanzas-procesador-importacion --description "Procesador de los CSV importados, etapa 6, ADR 0020" --runtime python3.13 --architectures arm64 --handler contextos.importacion.entrada.procesador.handler --role arn:aws:iam::211107604348:role/finanzas-procesador-importacion --zip-file fileb://dist/importacion.zip --layers arn:aws:lambda:eu-south-2:017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-arm64:44 --memory-size 256 --timeout 180 --tracing-config Mode=Active --environment "Variables={TABLA_DATOS=finanzas-datos,BUCKET_IMPORTACIONES=finanzas-importaciones-48109cfd,POWERTOOLS_METRICS_NAMESPACE=finanzas,POWERTOOLS_LOG_LEVEL=INFO}" --tags Proyecto=finanzas-app,Etapa=6,Contexto=importacion,GestionadoPor=cli --profile finanzas
+# (igual las otras tres; ver el registro para handler, timeout y variables)
+aws lambda put-function-event-invoke-config --function-name finanzas-procesador-importacion --maximum-retry-attempts 2 --maximum-event-age-in-seconds 3600 --destination-config '{"OnFailure":{"Destination":"arn:aws:sqs:eu-south-2:211107604348:finanzas-importacion-fallidos"}}' --profile finanzas
+aws lambda put-function-event-invoke-config --function-name finanzas-proyector-huellas-importacion --maximum-retry-attempts 2 --maximum-event-age-in-seconds 3600 --destination-config '{"OnFailure":{"Destination":"arn:aws:sqs:eu-south-2:211107604348:finanzas-importacion-fallidos"}}' --profile finanzas
+# D5 Mapeo de la cola de solicitudes (dosificación, E4).
+aws lambda create-event-source-mapping --function-name finanzas-solicitudes-transacciones --event-source-arn arn:aws:sqs:eu-south-2:211107604348:finanzas-solicitudes-transacciones --batch-size 10 --scaling-config MaximumConcurrency=2 --function-response-types ReportBatchItemFailures --tags Proyecto=finanzas-app,Etapa=6,Contexto=transacciones,GestionadoPor=cli --profile finanzas
+# → 5477deaa-5c65-4a92-b5d3-8ac17aaae6dd
+# D6 Reglas (patrones comprobados con test-event-pattern), permiso y destinos.
+aws events put-rule --name finanzas-solicitudes-transacciones --event-bus-name finanzas-eventos --event-pattern file://infra/eventos/patron-solicitudes.json --state ENABLED --description "TransaccionSolicitada hacia la cola de solicitudes de transacciones, etapa 6" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=transacciones Key=GestionadoPor,Value=cli --profile finanzas
+aws events put-targets --rule finanzas-solicitudes-transacciones --event-bus-name finanzas-eventos --targets '[{"Id":"cola","Arn":"arn:aws:sqs:eu-south-2:211107604348:finanzas-solicitudes-transacciones","RetryPolicy":{"MaximumRetryAttempts":185,"MaximumEventAgeInSeconds":86400},"DeadLetterConfig":{"Arn":"arn:aws:sqs:eu-south-2:211107604348:finanzas-solicitudes-transacciones-fallidos"}}]' --profile finanzas
+aws events put-rule --name finanzas-proyector-huellas-importacion --event-bus-name finanzas-eventos --event-pattern file://infra/eventos/patron-huellas-importacion.json --state ENABLED --description "Transacciones no importadas hacia las huellas de importacion, etapa 6" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=importacion Key=GestionadoPor,Value=cli --profile finanzas
+aws lambda add-permission --function-name finanzas-proyector-huellas-importacion --statement-id eventbridge-finanzas-proyector-huellas-importacion --action lambda:InvokeFunction --principal events.amazonaws.com --source-arn arn:aws:events:eu-south-2:211107604348:rule/finanzas-eventos/finanzas-proyector-huellas-importacion --source-account 211107604348 --profile finanzas
+aws events put-targets --rule finanzas-proyector-huellas-importacion --event-bus-name finanzas-eventos --targets '[{"Id":"lambda","Arn":"arn:aws:lambda:eu-south-2:211107604348:function:finanzas-proyector-huellas-importacion","RetryPolicy":{"MaximumRetryAttempts":185,"MaximumEventAgeInSeconds":86400},"DeadLetterConfig":{"Arn":"arn:aws:sqs:eu-south-2:211107604348:finanzas-importacion-fallidos"}}]' --profile finanzas
+# D7 API: integración, permiso, rutas y el límite de las 9 rutas GET (5 / 10).
+aws apigatewayv2 create-integration --api-id z95mnpns7e --integration-type AWS_PROXY --integration-uri arn:aws:lambda:eu-south-2:211107604348:function:finanzas-importacion-api --payload-format-version 2.0 --timeout-in-millis 12000 --profile finanzas
+# → f3d7fpp
+aws lambda add-permission --function-name finanzas-importacion-api --statement-id apigateway-finanzas-api-importaciones --action lambda:InvokeFunction --principal apigateway.amazonaws.com --source-arn "arn:aws:execute-api:eu-south-2:211107604348:z95mnpns7e/*/*/v1/importaciones/*" --source-account 211107604348 --profile finanzas
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "POST /v1/importaciones/url-subida" --target integrations/f3d7fpp --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "GET /v1/importaciones/{id}" --target integrations/f3d7fpp --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+aws apigatewayv2 update-stage --api-id z95mnpns7e --stage-name '$default' --route-settings "<LAS 9 RUTAS GET A 5/10, COMO EN EL BLOQUE B + GET /v1/importaciones/{id}>" --profile finanzas
+# D8 Notificación de S3 (permiso antes) y las dos alarmas (10 de 10).
+aws lambda add-permission --function-name finanzas-procesador-importacion --statement-id s3-finanzas-importaciones --action lambda:InvokeFunction --principal s3.amazonaws.com --source-arn arn:aws:s3:::finanzas-importaciones-48109cfd --source-account 211107604348 --profile finanzas
+aws s3api put-bucket-notification-configuration --bucket finanzas-importaciones-48109cfd --notification-configuration file://infra/s3/importaciones/notificacion.json --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-importacion-fallidos --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible --dimensions Name=QueueName,Value=finanzas-importacion-fallidos --statistic Maximum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=importacion Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-solicitudes-transacciones-fallidos --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible --dimensions Name=QueueName,Value=finanzas-solicitudes-transacciones-fallidos --statistic Maximum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=transacciones Key=GestionadoPor,Value=cli --profile finanzas
+# D9 Publicador: PRIMERO el código con el traductor nuevo y DESPUÉS el filtro (si no, el código
+#    viejo recibiría solicitudes sin traductor y las ignoraría).
+scripts/empaquetar-lambda.sh plataforma
+aws lambda update-function-code --function-name finanzas-publicador-eventos --zip-file fileb://dist/plataforma.zip --profile finanzas
+aws lambda update-event-source-mapping --uuid e6df3c79-1d23-482f-83c3-8269770b4fb6 --filter-criteria file://infra/eventos/filtro-publicador.json --profile finanzas
+# D10 Transacciones-api (marca de borrado) y la condición ReturnValues en las tres políticas
+#     (hallazgo de Access Analyzer: DYNAMODB_ATTRIBUTES_WITHOUT_RETURN_VALUES).
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --profile finanzas
+aws iam put-role-policy --role-name finanzas-transacciones-api --policy-name finanzas-transacciones-api --policy-document file://infra/politicas/finanzas-transacciones-api/permisos.json --profile finanzas
+aws iam put-role-policy --role-name finanzas-plantillas-api --policy-name finanzas-plantillas-api --policy-document file://infra/politicas/finanzas-plantillas-api/permisos.json --profile finanzas
+aws iam put-role-policy --role-name finanzas-informes-api --policy-name finanzas-informes-api --policy-document file://infra/politicas/finanzas-informes-api/permisos.json --profile finanzas
+# D11 CSP de CloudFront (con el ETag actual) y corte de Budgets con los 4 roles (11 en total).
+aws cloudfront get-response-headers-policy --id 71f2626b-236c-4ed1-8e63-ecca3f37871b --profile finanzas --query ETag --output text
+aws cloudfront update-response-headers-policy --id 71f2626b-236c-4ed1-8e63-ecca3f37871b --if-match "<ETAG>" --response-headers-policy-config file://infra/cloudfront/cabeceras-seguridad.json --profile finanzas
+aws iam put-role-policy --role-name finanzas-budgets-accion --policy-name finanzas-budgets-accion --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas
+aws budgets update-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --definition "<IamActionDefinition CON LOS 11 ROLES DE infra/politicas/finanzas-budgets-accion/permisos.json>" --profile finanzas
+scripts/deploy-frontend.sh
+# D12 Pruebas: probar-importacion (0 fallos; 500 filas en unos 3 minutos) y las seis regresiones
+#     (0 fallos y la tabla a 0 tras añadir IMPHUELLA# a la limpieza común).
+scripts/probar-importacion.sh
