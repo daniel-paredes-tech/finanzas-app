@@ -1,0 +1,9 @@
+{
+  "source": [
+    "finanzas.importacion",
+    "finanzas.recurrentes"
+  ],
+  "detail-type": [
+    "TransaccionSolicitada"
+  ]
+}

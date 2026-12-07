@@ -1,0 +1,36 @@
+{
+  "source": [
+    "finanzas.transacciones"
+  ],
+  "$or": [
+    {
+      "detail-type": [
+        "TransaccionRegistrada",
+        "TransaccionEliminada"
+      ],
+      "detail": {
+        "transaccion": {
+          "origen": [
+            {
+              "anything-but": "IMPORTACION"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "detail-type": [
+        "TransaccionModificada"
+      ],
+      "detail": {
+        "despues": {
+          "origen": [
+            {
+              "anything-but": "IMPORTACION"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
