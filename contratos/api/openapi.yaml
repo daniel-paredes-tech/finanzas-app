@@ -25,6 +25,11 @@ info:
     fallos de integración los genera API Gateway con su propio formato (`{"message": "..."}`),
     antes de llegar a la Lambda.
 
+    **Cupo diario por persona (ADR 0019):** 300 escrituras (`POST`, `PUT`, `DELETE`) y 3.000
+    lecturas (`GET`) al día (UTC). Al agotarse, **429** `problem+json` con
+    `urn:finanzas:problema:cupo-agotado` y `Retry-After` (segundos hasta el cambio de día).
+    No se debe reintentar antes.
+
 servers:
   - url: https://{apiId}.execute-api.eu-south-2.amazonaws.com
     variables:
@@ -512,6 +517,14 @@ components:
         $ref: "#/components/schemas/ETag"
 
   headers:
+    RetryAfter:
+      description: |
+        Solo en el 429 `cupo-agotado`: segundos (entero, al menos 1) hasta que se renueva el
+        cupo diario.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 86400
     ETag:
       description: Versión del recurso (bloqueo optimista), entre comillas.
       schema:
@@ -590,11 +603,22 @@ components:
           schema:
             $ref: "#/components/schemas/Problema"
     DemasiadasPeticiones:
-      description: Throttling de API Gateway. Lo genera API Gateway con su propio formato.
+      description: |
+        Dos orígenes (ADR 0019):
+        - **API Gateway** (`application/json`, `{"message": "Too Many Requests"}`): throttling
+          por ruta. Se puede reintentar al cabo de unos segundos.
+        - **La Lambda** (`application/problem+json`, `cupo-agotado`): la persona ha gastado su
+          cupo diario de ese tipo de petición. `Retry-After` dice cuántos segundos faltan.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/MensajeDeApiGateway"
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
     ErrorInterno:
       description: |
         Error no previsto. Si lo genera la Lambda, `problem+json`; si falla la integración,
@@ -1179,6 +1203,7 @@ components:
             - urn:finanzas:problema:clave-de-idempotencia-reutilizada
             - urn:finanzas:problema:falta-if-match
             - urn:finanzas:problema:limite-alcanzado
+            - urn:finanzas:problema:cupo-agotado
             - urn:finanzas:problema:error-interno
         title:
           type: string
