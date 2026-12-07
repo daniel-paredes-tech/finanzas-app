@@ -19,6 +19,7 @@ from compartido.ids import es_uuid_v4
 from compartido.mes import Mes
 from contextos.transacciones.dominio.datos_transaccion import DatosTransaccion
 from contextos.transacciones.dominio.errores import ErrorDeCampo, TransaccionInvalida
+from contextos.transacciones.dominio.id_determinista import id_cuadra_con_origen
 from contextos.transacciones.dominio.origen import Origen
 
 # IDs de otros orígenes (ADR 0005), p. ej. `REC-<id>-<YYYY-MM>` o un SHA-256. Nunca '#':
@@ -101,6 +102,8 @@ def _errores_id(id_: object, origen: Origen) -> list[ErrorDeCampo]:
         return [ErrorDeCampo("id", "Debe ser un UUID v4 en minúsculas.")]
     if not _ID_SEGURO.fullmatch(id_):
         return [ErrorDeCampo("id", "Solo letras, números y guiones (de 1 a 128).")]
+    if not id_cuadra_con_origen(id_, origen):
+        return [ErrorDeCampo("id", "Su prefijo no corresponde a este origen (ADR 0020, E7).")]
     return []
 
 

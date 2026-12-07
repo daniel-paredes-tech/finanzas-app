@@ -7,7 +7,6 @@ escritura condicional.
 from datetime import date
 
 from contextos.transacciones.aplicacion.repositorio import RepositorioDeTransacciones
-from contextos.transacciones.dominio.id_determinista import es_id_determinista
 
 
 class EliminarTransaccion:
@@ -15,7 +14,5 @@ class EliminarTransaccion:
         self._repositorio = repositorio
 
     def ejecutar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
-        # Un ID determinista se podría volver a pedir: se deja la marca para no recrearlo.
-        self._repositorio.eliminar(
-            usuario_id, fecha, id_, version_esperada, dejar_marca=es_id_determinista(id_)
-        )
+        # Una transacción pedida no se recrea al borrarla: su guarda TXID# sigue (ADR 0020, E7).
+        self._repositorio.eliminar(usuario_id, fecha, id_, version_esperada)

@@ -8,6 +8,7 @@ from contextos.transacciones.aplicacion.crear_transaccion_solicitada import (
     CrearTransaccionSolicitada,
     OrigenNoSolicitable,
 )
+from contextos.transacciones.aplicacion.editar_transaccion import EditarTransaccion
 from contextos.transacciones.aplicacion.eliminar_transaccion import EliminarTransaccion
 from contextos.transacciones.aplicacion.repositorio import ResultadoDeSolicitud
 from contextos.transacciones.dominio.origen import Origen
@@ -47,7 +48,7 @@ def test_una_solicitud_repetida_no_duplica_ni_es_un_error() -> None:
     repositorio = RepositorioEnMemoria()
     crear(repositorio)
 
-    assert crear(repositorio) is ResultadoDeSolicitud.YA_EXISTIA
+    assert crear(repositorio) is ResultadoDeSolicitud.YA_PEDIDA
     assert len(repositorio.items) == 1
 
 
@@ -56,8 +57,20 @@ def test_lo_borrado_a_proposito_no_se_recrea() -> None:
     crear(repositorio)
     EliminarTransaccion(repositorio).ejecutar(USUARIO, DIA, ID, 1)
 
-    assert crear(repositorio) is ResultadoDeSolicitud.BORRADA_A_PROPOSITO
+    assert crear(repositorio) is ResultadoDeSolicitud.YA_PEDIDA
     assert repositorio.items == {}
+
+
+def test_lo_movido_de_fecha_no_se_duplica() -> None:
+    """A-B1: al moverla cambia su clave; la guarda TXID# no depende de la fecha."""
+    repositorio = RepositorioEnMemoria()
+    crear(repositorio)
+    EditarTransaccion(repositorio, RelojFalso()).ejecutar(
+        USUARIO, DIA, ID, 1, datos(fecha="2026-12-20", nota="SUPERMERCADO")
+    )
+
+    assert crear(repositorio) is ResultadoDeSolicitud.YA_PEDIDA
+    assert [t.fecha for t in repositorio.items.values()] == [date(2026, 12, 20)]
 
 
 @pytest.mark.parametrize("origen", [Origen.MANUAL, Origen.PLANTILLA])
@@ -67,7 +80,15 @@ def test_solo_se_piden_transacciones_de_recurrentes_o_de_importacion(origen: Ori
         crear(RepositorioEnMemoria(), origen=origen)
 
 
-def test_un_id_que_no_es_determinista_no_se_acepta() -> None:
-    """Sin un ID determinista, la marca de borrado no funcionaría (ADR 0020, D4)."""
+@pytest.mark.parametrize(
+    ("id_", "origen"),
+    [
+        ("6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f", Origen.IMPORTACION),  # no es determinista
+        ("REC-abc-2026-12", Origen.IMPORTACION),  # el prefijo es de otro origen
+        (ID, Origen.RECURRENTE),
+    ],
+)
+def test_el_id_tiene_que_ser_el_de_su_origen(id_: str, origen: Origen) -> None:
+    """ADR 0020, E7: cada origen tiene su espacio de IDs y no se mezclan."""
     with pytest.raises(OrigenNoSolicitable):
-        crear(RepositorioEnMemoria(), id_="6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f")
+        crear(RepositorioEnMemoria(), id_=id_, origen=origen)

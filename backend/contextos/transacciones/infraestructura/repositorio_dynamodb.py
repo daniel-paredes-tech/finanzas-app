@@ -30,7 +30,7 @@ necesita: botocore le pone un `ClientRequestToken` y DynamoDB descarta la repeti
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date
 from typing import TYPE_CHECKING, Any
 
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
@@ -129,12 +129,7 @@ class RepositorioDeTransaccionesDynamoDB:
         fecha: date,
         id_: str,
         version_esperada: int,
-        *,
-        dejar_marca: bool = False,
     ) -> None:
-        if dejar_marca:
-            self._eliminar_con_marca(usuario_id, fecha, id_, version_esperada)
-            return
         try:
             self._cliente.delete_item(
                 TableName=self._tabla,
@@ -151,46 +146,12 @@ class RepositorioDeTransaccionesDynamoDB:
                 raise VersionDistinta() from error
             raise
 
-    def _eliminar_con_marca(
-        self, usuario_id: str, fecha: date, id_: str, version_esperada: int
-    ) -> None:
-        """Delete del TX# y Put de la marca TXBORRADA# en una sola transacción (ADR 0020, D4)."""
-        try:
-            self._cliente.transact_write_items(
-                TransactItems=[
-                    {
-                        "Delete": {
-                            "TableName": self._tabla,
-                            "Key": self._clave(usuario_id, fecha, id_),
-                            "ConditionExpression": _CONDICION_VERSION,
-                            "ExpressionAttributeNames": _NOMBRES_VERSION,
-                            "ExpressionAttributeValues": {
-                                ":esperada": {"N": str(version_esperada)}
-                            },
-                            "ReturnValuesOnConditionCheckFailure": "ALL_OLD",
-                        }
-                    },
-                    {
-                        "Put": {
-                            "TableName": self._tabla,
-                            "Item": self._serializar(_marca_de_borrado(usuario_id, id_)),
-                        }
-                    },
-                ]
-            )
-        except ClientError as error:
-            if _codigo(error) != _TRANSACCION_CANCELADA:
-                raise
-            motivos = error.response.get("CancellationReasons", [])
-            codigos = [motivo.get("Code") for motivo in motivos]
-            if "TransactionConflict" in codigos:
-                raise VersionDistinta() from error
-            if codigos[:1] == ["ConditionalCheckFailed"]:
-                raise _no_encontrada_o_version_distinta(motivos[0].get("Item")) from error
-            raise
-
     def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
-        """Put del TX# si no existe + ConditionCheck de que no hay marca, juntos (ADR 0020)."""
+        """Put del TX# y Put de la guarda TXID#, los dos con `attribute_not_exists`, juntos.
+
+        La guarda no lleva la fecha en la clave: aunque la transacción se haya movido (otra SK)
+        o borrado, la guarda sigue ahí y la repetición choca con ella (ADR 0020, E7).
+        """
         try:
             self._cliente.transact_write_items(
                 TransactItems=[
@@ -202,12 +163,9 @@ class RepositorioDeTransaccionesDynamoDB:
                         }
                     },
                     {
-                        "ConditionCheck": {
+                        "Put": {
                             "TableName": self._tabla,
-                            "Key": {
-                                "PK": {"S": pk(usuario_id)},
-                                "SK": {"S": f"{PREFIJO_MARCA}{transaccion.id}"},
-                            },
+                            "Item": self._serializar(_guarda_de_id(usuario_id, transaccion)),
                             "ConditionExpression": "attribute_not_exists(PK)",
                         }
                     },
@@ -217,11 +175,9 @@ class RepositorioDeTransaccionesDynamoDB:
             if _codigo(error) != _TRANSACCION_CANCELADA:
                 raise
             codigos = [m.get("Code") for m in error.response.get("CancellationReasons", [])]
-            # La marca gana: aunque el TX# también exista (no debería), lo borrado no vuelve.
-            if codigos[1:2] == ["ConditionalCheckFailed"]:
-                return ResultadoDeSolicitud.BORRADA_A_PROPOSITO
-            if codigos[:1] == ["ConditionalCheckFailed"]:
-                return ResultadoDeSolicitud.YA_EXISTIA
+            # Basta con que choque una de las dos: el id ya se pidió antes.
+            if "ConditionalCheckFailed" in codigos:
+                return ResultadoDeSolicitud.YA_PEDIDA
             raise
         return ResultadoDeSolicitud.CREADA
 
@@ -355,19 +311,21 @@ class RepositorioDeTransaccionesDynamoDB:
         return isinstance(devuelto, dict) and self._deserializar(devuelto) == item
 
 
-PREFIJO_MARCA = "TXBORRADA#"
+PREFIJO_GUARDA = "TXID#"
 
 
-def _marca_de_borrado(usuario_id: str, id_: str) -> dict[str, Any]:
-    """Marca permanente de un ID determinista borrado a propósito (ADR 0020, D4). No es un
-    `tipoEntidad` del filtro de Streams: no produce ningún evento."""
+def _guarda_de_id(usuario_id: str, transaccion: Transaccion) -> dict[str, Any]:
+    """Guarda permanente de un id pedido por otro contexto (ADR 0020, E7). Su `tipoEntidad` no
+    está en el filtro de Streams del publicador: no produce ningún evento. La borra solo
+    `scripts/borrar-usuario.sh`, con el resto de ítems de la persona."""
     return {
         "PK": pk(usuario_id),
-        "SK": f"{PREFIJO_MARCA}{id_}",
-        "tipoEntidad": "TransaccionBorrada",
+        "SK": f"{PREFIJO_GUARDA}{transaccion.id}",
+        "tipoEntidad": "GuardaDeId",
         "schemaVersion": 1,
-        "id": id_,
-        "borradaEn": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "id": transaccion.id,
+        # La misma hora que el TX# de la misma escritura: sale del reloj del caso de uso.
+        "creadaEn": transaccion.creado_en.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
 

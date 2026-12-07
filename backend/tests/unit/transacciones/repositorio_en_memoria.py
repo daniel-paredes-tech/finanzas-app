@@ -23,8 +23,8 @@ class RepositorioEnMemoria:
     def __init__(self) -> None:
         self.items: dict[Clave, Transaccion] = {}
         self.escrituras = 0
-        # (usuario_id, id) de las transacciones borradas con marca (ADR 0020, D4).
-        self.marcas_de_borrado: set[tuple[str, str]] = set()
+        # (usuario_id, id) de cada id pedido por otro contexto: la guarda TXID# (ADR 0020, E7).
+        self.guardas: set[tuple[str, str]] = set()
 
     def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
         clave = (usuario_id, transaccion.fecha, transaccion.id)
@@ -62,23 +62,18 @@ class RepositorioEnMemoria:
         fecha: date,
         id_: str,
         version_esperada: int,
-        *,
-        dejar_marca: bool = False,
     ) -> None:
         clave = (usuario_id, fecha, id_)
         self._comprobar_version(clave, version_esperada)
         del self.items[clave]
-        if dejar_marca:
-            self.marcas_de_borrado.add((usuario_id, id_))
         self.escrituras += 1
 
     def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
-        if (usuario_id, transaccion.id) in self.marcas_de_borrado:
-            return ResultadoDeSolicitud.BORRADA_A_PROPOSITO
         clave = (usuario_id, transaccion.fecha, transaccion.id)
-        if clave in self.items:
-            return ResultadoDeSolicitud.YA_EXISTIA
+        if (usuario_id, transaccion.id) in self.guardas or clave in self.items:
+            return ResultadoDeSolicitud.YA_PEDIDA
         self.items[clave] = transaccion
+        self.guardas.add((usuario_id, transaccion.id))
         self.escrituras += 1
         return ResultadoDeSolicitud.CREADA
 

@@ -143,7 +143,7 @@ def test_lo_borrado_a_proposito_no_se_recrea_y_no_es_un_fallo(
 ) -> None:
     invocar(lote(evento(solicitud(1))))
     RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA).eliminar(
-        USUARIO, date(2026, 11, 28), id_(1), 1, dejar_marca=True
+        USUARIO, date(2026, 11, 28), id_(1), 1
     )
 
     assert invocar(lote(evento(solicitud(1)))) == {"batchItemFailures": []}

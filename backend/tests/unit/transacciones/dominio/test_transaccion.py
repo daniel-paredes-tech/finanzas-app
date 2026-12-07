@@ -77,6 +77,25 @@ def test_otros_origenes_admiten_ids_deterministas_pero_nunca_con_almohadilla() -
         replace(recurrente, id="REC#abc")
 
 
+@pytest.mark.parametrize(
+    ("id_", "origen"),
+    [("IMP-0f1e2d", Origen.RECURRENTE), ("REC-abc-2026-12", Origen.IMPORTACION)],
+)
+def test_el_prefijo_del_id_tiene_que_ser_el_de_su_origen(id_: str, origen: Origen) -> None:
+    """ADR 0020, E7: un IMP- solo viene de importacion y un REC- solo de recurrentes."""
+    with pytest.raises(TransaccionInvalida) as error:
+        Transaccion(
+            id=id_,
+            datos=datos(),
+            origen=origen,
+            version=1,
+            creado_en=AHORA,
+            actualizado_en=AHORA,
+            origen_id="abc",
+        )
+    assert [e.campo for e in error.value.errores] == ["id"]
+
+
 # --- Origen (ADR 0005) ------------------------------------------------------------------
 
 

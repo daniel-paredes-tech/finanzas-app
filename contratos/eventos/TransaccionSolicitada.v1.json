@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:finanzas:eventos:TransaccionSolicitada:v1",
   "title": "TransaccionSolicitada v1",
-  "description": "Un contexto pide a transacciones que cree una transacción (ADR 0005): importacion por cada fila nueva de un CSV (ADR 0020) y, desde la etapa 7, recurrentes. Lo publica finanzas-publicador-eventos con el traductor del contexto que pide (INSERT de su ítem de outbox). Lleva el ID determinista: el consumidor la crea con attribute_not_exists(PK), salvo que se borrara a propósito (marca TXBORRADA#). A diferencia de los eventos de transacción, SÍ lleva `nota` (ADR 0020, E5): su único consumidor la guarda.",
+  "description": "Un contexto pide a transacciones que cree una transacción (ADR 0005): importacion por cada fila nueva de un CSV (ADR 0020) y, desde la etapa 7, recurrentes. Lo publica finanzas-publicador-eventos con el traductor del contexto que pide (INSERT de su ítem de outbox). Lleva el ID determinista: el consumidor la crea una sola vez en toda su vida (guarda TXID#<id> con attribute_not_exists), aunque luego se mueva de fecha o se borre. A diferencia de los eventos de transacción, SÍ lleva `nota` (ADR 0020, E5): su único consumidor la guarda.",
   "type": "object",
   "required": ["source", "detail-type", "detail"],
   "properties": {

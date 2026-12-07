@@ -5,8 +5,7 @@
       "Sid": "CrearTransaccionesSoloEnParticionesDeUsuario",
       "Effect": "Allow",
       "Action": [
-        "dynamodb:PutItem",
-        "dynamodb:ConditionCheckItem"
+        "dynamodb:PutItem"
       ],
       "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-datos",
       "Condition": {
