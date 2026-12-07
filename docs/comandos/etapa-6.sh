@@ -181,3 +181,14 @@ scripts/deploy-frontend.sh
 # todo. Desde entonces, obtener_tokens reinicia el cupo de los dos usuarios de prueba. La
 # ejecución fallida de probar-eventos publicó dos eventos sin transacción (su lectura previa dio
 # 404), que acabaron en las colas de los proyectores: ahora el script no publica si la lectura falla.
+# Vaciado de las dos colas de los proyectores (solo 2 eventos defectuosos de prueba-a, sin
+# transacción; con confirmación del usuario). Después, probar-eventos.sh con 0 fallos y las
+# alarmas de vuelta en OK.
+aws sqs purge-queue --queue-url https://sqs.eu-south-2.amazonaws.com/211107604348/finanzas-proyector-resumen-fallidos --profile finanzas
+aws sqs purge-queue --queue-url https://sqs.eu-south-2.amazonaws.com/211107604348/finanzas-proyector-etiquetas-fallidos --profile finanzas
+
+# ---------------------------------------------------------------------------
+# D Importación de CSV (ADR 0020)
+# ---------------------------------------------------------------------------
+# D0 Para no pasar de 10 alarmas (gratis), se borra la más redundante (decisión del usuario).
+aws cloudwatch delete-alarms --alarm-names finanzas-lambda-throttles --profile finanzas

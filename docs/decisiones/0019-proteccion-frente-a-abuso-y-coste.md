@@ -60,13 +60,15 @@ Tema SNS `finanzas-alarmas` con una suscripción por email. Ocho alarmas, todas 
 | `finanzas-api-trafico` | `Count` de la API (suma) | > 1.500 en 5 min (5 rps sostenidos) | Ataque anónimo (el throttling no lo para) o bucle |
 | `finanzas-api-errores` | `5xx` de la API | ≥ 5 en 5 min | Fallos de las Lambdas o de la integración |
 | `finanzas-datos-throttling` | `WriteMaxOnDemandThroughputThrottleEvents` de `finanzas-datos` (la métrica de esta causa concreta; la documentación no deja claro que `WriteThrottleEvents` la cuente) | ≥ 1 en 5 min | Se ha tocado el techo de escrituras |
-| `finanzas-lambda-throttles` | `Throttles` de Lambda (toda la cuenta) | ≥ 1 en 5 min | Se agota la concurrencia (10) |
+| ~~`finanzas-lambda-throttles`~~ (borrada en el bloque D) | `Throttles` de Lambda (toda la cuenta) | ≥ 1 en 5 min | Se agota la concurrencia (10) |
 | `finanzas-lambda-errores` | `Errors` de Lambda (toda la cuenta) | ≥ 10 en 5 min | Errores repetidos |
 | `finanzas-publicador-fallidos` | `ApproximateNumberOfMessagesVisible` | ≥ 1 | Eventos perdidos (y la reconciliación B1) |
 | `finanzas-proyector-resumen-fallidos` | ídem | ≥ 1 | Resúmenes desactualizados |
 | `finanzas-proyector-etiquetas-fallidos` | ídem | ≥ 1 | Etiquetas desactualizadas |
 
-Quedan 2 alarmas gratis para las colas de fallidos de la importación (bloque D). No se activan las métricas detalladas por ruta (se cobran).
+Quedan 2 alarmas gratis para las colas de fallidos de la importación (bloque D).
+
+**Cambio del 07/12/2026 (bloque D, decisión del usuario):** para no pasar de las 10 gratuitas, se borra `finanzas-lambda-throttles`, la más redundante: en la API, una Lambda frenada da 503 y lo ve `finanzas-api-errores` (medido); en los consumidores asíncronos, Lambda reintenta durante horas y, si no lo consigue, el evento llega a una cola de fallidos con su propia alarma. No se activan las métricas detalladas por ruta (se cobran).
 
 ### 4. Cost Anomaly Detection
 Un monitor por servicio con un aviso por **email en resumen diario** (sin SNS), umbral 1 $ de impacto.
