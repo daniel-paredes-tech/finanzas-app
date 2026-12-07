@@ -45,6 +45,8 @@ export class ApiFalsa {
   resumenes = new Map<string, ResumenDelMes>();
   /** Las proyecciones, por fecha `hoy`. Sin una preparada: todo a 0 y sin ingresos. */
   proyecciones = new Map<string, Proyeccion>();
+  /** Los contadores de usos, por id de plantilla (ADR 0018). Sin contador: 0. */
+  usosDePlantillas = new Map<string, number>();
   peticiones: PeticionRegistrada[] = [];
   /** Respuestas preparadas para la siguiente petición que coincida: un fallo de red o una respuesta. */
   private preparadas: { metodo: string; ruta: RegExp; respuesta: "fallo-de-red" | (() => Response) }[] = [];
@@ -207,7 +209,8 @@ export class ApiFalsa {
   private plantillasRuta(p: PeticionRegistrada, id?: string, texto = ""): Response {
     if (p.metodo === "GET" && id === undefined) {
       const ordenadas = [...this.plantillas].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
-      return json(200, { plantillas: ordenadas });
+      // Como la API: `usos` solo en el listado.
+      return json(200, { plantillas: ordenadas.map((x) => ({ ...x, usos: this.usosDePlantillas.get(x.id) ?? 0 })) });
     }
     if (p.metodo === "POST") {
       return this.conIdempotencia(p, texto, () => {

@@ -50,7 +50,8 @@ limpiar() {
 # Desde la etapa 5, cada transacción hace que los proyectores escriban ítems de informes
 # (copias INFTX#, índice TAG# y resúmenes SUMMARY#, ADR 0017), que la API no deja borrar. Tras
 # borrar las transacciones se espera a que lleguen sus eventos (si no, un proyector podría
-# volver a escribir un resumen) y se borran todos los ítems de informes de la usuaria A.
+# volver a escribir un resumen) y se borran todos los ítems de informes de la usuaria A. Desde la
+# etapa 6, también las marcas y contadores de usos de plantillas (ADR 0018), por el mismo motivo.
 limpiar_informes() { # <sub de A>
   local sk pk restantes
   [ -n "$1" ] || return 0
@@ -58,7 +59,8 @@ limpiar_informes() { # <sub de A>
   sleep 15
   for sk in $(aws dynamodb query --table-name finanzas-datos --key-condition-expression "PK = :pk" --expression-attribute-values "$pk" --consistent-read --profile finanzas --query 'Items[].SK.S' --output text); do
     case "$sk" in
-      INFTX#*|TAG#*|SUMMARY#*)
+      # Informes (ADR 0017) y el contador de usos de plantillas (ADR 0018, etapa 6).
+      INFTX#*|TAG#*|SUMMARY#*|USOPLANTILLA#*|CONTEOUSOS#*)
         aws dynamodb delete-item --table-name finanzas-datos --key "$(jq -n --arg pk "USER#$1" --arg sk "$sk" '{PK:{S:$pk},SK:{S:$sk}}')" --profile finanzas ;;
     esac
   done

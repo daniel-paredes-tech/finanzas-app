@@ -125,6 +125,7 @@ export function PantallaPlantillas({ cliente }: Props) {
                 {nombreDe(p.categoria)} ·{" "}
                 {p.metodoPago !== null ? nombreDe(p.metodoPago) : p.tipo === "GASTO" ? "último método usado" : "transferencia"}
                 {p.etiquetas.map((e) => ` #${e}`).join("")}
+                {p.usos !== undefined && ` · ${usosEnTexto(p.usos)}`}
               </span>
               <span className="acciones">
                 <button
@@ -163,4 +164,10 @@ export function PantallaPlantillas({ cliente }: Props) {
       />
     </section>
   );
+}
+
+/** ADR 0018: se recalcula con los eventos, así que tarda unos segundos en reflejar un registro. */
+function usosEnTexto(usos: number): string {
+  if (usos === 0) return "sin usar todavía";
+  return usos === 1 ? "usada 1 vez" : `usada ${String(usos)} veces`;
 }

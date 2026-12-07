@@ -11,7 +11,8 @@
         "arn:aws:iam::211107604348:role/finanzas-informes-api",
         "arn:aws:iam::211107604348:role/finanzas-proyector-resumen",
         "arn:aws:iam::211107604348:role/finanzas-proyector-etiquetas",
-        "arn:aws:iam::211107604348:role/finanzas-publicador-eventos"
+        "arn:aws:iam::211107604348:role/finanzas-publicador-eventos",
+        "arn:aws:iam::211107604348:role/finanzas-contador-usos-plantillas"
       ],
       "Condition": {
         "ArnEquals": { "iam:PolicyARN": "arn:aws:iam::211107604348:policy/finanzas-cortar-app" }
