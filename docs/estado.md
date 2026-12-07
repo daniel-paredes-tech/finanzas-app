@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 6, Proyección, comparativa e importación (**sin empezar**)
-- **Última etapa cerrada:** 5, Eventos y resumen mensual (2026-12-07, rama `etapa/05-eventos`; pendiente de PR)
+- **Etapa actual:** 6, Proyección, comparativa e importación (**en curso** desde el 07/12/2026, rama `etapa/06-importacion`)
+- **Última etapa cerrada:** 5, Eventos y resumen mensual (2026-12-07, rama `etapa/05-eventos`; PR #6 fusionado)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 12 rutas (transacciones, plantillas e informes, ADR 0011) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
@@ -236,8 +236,22 @@
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Siguiente: etapa 6, Proyección, comparativa e importación
-- Empezar con `/empezar-etapa 6` en la rama `etapa/06-importacion`, desde `main` actualizado tras fusionar el PR de la etapa 5.
+## En curso: etapa 6, Proyección, comparativa e importación
+- Rama `etapa/06-importacion`, creada desde `main` actualizado. Plan aprobado el 07/12/2026.
+- **Plan, por bloques (en este orden):**
+  - **A. Protección frente a abuso y coste (prioritario, ADR 0019):** (1) verificar en la documentación lo no comprobado (abajo); (2) ADR 0019 con los números calculados contra los techos de las tablas; (3) tests del dominio del cupo (ventana, límite, cambio de ventana); (4) cupo por persona en las escrituras de las APIs (pieza técnica en `compartido/`, contador con TTL); (5) AWS: `RouteSettings` por ruta (escrituras más estrictas), permisos del contador, SNS `finanzas-alarmas` con suscripción por email, 6 a 8 alarmas de CloudWatch (4xx y 5xx de la API, `ThrottledRequests`, `Throttles` y `Errors` de Lambda, colas de fallidos), Cost Anomaly Detection y, si es gratis, la acción de Budgets; (6) E2E: ráfaga que da 429, cupo agotado de un usuario sin afectar a otro, email de una alarma.
+  - **B. Proyección y comparativa (informes, ADR 0021):** contrato de `GET /v1/informes/proyeccion` y `/comparativa?mes=`, funciones puras con casos límite (primer y último día, sin ingresos, sin historia, "puedo gastar hoy" negativo), "hoy" en `Europe/Madrid`, recurrentes pendientes = 0 hasta la etapa 7 (puerto preparado), lectura de los `SUMMARY` propios, pantallas web y dos rutas más en `finanzas-informes-api`.
+  - **C. Contador `usos` (ADR 0018, ya decidido):** Lambda `finanzas-contador-usos-plantillas` con rol, logs, regla filtrada por `detail.origen = PLANTILLA`, `add-permission`, cola de fallidos e invocación asíncrona; `GET /v1/plantillas` devuelve `usos`. Si la etapa se alarga, pasa a la etapa 7.
+  - **D. Importación de CSV (ADR 0020):** contratos (`TransaccionSolicitada` v1, rutas de importaciones); análisis del CSV, `id_por_hash`, posibles duplicadas y consumidor de solicitudes; bucket `finanzas-importaciones-<sufijo>` (bloqueo público, SSE-S3, ciclo de vida 7 días, CORS, política solo TLS, notificación), subida con **presigned POST** y `content-length-range`; `finanzas-importacion-api`, `finanzas-procesador-importacion` (límite de filas y tamaño, cupo diario de importaciones) y `finanzas-solicitudes-transacciones` detrás de una cola SQS con `MaximumConcurrency 2` y `ReportBatchItemFailures`; ampliar el filtro del mapeo de Streams del publicador; E2E de los criterios de "terminado" más "una importación grande no provoca 429 en la API".
+- **Decisiones aprobadas (07/12/2026):**
+  - **D1:** corte del gasto con alarmas tempranas + `scripts/apagar-app.sh` (throttling a 0 y disparador de S3 desactivado); acción de Budgets solo si resulta gratuita (su corte llega tarde y un Deny en los roles no evita cobrar invocaciones).
+  - **D2:** los números de los límites los calcula el ADR 0019 (orientación: escrituras 2 rps con ráfaga 5, unas 300 altas al día por persona).
+  - **D3:** posibles duplicadas con un modelo de lectura propio de importacion ("huellas": fecha, importe, origen), con `versionTx` y lápidas como en los ADR 0017 y 0018. Sin cambiar contratos.
+  - **D4:** IDs deterministas reutilizados: transacciones guarda una marca permanente de cada ID determinista borrado y el consumidor de solicitudes no lo recrea. Resuelve la limitación del ADR 0017.
+  - **D5:** el usuario pide "el formato más fácil de leer para una persona promedio" (07/12/2026): un **CSV propio de la app**, como lo abre Excel en España (`;` como separador, fecha `dd/mm/aaaa`, importe con coma decimal y signo, p. ej. `-12,50`), con cabecera en español. Los extractos de cada banco se adaptarán más adelante con un adaptador por banco. Se concreta en el ADR 0020.
+  - **D6:** la reconciliación de informes (B1) queda fuera, salvo que `finanzas-publicador-fallidos` reciba un mensaje.
+- **ADRs de la etapa:** 0019 (protección frente a abuso y coste), 0020 (importación), 0021 (proyección y comparativa); notas en el 0005 y el 0017.
+- **Resumen de cierre (petición del usuario):** `~/Documents/resumen_etapa6.txt` lleva, además de las ~200 palabras habituales, **unas 100 palabras más** sobre cómo se haría la protección frente a abuso y coste en una app real con más presupuesto (frente a esta, de pocas personas y presupuesto mínimo).
 - **OBJETIVO PRIORITARIO (decidido por el usuario el 07/12/2026): protección frente al uso abusivo y a una factura enorme sin darnos cuenta.** Diseñarlo al principio de la etapa, con su ADR, antes de la importación, y pensando en ataques (un token robado, un script o un bucle en el frontend), no solo en el uso normal.
   - **Situación actual (comprobada el 07/12/2026):** API con 5 rps y ráfaga de 10 para las 12 rutas (stage `$default`, sin `RouteSettings`); `finanzas-datos` con techos de 50 lecturas y 25 escrituras/s; `finanzas-idempotencia`, 25 y 25; concurrencia de Lambda de la cuenta 10, sin reservas; Budgets **solo avisa** (1 $ y 3 $), no corta.
   - **Carencias:** (1) el límite de la API (5 escrituras/s) ya no encaja con el techo de la tabla: cada alta genera unas 3 escrituras más una por etiqueta (hasta unas 13), y el exceso falla tarde y en silencio en los proyectores (cola de fallidos y resumen desactualizado) en vez de con un 429; (2) no hay límite **por persona**: quien gaste el límite lo gasta para todos; (3) la importación CSV será la mayor ráfaga y no pasa por el límite de la API; (4) nada **corta** el gasto si se dispara, y nada avisa pronto.
