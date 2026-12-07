@@ -30,7 +30,7 @@ necesita: botocore le pone un `ClientRequestToken` y DynamoDB descarta la repeti
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date
 from typing import TYPE_CHECKING, Any
 
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
@@ -38,6 +38,7 @@ from botocore.exceptions import ClientError
 
 from compartido.mes import Mes
 from compartido.upcasters import CadenaDeUpcasters
+from contextos.transacciones.aplicacion.repositorio import ResultadoDeSolicitud
 from contextos.transacciones.dominio.errores import (
     TransaccionNoEncontrada,
     TransaccionYaExiste,
@@ -122,7 +123,13 @@ class RepositorioDeTransaccionesDynamoDB:
         else:
             self._mover(usuario_id, fecha_anterior, transaccion, version_esperada)
 
-    def eliminar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+    def eliminar(
+        self,
+        usuario_id: str,
+        fecha: date,
+        id_: str,
+        version_esperada: int,
+    ) -> None:
         try:
             self._cliente.delete_item(
                 TableName=self._tabla,
@@ -138,6 +145,41 @@ class RepositorioDeTransaccionesDynamoDB:
             if _codigo(error) == _CONFLICTO_DE_TRANSACCION:
                 raise VersionDistinta() from error
             raise
+
+    def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
+        """Put del TX# y Put de la guarda TXID#, los dos con `attribute_not_exists`, juntos.
+
+        La guarda no lleva la fecha en la clave: aunque la transacción se haya movido (otra SK)
+        o borrado, la guarda sigue ahí y la repetición choca con ella (ADR 0020, E7).
+        """
+        try:
+            self._cliente.transact_write_items(
+                TransactItems=[
+                    {
+                        "Put": {
+                            "TableName": self._tabla,
+                            "Item": self._serializar(self._a_item(usuario_id, transaccion)),
+                            "ConditionExpression": "attribute_not_exists(PK)",
+                        }
+                    },
+                    {
+                        "Put": {
+                            "TableName": self._tabla,
+                            "Item": self._serializar(_guarda_de_id(usuario_id, transaccion)),
+                            "ConditionExpression": "attribute_not_exists(PK)",
+                        }
+                    },
+                ]
+            )
+        except ClientError as error:
+            if _codigo(error) != _TRANSACCION_CANCELADA:
+                raise
+            codigos = [m.get("Code") for m in error.response.get("CancellationReasons", [])]
+            # Basta con que choque una de las dos: el id ya se pidió antes.
+            if "ConditionalCheckFailed" in codigos:
+                return ResultadoDeSolicitud.YA_PEDIDA
+            raise
+        return ResultadoDeSolicitud.CREADA
 
     def _sustituir(self, usuario_id: str, transaccion: Transaccion, version_esperada: int) -> None:
         item = self._a_item(usuario_id, transaccion)
@@ -267,6 +309,24 @@ class RepositorioDeTransaccionesDynamoDB:
         de DynamoDB no importa.
         """
         return isinstance(devuelto, dict) and self._deserializar(devuelto) == item
+
+
+PREFIJO_GUARDA = "TXID#"
+
+
+def _guarda_de_id(usuario_id: str, transaccion: Transaccion) -> dict[str, Any]:
+    """Guarda permanente de un id pedido por otro contexto (ADR 0020, E7). Su `tipoEntidad` no
+    está en el filtro de Streams del publicador: no produce ningún evento. La borra solo
+    `scripts/borrar-usuario.sh`, con el resto de ítems de la persona."""
+    return {
+        "PK": pk(usuario_id),
+        "SK": f"{PREFIJO_GUARDA}{transaccion.id}",
+        "tipoEntidad": "GuardaDeId",
+        "schemaVersion": 1,
+        "id": transaccion.id,
+        # La misma hora que el TX# de la misma escritura: sale del reloj del caso de uso.
+        "creadaEn": transaccion.creado_en.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
 
 
 def _codigo(error: ClientError) -> str:

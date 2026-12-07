@@ -14,4 +14,5 @@ class EliminarTransaccion:
         self._repositorio = repositorio
 
     def ejecutar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+        # Una transacción pedida no se recrea al borrarla: su guarda TXID# sigue (ADR 0020, E7).
         self._repositorio.eliminar(usuario_id, fecha, id_, version_esperada)

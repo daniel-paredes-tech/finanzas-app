@@ -17,6 +17,8 @@ def test_cada_tipo_tiene_su_urn_su_estado_y_su_titulo() -> None:
     assert TipoDeProblema.VERSION_DISTINTA.status == 412
     assert TipoDeProblema.CLAVE_DE_IDEMPOTENCIA_REUTILIZADA.status == 422
     assert TipoDeProblema.FALTA_IF_MATCH.status == 428
+    assert TipoDeProblema.CUPO_AGOTADO.urn == "urn:finanzas:problema:cupo-agotado"
+    assert TipoDeProblema.CUPO_AGOTADO.status == 429
     assert TipoDeProblema.ERROR_INTERNO.status == 500
     assert all(tipo.titulo for tipo in TipoDeProblema)
 

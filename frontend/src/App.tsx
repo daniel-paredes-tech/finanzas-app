@@ -7,19 +7,21 @@ import type { ClienteApi } from "./api/cliente";
 import { PantallaCuenta } from "./autenticacion/PantallaCuenta";
 import { PantallaEntrada } from "./autenticacion/PantallaEntrada";
 import type { ServicioAuth, Usuario } from "./autenticacion/servicio";
-import { mesLocal } from "./fechas";
+import { fechaLocal, mesLocal } from "./fechas";
+import { PantallaImportar } from "./importacion/PantallaImportar";
 import { PantallaResumen } from "./informes/PantallaResumen";
 import { ListaDelMes } from "./lista/ListaDelMes";
 import { PantallaPlantillas } from "./plantillas/PantallaPlantillas";
 import { PantallaRegistro } from "./registro/PantallaRegistro";
 
 type Sesion = { estado: "comprobando" } | { estado: "fuera" } | { estado: "dentro"; usuario: Usuario };
-type Vista = "inicio" | "resumen" | "plantillas" | "cuenta";
+type Vista = "inicio" | "resumen" | "plantillas" | "importar" | "cuenta";
 
 const VISTAS: readonly { vista: Vista; nombre: string }[] = [
   { vista: "inicio", nombre: "Inicio" },
   { vista: "resumen", nombre: "Resumen" },
   { vista: "plantillas", nombre: "Plantillas" },
+  { vista: "importar", nombre: "Importar" },
   { vista: "cuenta", nombre: "Mi cuenta" },
 ];
 
@@ -86,8 +88,9 @@ export function App({ servicio, cliente, hoy = () => new Date() }: Props) {
             lista={(version) => <ListaDelMes cliente={cliente} mesInicial={mesLocal(hoy())} version={version} />}
           />
         )}
-        {vista === "resumen" && <PantallaResumen cliente={cliente} mesInicial={mesLocal(hoy())} />}
+        {vista === "resumen" && <PantallaResumen cliente={cliente} mesInicial={mesLocal(hoy())} hoy={fechaLocal(hoy())} />}
         {vista === "plantillas" && <PantallaPlantillas cliente={cliente} />}
+        {vista === "importar" && <PantallaImportar cliente={cliente} />}
         {vista === "cuenta" && <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />}
       </main>
     </>

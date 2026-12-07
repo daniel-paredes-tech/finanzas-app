@@ -1,5 +1,6 @@
-// Errores de la API, ya tipados. La API responde problem+json (RFC 9457, docs/api.md) y API
-// Gateway, con su propio formato ({"message": ...}), los 401 del authorizer y los 429.
+// Errores de la API, ya tipados. La API responde problem+json (RFC 9457, docs/api.md), también
+// el 429 del cupo diario (`cupo-agotado`, ADR 0019), y API Gateway, con su propio formato
+// ({"message": ...}), los 401 del authorizer y los 429 del throttling.
 
 export interface ErrorDeCampo {
   campo: string;

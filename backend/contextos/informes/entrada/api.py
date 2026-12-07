@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
@@ -26,25 +25,30 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from compartido.identidad import NoAutenticado, usuario_de_claims
 from compartido.peticion_http import PeticionInvalida
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
-from contextos.informes.aplicacion.obtener_evolucion import ObtenerEvolucion
-from contextos.informes.aplicacion.obtener_resumen_del_mes import ObtenerResumenDelMes
 from contextos.informes.entrada import peticion
-from contextos.informes.entrada.dependencias import cliente_dynamodb, consultas, variable
-from contextos.informes.entrada.respuestas import evolucion_a_json, resumen_a_json
+from contextos.informes.entrada.dependencias import (
+    Consultas,
+    cliente_dynamodb,
+    consultas,
+    variable,
+)
+from contextos.informes.entrada.respuestas import (
+    comparativa_a_json,
+    evolucion_a_json,
+    proyeccion_a_json,
+    resumen_a_json,
+)
+from plataforma.cupo.entrada.cupo_http import Cupo, cupo_dynamodb, instalar_cupo
 
 logger = Logger(service="informes-api")
 tracer = Tracer(service="informes-api")
 metrics = Metrics(service="informes-api")
 
 
-@dataclass(frozen=True, slots=True)
-class Consultas:
-    resumen: ObtenerResumenDelMes
-    evolucion: ObtenerEvolucion
-
-
-def crear_app(consultas_: Consultas) -> APIGatewayHttpResolver:
+def crear_app(consultas_: Consultas, cupo: Cupo) -> APIGatewayHttpResolver:
     app = APIGatewayHttpResolver()
+    # ADR 0019: antes de cada ruta, el cupo diario de la persona (429 si se ha agotado).
+    instalar_cupo(app, cupo)
 
     def usuario_del_token() -> str:
         """El sub del access token que ha validado el authorizer JWT (ADR 0011)."""
@@ -66,6 +70,18 @@ def crear_app(consultas_: Consultas) -> APIGatewayHttpResolver:
         meses = peticion.meses_de_query(query("meses"))
         peticion.comprobar_rango(hasta, meses)
         return _json(200, evolucion_a_json(consultas_.evolucion.ejecutar(usuario, hasta, meses)))
+
+    @app.get("/v1/informes/proyeccion")
+    def obtener_proyeccion() -> Response[Any]:
+        usuario = usuario_del_token()
+        hoy = peticion.hoy_de_query(query("hoy"), consultas_.reloj())
+        return _json(200, proyeccion_a_json(consultas_.proyeccion.ejecutar(usuario, hoy)))
+
+    @app.get("/v1/informes/comparativa")
+    def obtener_comparativa() -> Response[Any]:
+        usuario = usuario_del_token()
+        mes = peticion.mes_de_query("mes", query("mes"))
+        return _json(200, comparativa_a_json(consultas_.comparativa.ejecutar(usuario, mes)))
 
     # Registrados llamando a exception_handler(...)(función): ver plantillas/entrada/api.py.
     def peticion_invalida(error: PeticionInvalida) -> Response[Any]:
@@ -118,8 +134,11 @@ def _app() -> APIGatewayHttpResolver:
         botocore=botocore.__version__,
         powertools=powertools_version,
     )
-    resumen, evolucion = consultas(cliente_dynamodb(), variable("TABLA_DATOS"))
-    return crear_app(Consultas(resumen, evolucion))
+    cliente = cliente_dynamodb()
+    return crear_app(
+        consultas(cliente, variable("TABLA_DATOS")),
+        cupo_dynamodb(cliente, variable("TABLA_IDEMPOTENCIA")),
+    )
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP)

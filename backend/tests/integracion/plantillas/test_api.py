@@ -7,14 +7,20 @@ import io
 import logging
 import time
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_dynamodb.service_resource import Table
 
+from contextos.plantillas.aplicacion.repositorio_usos import ConteoGuardado
 from contextos.plantillas.entrada import api
 from contextos.plantillas.entrada.dependencias import PREFIJO_IDEMPOTENCIA, SEGUNDOS_IDEMPOTENCIA
+from contextos.plantillas.infraestructura.repositorio_usos_dynamodb import (
+    RepositorioDeUsosDynamoDB,
+)
 from tests.integracion.eventos_http import TOKEN, USUARIO, Respuesta, claims_de_acceso
 from tests.unit.plantillas.aplicacion.fabricas import id_numero
 
@@ -52,6 +58,18 @@ def crear(llamar: Llamar, clave: str = CLAVE, **cambios: Any) -> Respuesta:
     return llamar(
         "POST", "/v1/plantillas", cuerpo=plantilla(**cambios), cabeceras={"Idempotency-Key": clave}
     )
+
+
+def registros_de_idempotencia(tabla: Table) -> list[dict[str, Any]]:
+    """Los registros de Powertools, sin el ítem del cupo diario (`cupo#...`, ADR 0019).
+
+    Comprueba además que en la tabla solo hay claves con los dos prefijos que permite la
+    política IAM del rol (`LeadingKeys`): el de idempotencia del contexto y `cupo#`.
+    """
+    items = tabla.scan()["Items"]
+    claves = [str(item["id"]) for item in items]
+    assert all(c.startswith((f"{PREFIJO_IDEMPOTENCIA}#", "cupo#")) for c in claves), claves
+    return [item for item in items if not str(item["id"]).startswith("cupo#")]
 
 
 def editar(llamar: Llamar, if_match: str | None, **cambios: Any) -> Respuesta:
@@ -189,7 +207,7 @@ def test_las_respuestas_se_guardan_24_horas_con_el_prefijo_del_contexto(
     # La política IAM solo deja a esta Lambda usar las claves con este prefijo (LeadingKeys).
     crear(llamar)
 
-    registro = tabla_idempotencia.scan()["Items"][0]
+    [registro] = registros_de_idempotencia(tabla_idempotencia)
     assert str(registro["id"]).startswith(f"{PREFIJO_IDEMPOTENCIA}#")
     assert PREFIJO_IDEMPOTENCIA == "plantillas-api.crear"
     caduca = registro["expiration"]
@@ -209,6 +227,31 @@ def test_listar_por_orden(llamar: Llamar, errores_de_esquema: Errores) -> None:
     assert respuesta.status == 200
     assert errores_de_esquema("ListaDePlantillas", respuesta.cuerpo) == []
     assert [p["nombre"] for p in respuesta.cuerpo["plantillas"]] == ["Café", "Bus"]
+
+
+def test_el_listado_trae_los_usos_y_no_cambia_el_orden(
+    llamar: Llamar, cliente_dynamodb: DynamoDBClient, errores_de_esquema: Errores
+) -> None:
+    """ADR 0018 y decisión C1: el número se muestra, pero el orden sigue siendo `orden`."""
+    crear(llamar, nombre="Bus", orden=2)
+    crear(llamar, clave=OTRA_CLAVE, id=OTRO_ID, nombre="Café", orden=1)
+    usos = RepositorioDeUsosDynamoDB(cliente_dynamodb, "finanzas-datos-test")
+    usos.guardar_conteo(USUARIO, ID, ConteoGuardado(usos=7, version=3), None, datetime.now(UTC))
+
+    respuesta = llamar("GET", "/v1/plantillas")
+
+    assert errores_de_esquema("ListaDePlantillas", respuesta.cuerpo) == []
+    assert [(p["nombre"], p["usos"]) for p in respuesta.cuerpo["plantillas"]] == [
+        ("Café", 0),
+        ("Bus", 7),
+    ]
+
+
+def test_obtener_una_plantilla_no_trae_usos(llamar: Llamar) -> None:
+    """Solo el listado lleva `usos` (contrato): GET y PUT no dependen del contador."""
+    crear(llamar)
+
+    assert "usos" not in llamar("GET", RUTA).cuerpo
 
 
 def test_listar_sin_plantillas(llamar: Llamar) -> None:
@@ -379,3 +422,22 @@ def test_los_logs_no_llevan_nombres_importes_ni_tokens(
     assert "987654" not in todo
     assert "Nombre muy privado" not in todo
     assert TOKEN not in todo
+
+
+# --- Cupo diario por persona (ADR 0019) ----------------------------------------------------
+
+
+def test_al_agotar_el_cupo_de_escrituras_responde_429_sin_crear_nada(
+    llamar: Llamar, errores_de_esquema: Errores, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CUPO_ESCRITURAS_DIA", "1")
+    assert crear(llamar).status == 201
+
+    agotado = crear(llamar, clave=OTRA_CLAVE, id=OTRO_ID)
+
+    assert agotado.status == 429
+    assert agotado.cabeceras["content-type"] == "application/problem+json"
+    assert errores_de_esquema("Problema", agotado.cuerpo) == []
+    assert agotado.cuerpo["type"] == "urn:finanzas:problema:cupo-agotado"
+    assert "retry-after" in agotado.cabeceras
+    assert [p["id"] for p in llamar("GET", "/v1/plantillas").cuerpo["plantillas"]] == [ID]

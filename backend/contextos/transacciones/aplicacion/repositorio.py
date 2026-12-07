@@ -9,10 +9,20 @@ los efectos, una que no existe.
 """
 
 from datetime import date
+from enum import Enum
 from typing import Protocol
 
 from compartido.mes import Mes
 from contextos.transacciones.dominio.transaccion import Transaccion
+
+
+class ResultadoDeSolicitud(Enum):
+    """Qué pasó con una transacción pedida por otro contexto (ADR 0005 y 0020)."""
+
+    CREADA = "creada"
+    # Ese id ya se pidió antes (hay una guarda TXID#): una solicitud repetida no es un error, y
+    # no se crea aunque la persona la haya movido de fecha o borrado.
+    YA_PEDIDA = "ya-pedida"
 
 
 class RepositorioDeTransacciones(Protocol):
@@ -48,10 +58,25 @@ class RepositorioDeTransacciones(Protocol):
         """
         ...
 
-    def eliminar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+    def eliminar(
+        self,
+        usuario_id: str,
+        fecha: date,
+        id_: str,
+        version_esperada: int,
+    ) -> None:
         """Elimina la transacción si sigue en `version_esperada`.
 
         Lanza `TransaccionNoEncontrada` o `VersionDistinta`.
+        """
+        ...
+
+    def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
+        """Crea una transacción pedida por otro contexto solo si su id **nunca** se ha pedido.
+
+        Junto con la transacción, en la misma escritura atómica, deja una guarda permanente del
+        id que no depende de la fecha (ADR 0020, E7). Así una solicitud repetida no la duplica
+        aunque la persona la haya movido de fecha, editado o borrado. Lo que ya hay no se toca.
         """
         ...
 

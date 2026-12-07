@@ -22,9 +22,9 @@ HOY="$(date +%Y-%m-%d)"
 MES="${HOY%-*}"
 ID_TX="$(nuevo_uuid)"
 RUTA_TX="/v1/transacciones/$HOY/$ID_TX"
-# El throttling del stage es de 5 peticiones por segundo (ráfaga 10): las altas en bloque van
-# con una pausa para no recibir 429.
-PAUSA=0.25
+# Throttling por ruta (ADR 0019): las escrituras van a 1 por segundo (ráfaga 5). Las altas y
+# bajas en bloque van con una pausa para no depender de los reintentos de pedir_con.
+PAUSA=1.1
 
 # Borra todas las plantillas de A (solo hay ficticias: es una usuaria de prueba) y la
 # transacción registrada desde la plantilla, cada una con su versión actual.

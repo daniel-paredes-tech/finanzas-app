@@ -40,3 +40,7 @@ class PlantillaYaExiste(Exception):
 
 class LimiteDePlantillasAlcanzado(Exception):
     """El usuario ya tiene el máximo de plantillas (ADR 0012)."""
+
+
+class UsoInvalido(ValueError):
+    """Los datos de un uso de plantilla no cumplen las reglas (ADR 0018). Sin los ids."""

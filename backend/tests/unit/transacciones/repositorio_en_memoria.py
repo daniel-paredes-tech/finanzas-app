@@ -8,6 +8,7 @@ puerto en tests/integracion/, así que este falso no puede desviarse sin que se 
 from datetime import date
 
 from compartido.mes import Mes
+from contextos.transacciones.aplicacion.repositorio import ResultadoDeSolicitud
 from contextos.transacciones.dominio.errores import (
     TransaccionNoEncontrada,
     TransaccionYaExiste,
@@ -22,6 +23,8 @@ class RepositorioEnMemoria:
     def __init__(self) -> None:
         self.items: dict[Clave, Transaccion] = {}
         self.escrituras = 0
+        # (usuario_id, id) de cada id pedido por otro contexto: la guarda TXID# (ADR 0020, E7).
+        self.guardas: set[tuple[str, str]] = set()
 
     def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
         clave = (usuario_id, transaccion.fecha, transaccion.id)
@@ -53,11 +56,26 @@ class RepositorioEnMemoria:
         self.items[nueva] = transaccion
         self.escrituras += 1
 
-    def eliminar(self, usuario_id: str, fecha: date, id_: str, version_esperada: int) -> None:
+    def eliminar(
+        self,
+        usuario_id: str,
+        fecha: date,
+        id_: str,
+        version_esperada: int,
+    ) -> None:
         clave = (usuario_id, fecha, id_)
         self._comprobar_version(clave, version_esperada)
         del self.items[clave]
         self.escrituras += 1
+
+    def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
+        clave = (usuario_id, transaccion.fecha, transaccion.id)
+        if (usuario_id, transaccion.id) in self.guardas or clave in self.items:
+            return ResultadoDeSolicitud.YA_PEDIDA
+        self.items[clave] = transaccion
+        self.guardas.add((usuario_id, transaccion.id))
+        self.escrituras += 1
+        return ResultadoDeSolicitud.CREADA
 
     def listar_mes(self, usuario_id: str, mes: Mes, *, limite: int) -> list[Transaccion]:
         # Como un Query por prefijo de SK hacia atrás: orden descendente por (fecha, id), y

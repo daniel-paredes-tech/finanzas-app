@@ -25,6 +25,11 @@ info:
     fallos de integración los genera API Gateway con su propio formato (`{"message": "..."}`),
     antes de llegar a la Lambda.
 
+    **Cupo diario por persona (ADR 0019):** 300 escrituras (`POST`, `PUT`, `DELETE`) y 3.000
+    lecturas (`GET`) al día (UTC). Al agotarse, **429** `problem+json` con
+    `urn:finanzas:problema:cupo-agotado` y `Retry-After` (segundos hasta el cambio de día).
+    No se debe reintentar antes.
+
 servers:
   - url: https://{apiId}.execute-api.eu-south-2.amazonaws.com
     variables:
@@ -49,6 +54,10 @@ tags:
       Resumen mensual y evolución (contexto `informes`, ADR 0017). Solo lectura. Se calculan a
       partir de los eventos de transacciones: tras registrar un gasto, el resumen tarda unos
       segundos en reflejarlo (`recalculadoEn` dice cuándo se calculó).
+  - name: importaciones
+    description: |
+      Importación de extractos en CSV (contexto `importacion`, ADR 0020). El archivo se sube
+      directamente a S3; las transacciones las crea después transacciones, poco a poco.
 
 paths:
   /v1/transacciones:
@@ -394,6 +403,77 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/importaciones/url-subida:
+    post:
+      tags: [importaciones]
+      operationId: pedirUrlDeSubida
+      summary: Empieza una importación de CSV y devuelve dónde subir el archivo (ADR 0020).
+      description: |
+        Crea la importación `id` (UUID v4 del cliente) en `ESPERANDO_ARCHIVO` y devuelve una
+        **presigned POST** de S3: el cliente sube el archivo con un formulario
+        `multipart/form-data` a `url`, con **todos** los `campos` tal cual y el archivo en el
+        campo `file`, el último. S3 rechaza un archivo de más de `tamanoMaximoBytes` (1 MB).
+
+        Como mucho **3 importaciones al día** por persona: la que pasaría de ahí da **409**
+        `limite-alcanzado`. Repetir la petición con la misma `Idempotency-Key` devuelve la misma
+        respuesta (también la misma URL) sin gastar otra importación del día.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportacionNueva"
+      responses:
+        "201":
+          description: Importación creada (o la respuesta guardada de una repetición).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UrlDeSubida"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/ConflictoOLimite"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/importaciones/{id}:
+    get:
+      tags: [importaciones]
+      operationId: obtenerImportacion
+      summary: El estado y el informe de una importación (ADR 0020).
+      description: |
+        El cliente la consulta cada pocos segundos hasta que `estado` es `COMPLETADA` o
+        `RECHAZADA`. Las transacciones nuevas aparecen después, poco a poco (unas 4 por segundo):
+        `nuevas` es lo que se ha pedido, no lo que ya se ve en la lista.
+      parameters:
+        - $ref: "#/components/parameters/IdPlantilla"
+      responses:
+        "200":
+          description: La importación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Importacion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
   /v1/informes/resumen:
     get:
       tags: [informes]
@@ -463,6 +543,76 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/informes/proyeccion:
+    get:
+      tags: [informes]
+      operationId: obtenerProyeccion
+      summary: Proyección a fin de mes y cuánto se puede gastar hoy (ADR 0021).
+      description: |
+        `hoy` es la fecha local del dispositivo: el servidor no sabe qué día es para la persona
+        (como `hasta` en `/evolucion`). Solo se acepta el día UTC actual ±1 (cubre todas las
+        zonas horarias); otra fecha da 400. El mes de la proyección es el de `hoy`.
+
+        - `proyeccionGastos = fijos + recurrentesPendientes + extrapolación de
+          variablesHastaHoy + variablesFuturos` (la extrapolación, redondeada al céntimo).
+        - `puedoGastarHoy = (ingresos − fijos − recurrentesPendientes − variablesHastaHoy −
+          variablesFuturos) ÷ diasRestantes`, redondeado **hacia abajo**. Negativo: aviso.
+          Sin ingresos en el mes: `null` con `motivoSinPuedoGastar: SIN_INGRESOS`.
+        - `recurrentesPendientes` vale 0 hasta la etapa 7.
+      parameters:
+        - name: hoy
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Fecha"
+      responses:
+        "200":
+          description: La proyección del mes de `hoy`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Proyeccion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/informes/comparativa:
+    get:
+      tags: [informes]
+      operationId: obtenerComparativa
+      summary: Un mes frente al anterior y a la media de los 3 anteriores, por categoría (ADR 0021).
+      description: |
+        La media usa solo los meses con datos de los 3 anteriores (`mesesEnLaMedia`, de 0 a
+        3); con 0, `media` es `null`. Una categoría que falta en un mes vale 0 en ese mes. Las
+        categorías van en orden alfabético, las de ingreso y las de gasto juntas: informes no
+        conoce el catálogo (ADR 0017) y las separa el cliente.
+      parameters:
+        - name: mes
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Mes"
+      responses:
+        "200":
+          description: La comparativa del mes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comparativa"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -512,6 +662,14 @@ components:
         $ref: "#/components/schemas/ETag"
 
   headers:
+    RetryAfter:
+      description: |
+        Solo en el 429 `cupo-agotado`: segundos (entero, al menos 1) hasta que se renueva el
+        cupo diario.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 86400
     ETag:
       description: Versión del recurso (bloqueo optimista), entre comillas.
       schema:
@@ -590,11 +748,22 @@ components:
           schema:
             $ref: "#/components/schemas/Problema"
     DemasiadasPeticiones:
-      description: Throttling de API Gateway. Lo genera API Gateway con su propio formato.
+      description: |
+        Dos orígenes (ADR 0019):
+        - **API Gateway** (`application/json`, `{"message": "Too Many Requests"}`): throttling
+          por ruta. Se puede reintentar al cabo de unos segundos.
+        - **La Lambda** (`application/problem+json`, `cupo-agotado`): la persona ha gastado su
+          cupo diario de ese tipo de petición. `Retry-After` dice cuántos segundos faltan.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/MensajeDeApiGateway"
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
     ErrorInterno:
       description: |
         Error no previsto. Si lo genera la Lambda, `problem+json`; si falla la integración,
@@ -1016,6 +1185,228 @@ components:
           items:
             $ref: "#/components/schemas/MesDeLaEvolucion"
 
+    Proyeccion:
+      type: object
+      additionalProperties: false
+      required:
+        - mes
+        - hoy
+        - diasDelMes
+        - diasTranscurridos
+        - diasRestantes
+        - ingresos
+        - fijos
+        - recurrentesPendientes
+        - variablesHastaHoy
+        - variablesFuturos
+        - proyeccionGastos
+        - puedoGastarHoy
+        - motivoSinPuedoGastar
+      properties:
+        mes:
+          $ref: "#/components/schemas/Mes"
+        hoy:
+          $ref: "#/components/schemas/Fecha"
+        diasDelMes:
+          type: integer
+          minimum: 28
+          maximum: 31
+        diasTranscurridos:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: El día de `hoy` (incluido).
+        diasRestantes:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: Desde `hoy` hasta fin de mes, ambos incluidos.
+        ingresos:
+          $ref: "#/components/schemas/Centimos"
+        fijos:
+          $ref: "#/components/schemas/Centimos"
+        recurrentesPendientes:
+          allOf:
+            - $ref: "#/components/schemas/Centimos"
+          description: Recurrentes del mes aún sin generar. 0 hasta la etapa 7 (ADR 0021, B6).
+        variablesHastaHoy:
+          $ref: "#/components/schemas/Centimos"
+        variablesFuturos:
+          allOf:
+            - $ref: "#/components/schemas/Centimos"
+          description: Gastos variables del mes con fecha posterior a `hoy`. No se extrapolan.
+        proyeccionGastos:
+          $ref: "#/components/schemas/Centimos"
+        puedoGastarHoy:
+          description: Céntimos por día, redondeado hacia abajo. Puede ser negativo. `null` sin ingresos.
+          oneOf:
+            - type: integer
+            - type: "null"
+        motivoSinPuedoGastar:
+          oneOf:
+            - type: string
+              enum: [SIN_INGRESOS]
+            - type: "null"
+    FilaDeComparativa:
+      type: object
+      additionalProperties: false
+      required: [actual, anterior, media]
+      properties:
+        actual:
+          $ref: "#/components/schemas/Centimos"
+        anterior:
+          $ref: "#/components/schemas/Centimos"
+        media:
+          description: Media de los meses con datos de los 3 anteriores. `null` si no hay ninguno.
+          oneOf:
+            - $ref: "#/components/schemas/Centimos"
+            - type: "null"
+    CategoriaDeComparativa:
+      description: Una fila de `FilaDeComparativa` con su categoría (sin allOf, para poder cerrarla).
+      type: object
+      additionalProperties: false
+      required: [categoria, actual, anterior, media]
+      properties:
+        categoria:
+          type: string
+          pattern: "^[A-Z][A-Z_]{0,39}$"
+        actual:
+          $ref: "#/components/schemas/Centimos"
+        anterior:
+          $ref: "#/components/schemas/Centimos"
+        media:
+          oneOf:
+            - $ref: "#/components/schemas/Centimos"
+            - type: "null"
+    Comparativa:
+      type: object
+      additionalProperties: false
+      required: [mes, mesAnterior, mesesEnLaMedia, ingresos, gastos, categorias]
+      properties:
+        mes:
+          $ref: "#/components/schemas/Mes"
+        mesAnterior:
+          $ref: "#/components/schemas/Mes"
+        mesesEnLaMedia:
+          type: integer
+          minimum: 0
+          maximum: 3
+        ingresos:
+          $ref: "#/components/schemas/FilaDeComparativa"
+        gastos:
+          $ref: "#/components/schemas/FilaDeComparativa"
+        categorias:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoriaDeComparativa"
+
+    # --- Importaciones (ADR 0020) ------------------------------------------------------
+    ImportacionNueva:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+    UrlDeSubida:
+      type: object
+      additionalProperties: false
+      required: [id, url, campos, caducaEn, tamanoMaximoBytes]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        url:
+          type: string
+          format: uri
+          pattern: "^https://"
+        campos:
+          type: object
+          description: Los campos del formulario de la presigned POST, tal cual.
+          additionalProperties:
+            type: string
+        caducaEn:
+          $ref: "#/components/schemas/Instante"
+        tamanoMaximoBytes:
+          type: integer
+          const: 1048576
+    FilaPosibleDuplicada:
+      type: object
+      additionalProperties: false
+      required: [fila, fecha, importeCentimos, concepto, parecidaA]
+      properties:
+        fila:
+          type: integer
+          minimum: 2
+          description: Número de línea del archivo (la 1 es la cabecera).
+        fecha:
+          $ref: "#/components/schemas/Fecha"
+        importeCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        concepto:
+          type: string
+        parecidaA:
+          $ref: "#/components/schemas/IdTransaccion"
+    ErrorDeFila:
+      type: object
+      additionalProperties: false
+      required: [fila, motivo]
+      properties:
+        fila:
+          type: integer
+          minimum: 2
+        motivo:
+          type: string
+    Importacion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - estado
+        - creadaEn
+        - filasTotales
+        - nuevas
+        - yaImportadas
+        - posiblesDuplicadas
+        - errores
+        - motivoRechazo
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        estado:
+          type: string
+          enum: [ESPERANDO_ARCHIVO, PROCESANDO, COMPLETADA, RECHAZADA]
+        creadaEn:
+          $ref: "#/components/schemas/Instante"
+        filasTotales:
+          type: integer
+          minimum: 0
+          maximum: 500
+        nuevas:
+          type: integer
+          minimum: 0
+          description: Filas pedidas a transacciones (incluidas las posibles duplicadas).
+        yaImportadas:
+          type: integer
+          minimum: 0
+          description: Filas que ya se habían importado antes; no se vuelven a pedir.
+        posiblesDuplicadas:
+          type: array
+          maxItems: 500
+          description: Filas nuevas con la misma fecha e importe que un movimiento no importado. Se importan igual.
+          items:
+            $ref: "#/components/schemas/FilaPosibleDuplicada"
+        errores:
+          type: array
+          maxItems: 500
+          description: Filas que no se importan, con el motivo.
+          items:
+            $ref: "#/components/schemas/ErrorDeFila"
+        motivoRechazo:
+          description: Si `estado` es `RECHAZADA`, por qué no se importó nada. Si no, `null`.
+          oneOf:
+            - type: string
+            - type: "null"
+
     # --- Plantillas ------------------------------------------------------------------
     CamposPlantilla:
       type: object
@@ -1150,6 +1541,15 @@ components:
           $ref: "#/components/schemas/Instante"
         actualizadoEn:
           $ref: "#/components/schemas/Instante"
+        usos:
+          type: integer
+          minimum: 0
+          readOnly: true
+          description: |
+            Cuántas transacciones vivas se registraron desde esta plantilla (ADR 0018). Solo en
+            el listado (`GET /v1/plantillas`): se recalcula a partir de los eventos, así que
+            tarda unos segundos en reflejar un registro. Sin contador todavía, 0. No cambia el
+            orden: la lista sigue ordenada por `orden`.
 
     ListaDePlantillas:
       type: object
@@ -1179,6 +1579,7 @@ components:
             - urn:finanzas:problema:clave-de-idempotencia-reutilizada
             - urn:finanzas:problema:falta-if-match
             - urn:finanzas:problema:limite-alcanzado
+            - urn:finanzas:problema:cupo-agotado
             - urn:finanzas:problema:error-interno
         title:
           type: string

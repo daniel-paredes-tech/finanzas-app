@@ -1,0 +1,90 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ImportacionesYSuCupoSoloEnParticionesDeUsuario",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem"
+      ],
+      "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-datos",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "dynamodb:LeadingKeys": [
+            "USER#*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "IdempotenciaSoloConSuPrefijo",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem"
+      ],
+      "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-idempotencia",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "dynamodb:LeadingKeys": [
+            "importacion-api.*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "CupoDiarioSoloSusContadores",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:UpdateItem"
+      ],
+      "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-idempotencia",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "dynamodb:LeadingKeys": [
+            "cupo#*"
+          ]
+        },
+        "ForAllValues:StringEquals": {
+          "dynamodb:Attributes": [
+            "id",
+            "escrituras",
+            "lecturas",
+            "expiration"
+          ]
+        },
+        "StringEqualsIfExists": {
+          "dynamodb:ReturnValues": "NONE"
+        }
+      }
+    },
+    {
+      "Sid": "FirmarSubidasDeCsv",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::finanzas-importaciones-48109cfd/*.csv"
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:eu-south-2:211107604348:log-group:/aws/lambda/finanzas-importacion-api:*"
+    },
+    {
+      "Sid": "XRayNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": [
+        "xray:PutTraceSegments",
+        "xray:PutTelemetryRecords"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:eventos:TransaccionSolicitada:v1",
+  "title": "TransaccionSolicitada v1",
+  "description": "Un contexto pide a transacciones que cree una transacción (ADR 0005): importacion por cada fila nueva de un CSV (ADR 0020) y, desde la etapa 7, recurrentes. Lo publica finanzas-publicador-eventos con el traductor del contexto que pide (INSERT de su ítem de outbox). Lleva el ID determinista: el consumidor la crea una sola vez en toda su vida (guarda TXID#<id> con attribute_not_exists), aunque luego se mueva de fecha o se borre. A diferencia de los eventos de transacción, SÍ lleva `nota` (ADR 0020, E5): su único consumidor la guarda.",
+  "type": "object",
+  "required": ["source", "detail-type", "detail"],
+  "properties": {
+    "source": { "enum": ["finanzas.importacion", "finanzas.recurrentes"] },
+    "detail-type": { "const": "TransaccionSolicitada" },
+    "detail": {
+      "type": "object",
+      "allOf": [{ "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Envoltura" }],
+      "required": ["solicitud"],
+      "properties": {
+        "version": { "const": 1 },
+        "solicitud": { "$ref": "#/$defs/Solicitud" }
+      },
+      "unevaluatedProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "source": { "const": "finanzas.importacion" } } },
+      "then": { "properties": { "detail": { "properties": { "solicitud": { "properties": { "origen": { "const": "IMPORTACION" } } } } } } }
+    },
+    {
+      "if": { "properties": { "source": { "const": "finanzas.recurrentes" } } },
+      "then": { "properties": { "detail": { "properties": { "solicitud": { "properties": { "origen": { "const": "RECURRENTE" } } } } } } }
+    }
+  ],
+  "$defs": {
+    "Solicitud": {
+      "type": "object",
+      "description": "La transacción que se pide, sin `version` (aún no existe). Un gasto lleva `naturalezaGasto` y una categoría de gasto; un ingreso, una categoría de ingreso y ninguna `naturalezaGasto`.",
+      "required": ["id", "fecha", "tipo", "importeCentimos", "moneda", "categoria", "metodoPago", "etiquetas", "origen", "origenId"],
+      "properties": {
+        "id": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/IdTransaccion" },
+        "fecha": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Fecha" },
+        "tipo": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Tipo" },
+        "importeCentimos": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/ImporteCentimos" },
+        "moneda": { "const": "EUR" },
+        "categoria": { "type": "string" },
+        "metodoPago": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/MetodoPago" },
+        "naturalezaGasto": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/NaturalezaGasto" },
+        "etiquetas": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Etiqueta" }
+        },
+        "origen": { "enum": ["IMPORTACION", "RECURRENTE"] },
+        "origenId": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/IdOrigen" },
+        "nota": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "El concepto del extracto (importacion). Datos de la persona: nunca en logs."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "tipo": { "const": "GASTO" } } },
+          "then": { "required": ["naturalezaGasto"], "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaGasto" } } }
+        },
+        {
+          "if": { "properties": { "tipo": { "const": "INGRESO" } } },
+          "then": { "not": { "required": ["naturalezaGasto"] }, "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaIngreso" } } }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

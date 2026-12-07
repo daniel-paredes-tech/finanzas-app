@@ -50,6 +50,20 @@ describe("PantallaPlantillas", () => {
     expect(within(filas[1] ?? document.body).getByText(/Alimentación · último método usado/)).toBeInTheDocument();
   });
 
+  // ADR 0018 y decisión C1: el número se muestra, pero no cambia el orden.
+  it("dice cuántas veces se ha usado cada plantilla, sin cambiar el orden", async () => {
+    const api = new ApiFalsa();
+    api.plantillas = [CAFE, plantilla(2, { nombre: "Súper" })];
+    api.usosDePlantillas.set(plantilla(2).id, 12);
+    const cliente = crearClienteApi({ baseUrl: "https://api.ejemplo", obtenerToken: () => Promise.resolve("t"), fetch: api.fetch });
+    render(<PantallaPlantillas cliente={cliente} />);
+
+    const filas = await screen.findAllByRole("listitem");
+    expect(within(filas[0] ?? document.body).getByText("Café")).toBeInTheDocument();
+    expect(within(filas[0] ?? document.body).getByText(/sin usar todavía/)).toBeInTheDocument();
+    expect(within(filas[1] ?? document.body).getByText(/usada 12 veces/)).toBeInTheDocument();
+  });
+
   it("crea una plantilla sin importe ni método, con el orden siguiente", async () => {
     const api = preparar();
     await userEvent.click(await screen.findByRole("button", { name: "Nueva plantilla" }));

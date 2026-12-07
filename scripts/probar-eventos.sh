@@ -113,6 +113,14 @@ cp "$T/resumen.b" "$T/antes-del-reenvio.b"
 
 echo "5. Reenviar a mano el mismo evento no cambia nada"
 pedir actual GET "/v1/transacciones/$FECHA_ANT/$ID"
+# Sin la transacción (porque un paso anterior falló), el evento saldría sin ella y acabaría en las
+# colas de fallidos de los proyectores (pasó el 07/12/2026 con el cupo agotado): no se publica.
+if [ "$(estado actual)" != 200 ]; then
+  comprobar "la transacción a reenviar existe" 200 "$(estado actual)"
+  echo "  (no se reenvía nada)"
+  terminar
+  exit
+fi
 # El TransaccionRegistrada de la versión actual, como lo publicaría el publicador (sin nota).
 jq -c --arg u "$SUB_A" --arg id "e2e-reenvio-$(nuevo_uuid)" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '{version:1, idEvento:$id, ocurridoEn:$t, correlationId:"e2e-reenvio", usuarioId:$u,

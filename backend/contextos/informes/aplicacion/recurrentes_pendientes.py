@@ -1,0 +1,17 @@
+"""Puerto: los importes de los recurrentes del mes que aún no se han generado (ADR 0021, B6).
+
+Informes nunca leerá `REC#`: en la etapa 7 tendrá su propia copia de los recurrentes,
+escrita desde eventos. Hasta entonces, el adaptador devuelve 0.
+"""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+from compartido.mes import Mes
+
+
+class RecurrentesPendientes(Protocol):
+    def del_mes(self, usuario_id: str, mes: Mes) -> int:
+        """Céntimos de los gastos recurrentes del mes todavía sin transacción (≥ 0)."""
+        ...

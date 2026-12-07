@@ -17,6 +17,9 @@ from aws_lambda_powertools.utilities.idempotency import (
     IdempotencyConfig,
 )
 
+from contextos.transacciones.aplicacion.crear_transaccion_solicitada import (
+    CrearTransaccionSolicitada,
+)
 from contextos.transacciones.aplicacion.editar_transaccion import EditarTransaccion
 from contextos.transacciones.aplicacion.eliminar_transaccion import EliminarTransaccion
 from contextos.transacciones.aplicacion.listar_transacciones_del_mes import (
@@ -28,6 +31,7 @@ from contextos.transacciones.infraestructura.reloj_sistema import ahora_utc
 from contextos.transacciones.infraestructura.repositorio_dynamodb import (
     RepositorioDeTransaccionesDynamoDB,
 )
+from plataforma.cupo.entrada.cupo_http import Cupo, cupo_dynamodb
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -51,6 +55,7 @@ class Dependencias:
     listar: ListarTransaccionesDelMes
     persistencia_idempotencia: DynamoDBPersistenceLayer
     config_idempotencia: IdempotencyConfig
+    cupo: Cupo  # ADR 0019: cupo diario por persona, en la tabla de idempotencia
 
     @classmethod
     def desde_entorno(cls, correlacion: Callable[[], str | None]) -> Dependencias:
@@ -92,7 +97,18 @@ class Dependencias:
                 raise_on_no_idempotency_key=True,
                 expires_after_seconds=SEGUNDOS_IDEMPOTENCIA,
             ),
+            cupo=cupo_dynamodb(cliente, tabla_idempotencia),
         )
+
+
+def crear_solicitadas_desde_entorno(
+    correlacion: Callable[[], str | None],
+) -> CrearTransaccionSolicitada:
+    """El caso de uso de `finanzas-solicitudes-transacciones` (ADR 0005 y 0020)."""
+    repositorio = RepositorioDeTransaccionesDynamoDB(
+        boto3.client("dynamodb"), _variable("TABLA_DATOS"), correlacion=correlacion
+    )
+    return CrearTransaccionSolicitada(repositorio, ahora_utc)
 
 
 def _variable(nombre: str) -> str:

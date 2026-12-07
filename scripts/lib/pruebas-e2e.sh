@@ -50,7 +50,8 @@ limpiar() {
 # Desde la etapa 5, cada transacción hace que los proyectores escriban ítems de informes
 # (copias INFTX#, índice TAG# y resúmenes SUMMARY#, ADR 0017), que la API no deja borrar. Tras
 # borrar las transacciones se espera a que lleguen sus eventos (si no, un proyector podría
-# volver a escribir un resumen) y se borran todos los ítems de informes de la usuaria A.
+# volver a escribir un resumen) y se borran todos los ítems de informes de la usuaria A. Desde la
+# etapa 6, también las marcas y contadores de usos de plantillas (ADR 0018), por el mismo motivo.
 limpiar_informes() { # <sub de A>
   local sk pk restantes
   [ -n "$1" ] || return 0
@@ -58,7 +59,9 @@ limpiar_informes() { # <sub de A>
   sleep 15
   for sk in $(aws dynamodb query --table-name finanzas-datos --key-condition-expression "PK = :pk" --expression-attribute-values "$pk" --consistent-read --profile finanzas --query 'Items[].SK.S' --output text); do
     case "$sk" in
-      INFTX#*|TAG#*|SUMMARY#*)
+      # Informes (ADR 0017), el contador de usos de plantillas (ADR 0018) y las huellas de
+      # importacion (ADR 0020): los escriben los consumidores y la API no deja borrarlos.
+      INFTX#*|TAG#*|SUMMARY#*|USOPLANTILLA#*|CONTEOUSOS#*|IMPHUELLA#*)
         aws dynamodb delete-item --table-name finanzas-datos --key "$(jq -n --arg pk "USER#$1" --arg sk "$sk" '{PK:{S:$pk},SK:{S:$sk}}')" --profile finanzas ;;
     esac
   done
@@ -89,8 +92,20 @@ obtener_tokens() {
     echo "No se pudieron obtener los tokens: ¿sesión de aws login caducada, o IDs del pool o del cliente mal?" >&2
     exit 1
   fi
+  reiniciar_cupo "$(reclamos "$TOKEN_A" | jq -r .sub)"
+  reiniciar_cupo "$(reclamos "$TOKEN_B" | jq -r .sub)"
   comprobar "access token de A" access "$(reclamos "$TOKEN_A" | jq -r .token_use)"
   comprobar "ID token de A" id "$(reclamos "$ID_TOKEN_A" | jq -r .token_use)"
+}
+
+# reiniciar_cupo <sub>: borra el contador de hoy del cupo diario (ADR 0019) de un usuario de
+# prueba. Sin esto, una prueba dependería de cuánto se ha escrito ese día: con varias pruebas
+# seguidas se llega a las 300 escrituras y todo da 429 cupo-agotado (pasó el 07/12/2026). Solo
+# se llama con los dos usuarios ficticios: el cupo de las personas reales no se toca.
+reiniciar_cupo() {
+  [ -n "$1" ] || return 0
+  aws dynamodb delete-item --table-name finanzas-idempotencia --profile finanzas \
+    --key "$(jq -n --arg id "cupo#$1#$(date -u +%Y-%m-%d)" '{id:{S:$id}}')"
 }
 
 # reclamos <jwt> → la parte central del token, decodificada. Es base64url sin relleno, y el
@@ -104,13 +119,28 @@ reclamos() {
 
 # pedir_con <token> <nombre> <método> <ruta> [opciones de curl...] → guarda cabeceras y cuerpo.
 # Con un token vacío, la petición va sin Authorization.
+#
+# Throttling por ruta (ADR 0019: escrituras a 1 por segundo, ráfaga 5): si API Gateway responde
+# su 429 ({"message":"Too Many Requests"}), espera 1,1 s y repite, hasta 5 intentos. Es seguro:
+# una petición frenada no llega a la Lambda, así que repetirla (incluso un POST con su
+# Idempotency-Key) no duplica nada. El 429 del cupo diario (problem+json, cupo-agotado) NO se
+# repite: es un resultado que la prueba debe ver.
 pedir_con() {
   local token="$1" nombre="$2" metodo="$3" ruta="$4"; shift 4
-  local autorizacion=()
+  local autorizacion=() intento
   [ -n "$token" ] && autorizacion=(-H "Authorization: Bearer $token")
-  # ${a[@]+"${a[@]}"}: el bash de macOS (3.2) da "unbound variable" con un array vacío y set -u.
-  curl -sS -X "$metodo" "$API$ruta" ${autorizacion[@]+"${autorizacion[@]}"} -H "content-type: application/json" \
-    -D "$T/$nombre.h" -o "$T/$nombre.b" "$@"
+  for intento in 1 2 3 4 5; do
+    # ${a[@]+"${a[@]}"}: el bash de macOS (3.2) da "unbound variable" con un array vacío y set -u.
+    curl -sS -X "$metodo" "$API$ruta" ${autorizacion[@]+"${autorizacion[@]}"} -H "content-type: application/json" \
+      -D "$T/$nombre.h" -o "$T/$nombre.b" "$@"
+    frenada_por_api_gateway "$nombre" || return 0
+    echo "  (throttling de API Gateway en $metodo ${ruta%%\?*}: reintento $intento tras 1,1 s)"
+    sleep 1.1
+  done
+}
+frenada_por_api_gateway() { # <nombre> → éxito si es el 429 propio de API Gateway
+  [ "$(head -1 "$T/$1.h" | awk '{print $2}')" = 429 ] \
+    && [ "$(jq -r '.message? // empty' "$T/$1.b" 2>/dev/null)" = "Too Many Requests" ]
 }
 pedir() { pedir_con "$TOKEN_A" "$@"; }   # por defecto, la usuaria A
 estado() { head -1 "$T/$1.h" | awk '{print $2}'; }

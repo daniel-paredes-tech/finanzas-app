@@ -456,6 +456,28 @@ button.enlace {
   outline: none;
 }
 
+/* Aviso de la proyección (ADR 0021): el texto y el ⚠ ya lo dicen; el color solo lo refuerza. */
+.aviso {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* La fila del total de la comparativa. */
+.tabla-datos tfoot th,
+.tabla-datos tfoot td {
+  font-weight: 600;
+  border-block-end: none;
+}
+
+/* El ejemplo de CSV de la pantalla Importar (ADR 0020): se desplaza, no ensancha la página. */
+.ejemplo-csv {
+  overflow-x: auto;
+  background: var(--suave);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+
 /* La tabla se desplaza dentro de su caja: nunca ensancha la página en un móvil. */
 .tabla-datos {
   overflow-x: auto;

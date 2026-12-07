@@ -1,0 +1,5 @@
+{
+  "source": ["finanzas.transacciones"],
+  "detail-type": ["TransaccionRegistrada", "TransaccionEliminada"],
+  "detail": { "transaccion": { "origen": ["PLANTILLA"] } }
+}

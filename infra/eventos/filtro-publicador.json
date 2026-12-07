@@ -1,6 +1,6 @@
 {
   "Filters": [
-    { "Pattern": "{\"dynamodb\":{\"NewImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\"]}}}}" },
-    { "Pattern": "{\"dynamodb\":{\"OldImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\"]}}}}" }
+    { "Pattern": "{\"dynamodb\":{\"NewImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\",\"SolicitudTransaccion\"]}}}}" },
+    { "Pattern": "{\"dynamodb\":{\"OldImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\",\"SolicitudTransaccion\"]}}}}" }
   ]
 }

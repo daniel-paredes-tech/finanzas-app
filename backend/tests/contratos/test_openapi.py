@@ -412,6 +412,14 @@ def test_el_put_de_plantilla_no_admite_id_en_el_cuerpo(errores_de_esquema: Error
     assert errores_de_esquema("DatosPlantilla", plantilla(id=ID_PLANTILLA))
 
 
+@pytest.mark.parametrize("usos", [0, 3])
+def test_el_listado_puede_traer_los_usos_de_cada_plantilla(
+    errores_de_esquema: Errores, usos: int
+) -> None:
+    """ADR 0018: `usos` es opcional (solo en el listado) y un entero desde 0."""
+    assert errores_de_esquema("Plantilla", plantilla_respuesta(usos=usos)) == []
+
+
 def test_acepta_una_plantilla_de_respuesta_valida(errores_de_esquema: Errores) -> None:
     sin_importe = plantilla_respuesta(importeCentimos=None, metodoPago=None)
 
@@ -427,7 +435,8 @@ def test_acepta_una_plantilla_de_respuesta_valida(errores_de_esquema: Errores) -
         ("nombre de más de 40", plantilla_respuesta(nombre="x" * 41)),
         ("sin version", {k: v for k, v in plantilla_respuesta().items() if k != "version"}),
         ("con un atributo de DynamoDB", plantilla_respuesta(SK="TEMPLATE#x")),
-        ("con usos (llegan en la etapa 5)", plantilla_respuesta(usos=3)),
+        ("usos negativo", plantilla_respuesta(usos=-1)),
+        ("usos no entero", plantilla_respuesta(usos="3")),
     ],
 )
 def test_rechaza_una_plantilla_de_respuesta_invalida(

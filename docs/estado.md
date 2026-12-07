@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-- **Etapa actual:** 6, Proyección, comparativa e importación (**sin empezar**)
-- **Última etapa cerrada:** 5, Eventos y resumen mensual (2026-12-07, rama `etapa/05-eventos`; pendiente de PR)
-- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 12 rutas (transacciones, plantillas e informes, ADR 0011) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Etapa actual:** 7, Presupuestos y recurrentes (**pendiente de empezar** con `/empezar-etapa`)
+- **Última etapa cerrada:** 6, Proyección, comparativa e importación (07/12/2026, rama `etapa/06-importacion`; PR pendiente de crear y fusionar por el usuario)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 16 rutas (transacciones, plantillas, informes e importaciones, ADR 0011) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -120,6 +120,15 @@
 - **Revisores:** seguridad sin bloqueantes; arquitectura con un bloqueante (**B1**: el relleno no recupera borrados perdidos), resuelto documentándolo y dejando la reconciliación pendiente. Recomendaciones aplicadas y redesplegadas.
 - **Decisiones del usuario (delegadas en Claude):** D1 (modelo de lectura propio) y D2 (contador `usos` en la etapa 6).
 
+## Etapa 6: qué quedó hecho
+- **A. Protección frente a abuso y coste (objetivo prioritario, ADR 0019):** throttling por ruta (escrituras 1 rps / ráfaga 5, lecturas 5 / 10); cupo diario por persona en las cuatro APIs (300 escrituras y 3000 lecturas, 429 `cupo-agotado` con `Retry-After`); 10 alarmas gratuitas a SNS `finanzas-alarmas`; Cost Anomaly Detection; acción de Budgets que adjunta `finanzas-cortar-app` (Deny) a los 11 roles a 10 $; `apagar-app.sh` / `encender-app.sh` (endpoint, notificación de S3 y mapeo de la cola). Medido: el throttling no frena los 401 sin token; con el endpoint apagado, 404 sin logs ni `Count`.
+- **B. Proyección y comparativa (ADR 0021):** `GET /v1/informes/proyeccion?hoy=` y `/comparativa?mes=`, funciones puras en el dominio, pantallas en Resumen.
+- **C. Contador `usos` de plantillas (ADR 0018):** marcas `USOPLANTILLA#` y contador recalculado `CONTEOUSOS#`; se muestra y no cambia el orden (decisión C1).
+- **D. Importación de CSV (ADR 0020):** contexto `importacion` (API con presigned POST de 1 MB y 5 min, procesador S3 con 500 filas máximo y 3 importaciones al día, proyector de huellas para "posibles duplicadas", traductor del outbox `SOLICITUDTX#`) y consumidor `finanzas-solicitudes-transacciones` detrás de SQS (`MaximumConcurrency` 2, 0,5 s entre creaciones). CSV propio "como lo abre Excel en España" (decisión D5). 500 filas en unos 3 minutos sin throttling de DynamoDB.
+- **Revisores:** primera pasada con 3 bloqueantes (A-B1 duplicado al mover una importada y repetir; A-B2 adaptadores sin upcasters; S-B1 dos procesos de la misma importación con otro archivo), corregidos (guarda `TXID#`, cadenas de upcasters, ETag + `If-Match`) y confirmados en una segunda pasada sin bloqueantes. Recomendaciones aplicadas o en "Pendiente".
+- **Tests:** backend 931 unitarios, 515 de integración y 276 de contrato; frontend 201. Las 7 E2E (`probar-cupo`, `-api-transacciones`, `-api-plantillas`, `-eventos`, `-proyeccion`, `-usos`, `-importacion`) con 0 fallos y la tabla a 0.
+- **Decisiones del usuario:** D1 a D6 (ver ADRs 0019 a 0021); el resumen de cierre lleva ~100 palabras más sobre cómo se haría la protección con más presupuesto.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -197,6 +206,12 @@
 - (Etapa 5) **Las pruebas E2E dejan rastro en las proyecciones:** desde que hay eventos, borrar la transacción de prueba no basta; las copias, lápidas, etiquetas y resúmenes de la usuaria de prueba se borran aparte, después de esperar a que lleguen los eventos del borrado (si no, un proyector vuelve a escribir el resumen).
 - (Etapa 5) **El guardián** también analiza el texto de un heredoc de Python que contenga `aws` partido con `\`: para editar scripts con comandos `aws`, la herramienta de edición.
 - (Etapa 5) **Ver la pantalla encuentra lo que los tests no:** un `<svg width="100%">` dentro de una columna `1fr` tiene un ancho mínimo de 300 px y saca la página del móvil (`minmax(0, 1fr)` lo arregla). Chrome sin interfaz tiene un ancho mínimo de ventana: para probar 360 px, meter la página en un contenedor de ese ancho.
+- (Etapa 6) **Coste y abuso:** el throttling de API Gateway es por cuenta y ruta, no por persona, y se aplica **después** del authorizer: no frena los 401 sin token. El cupo por persona necesita estado (un contador con TTL y `ADD` condicional). La única barrera total y gratis es apagar el endpoint. Un Deny de Budgets llega tarde (la facturación va con horas de retraso) y no evita cobrar invocaciones.
+- (Etapa 6) **Unicidad en DynamoDB:** si la clave lleva un atributo que puede cambiar (la fecha en la SK), `attribute_not_exists` no impide duplicar tras moverlo. Se impone con un **ítem guarda** de clave estable (`TXID#<id>`) en la misma `TransactWriteItems`.
+- (Etapa 6) **Presigned POST:** fija clave y tamaño (`content-length-range`), pero deja subir **varias veces** mientras no caduca. El ETag del evento de S3 identifica la versión: reservar con él y leer con `If-Match` (412 si cambió) evita mezclar archivos. Sin `s3:ListBucket`, S3 responde 403 (no 404) a una clave que no existe; moto da 404.
+- (Etapa 6) **SQS → Lambda:** `MaximumConcurrency` (mínimo 2) limita la ráfaga sin reservar concurrencia, que la cuenta (10) no permite. Un Deny de `sqs:ReceiveMessage` también para el mapeo.
+- (Etapa 6) **Revisar con ojos ajenos** volvió a encontrar fallos de diseño (A-B1, S-B1) que 1400 tests en verde no veían: los tests prueban lo que se ha pensado; la revisión, lo que no.
+- (Etapa 6) `printf` con locale español escribe `7,0` y rompe comparaciones numéricas (`LC_NUMERIC=C`). El guardián analiza también los heredocs: para scripts con `aws`, la herramienta de edición.
 
 ## Pendiente
 - **De la etapa 4 (abiertos):**
@@ -209,13 +224,13 @@
 - **CORS (R4 de seguridad):** valorar quitar `http://localhost:5173` de `AllowOrigins` cuando no se desarrolle (riesgo aceptado en el ADR 0014).
 - **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
 - **De la etapa 5 (abiertos):**
-  - **Contador `usos` de las plantillas** (ADR 0018): decidido, se implementa en la etapa 6.
+  - ~~**Contador `usos` de las plantillas** (ADR 0018)~~: hecho en la etapa 6.
   - Cada Lambda nueva que use idempotencia: su propio prefijo fijo (`key_prefix`) y su `LeadingKeys` en `finanzas-idempotencia`.
-  - Los techos de capacidad de las tablas (etapa 2) y el throttling de la API: forman parte del **objetivo prioritario** de la etapa 6 (ver "Siguiente").
+  - ~~Los techos de capacidad de las tablas y el throttling de la API~~: resuelto en la etapa 6 (ADR 0019).
   - **(Lo edita el usuario)** CLAUDE.md: `backend/plataforma/` en la estructura (sección 5) y la excepción de importación en la 3.2 (solo `plataforma/` y `migraciones/` importan `contextos.<x>.publicacion`, ADR 0015).
 - **Antes de la primera migración que reescriba datos:** ~~comprobar la cuenta esperada y pedir `[s/N]` (R1)~~ hecho en la etapa 5 (C4); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); ~~que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse~~ (hecho en C4).
-- **Antes de la etapa 6 (importación):** IDs deterministas reutilizados tras un borrado: informes ocultaría la transacción recreada durante 30 días (ADR 0017, "Limitación conocida"). Decidir una clave de orden que no se reinicie.
-- **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`).
+- ~~**Antes de la etapa 6 (importación):**~~ resuelto con la guarda `TXID#` (ADR 0020, E7). IDs deterministas reutilizados tras un borrado: informes ocultaría la transacción recreada durante 30 días (ADR 0017, "Limitación conocida"). Decidir una clave de orden que no se reinicie.
+- **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`). **Etapa 6:** la importación de 500 filas frenó hasta 7 invocaciones asíncronas (reintentadas sin pérdidas) y la limpieza masiva de la prueba, cientos: con más concurrencia desaparecería el riesgo de 503 en la API durante una importación.
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
 - **Revisión de la etapa 3 (cuando convenga):** `"authorizerError":"$context.authorizer.error"` en el formato de los logs de acceso (sin claims); regla TID251 que impida importar `compartido.identidad` desde `dominio/` y `aplicacion/`; **(lo edita el usuario)** añadir `identidad`, `mes`, `etag` y `enteros` a la lista de `compartido/` de CLAUDE.md, sección 5.
@@ -231,16 +246,24 @@
   - **Etapa 9:** `borrar-usuario.sh` debe tener en cuenta las colas de fallidos de los proyectores (excepción en `producto.md`, "Privacidad"): como mínimo, avisar si no están vacías; con datos solo de prueba, `purge-queue`.
   - **M4:** sin concurrencia reservada, una ráfaga de eventos (una importación CSV en la etapa 6 o 7) podría dejar sin capacidad a las APIs (429). Reservar 1 o 2 a cada proyector cuando la cuenta lo permita (ver "Antes de la etapa 8").
   - **M5:** la limpieza E2E de informes espera 15 s fijos: si un evento llegara más tarde, quedaría un ítem de prueba (el script imprime el recuento). Valorar una segunda espera y un error si quedan.
+- **Revisión de la etapa 6 (recomendaciones no bloqueantes, para más adelante):**
+  - **Arch R2:** nombres de atributos poco uniformes entre contextos (`creadaEn`/`creadoEn`, `actualizadaEn`/`actualizadoEn`). Unificarlos solo con una migración y subiendo `schemaVersion`, no a mano.
+  - **Arch R3:** `IMPORT#` no lleva `version` (bloqueo optimista). Hoy no hace falta (solo cambia por transiciones condicionales de estado); añadirla si alguna vez se edita.
+  - **Arch R4:** una importación que se quede en `PROCESANDO` (la Lambda muere y los reintentos se agotan) no tiene salida: valorar un "plazo" (`procesandoDesde`) tras el que la web la muestre como fallida y se pueda reintentar.
+  - **Arch R6:** si se pierde la respuesta de `POST /v1/importaciones/url-subida`, el reintento con otra `Idempotency-Key` da 409 (`ImportacionYaExiste`) y gasta otro cupo con otro id. Valorar devolver la URL de nuevo si la importación sigue esperando el archivo.
+  - **Arch R7:** más tests de cambio de fecha en los consumidores de eventos (huellas y usos). La solicitud repetida tras mover ya está cubierta (A-B1).
+  - **Sec R3:** validar que el `sub` de la PK es un UUID en los lectores de eventos y de S3 (hoy se confía en que viene de nuestra propia clave o del token).
+  - **Sec R4:** el informe de una importación con muchos errores y posibles duplicadas podría acercarse a los 400 KB de un ítem de DynamoDB. Acotar la lista (p. ej. las 100 primeras y un total).
+  - **Sec R6:** el CORS del bucket de importaciones admite `http://localhost:5173`, como la API (riesgo aceptado del ADR 0014). Quitarlo cuando no se desarrolle.
+  - **Sec R7:** añadir `aws:SourceArn` (la acción de Budgets) a la confianza del rol `finanzas-budgets-accion`, si Budgets lo envía (comprobarlo en la documentación).
+  - **Segunda revisión (07/12/2026), sin bloqueantes. Aplicado:** la guarda toma la hora de la transacción (Arch R4), la fila del ADR 0020 (Arch R5), el caso límite documentado en E6 (Arch R3), los docstrings precisados y el lector de `IMPORT#` sin valores en los errores (Sec R1 y R3). Para más adelante:
+    - **Arch R1 y R2:** condiciones de `schemaVersion` en las escrituras parciales (`empezar_proceso`, `terminar`: `AND schemaVersion = :actual`) y en las escrituras a ciegas de huellas y marcas de uso (`schemaVersion <= :actual`), para que un código viejo no mezcle ni rebaje un ítem más nuevo. Hoy solo hay v1: hacerlo antes de la primera v2.
+    - **Sec R1 (con Arch R4):** una reserva con plazo (`procesandoDesde`) para que un evento duplicado del mismo archivo no procese en paralelo y una importación atascada pueda reintentarse.
+  - **Rol del procesador sin `s3:ListBucket` (segunda revisión de seguridad, R2):** en AWS, un CSV que falta da 403 en vez de 404, así que en vez de "rechazada" se reintenta y acaba en `finanzas-importacion-fallidos`. Propuesta: `s3:ListBucket` solo sobre `arn:aws:s3:::finanzas-importaciones-48109cfd`. Cambio de IAM: espera la decisión del usuario.
+  - **Factura:** a partir del 08/12/2026, comprobar si se cobraron los 401 del experimento del 07/12 (peticiones de HTTP API facturadas frente a `Count`). Cierra el bloque A.
+  - **Probar de nuevo** `apagar-app.sh` / `encender-app.sh` (lo ejecuta el usuario): ahora también la notificación de S3 y el mapeo de la cola, con sus comprobaciones.
+  - **Sec R8:** inyección de fórmulas en CSV: **no aplica**, la app solo lee CSV y nunca genera uno. Revisarlo si algún día exporta.
 - **Colas de fallidos sin alarma (ADR 0016):** valorar una alarma de CloudWatch sobre `ApproximateNumberOfMessagesVisible` de las tres colas `…-fallidos` (con aviso por SNS cuando exista `finanzas-avisos`, etapa 7).
-- **Cost Anomaly Detection** (gratis): opcional, para tener un aviso además de Budgets.
+- ~~**Cost Anomaly Detection**~~: hecho en la etapa 6.
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
-
-## Siguiente: etapa 6, Proyección, comparativa e importación
-- Empezar con `/empezar-etapa 6` en la rama `etapa/06-importacion`, desde `main` actualizado tras fusionar el PR de la etapa 5.
-- **OBJETIVO PRIORITARIO (decidido por el usuario el 07/12/2026): protección frente al uso abusivo y a una factura enorme sin darnos cuenta.** Diseñarlo al principio de la etapa, con su ADR, antes de la importación, y pensando en ataques (un token robado, un script o un bucle en el frontend), no solo en el uso normal.
-  - **Situación actual (comprobada el 07/12/2026):** API con 5 rps y ráfaga de 10 para las 12 rutas (stage `$default`, sin `RouteSettings`); `finanzas-datos` con techos de 50 lecturas y 25 escrituras/s; `finanzas-idempotencia`, 25 y 25; concurrencia de Lambda de la cuenta 10, sin reservas; Budgets **solo avisa** (1 $ y 3 $), no corta.
-  - **Carencias:** (1) el límite de la API (5 escrituras/s) ya no encaja con el techo de la tabla: cada alta genera unas 3 escrituras más una por etiqueta (hasta unas 13), y el exceso falla tarde y en silencio en los proyectores (cola de fallidos y resumen desactualizado) en vez de con un 429; (2) no hay límite **por persona**: quien gaste el límite lo gasta para todos; (3) la importación CSV será la mayor ráfaga y no pasa por el límite de la API; (4) nada **corta** el gasto si se dispara, y nada avisa pronto.
-  - **Medidas a decidir:** throttling por ruta (escrituras más estrictas que las lecturas, alineado con los techos de las tablas); cupo por persona en la Lambda (contador con TTL en DynamoDB, como el de las fotos); cupo diario y dosificación de la importación; alarmas de CloudWatch (429 de la API, `ThrottledRequests` de DynamoDB, invocaciones y errores de Lambda, colas de fallidos); Cost Anomaly Detection; una acción de Budgets que corte (p. ej. `Deny` a los roles de las Lambdas o throttling a 0) a partir de cierto gasto, valorando que apaga la app entera.
-  - **Comprobar antes de decidir (no está verificado):** si API Gateway y CloudFront cobran las peticiones rechazadas (401 del autorizador JWT, 429); el coste de ingesta de CloudWatch Logs en un ataque (logs de acceso y de las Lambdas); qué otros servicios crecen sin techo (S3, EventBridge, SQS).
-- Antes de diseñar la importación: los IDs deterministas reutilizados tras un borrado (ADR 0017, "Limitación conocida") y el contador `usos` (ADR 0018). Valorar la reconciliación de informes (revisión de arquitectura de la etapa 5, B1).

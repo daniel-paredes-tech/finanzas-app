@@ -27,6 +27,7 @@ class TipoDeProblema(Enum):
     )
     FALTA_IF_MATCH = ("falta-if-match", 428, "Falta la cabecera If-Match")
     LIMITE_ALCANZADO = ("limite-alcanzado", 409, "Se ha alcanzado el límite")
+    CUPO_AGOTADO = ("cupo-agotado", 429, "Se ha agotado el cupo diario")  # ADR 0019
     ERROR_INTERNO = ("error-interno", 500, "Error interno")
 
     def __init__(self, codigo: str, status: int, titulo: str) -> None:
