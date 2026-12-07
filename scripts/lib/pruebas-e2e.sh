@@ -104,13 +104,28 @@ reclamos() {
 
 # pedir_con <token> <nombre> <método> <ruta> [opciones de curl...] → guarda cabeceras y cuerpo.
 # Con un token vacío, la petición va sin Authorization.
+#
+# Throttling por ruta (ADR 0019: escrituras a 1 por segundo, ráfaga 5): si API Gateway responde
+# su 429 ({"message":"Too Many Requests"}), espera 1,1 s y repite, hasta 5 intentos. Es seguro:
+# una petición frenada no llega a la Lambda, así que repetirla (incluso un POST con su
+# Idempotency-Key) no duplica nada. El 429 del cupo diario (problem+json, cupo-agotado) NO se
+# repite: es un resultado que la prueba debe ver.
 pedir_con() {
   local token="$1" nombre="$2" metodo="$3" ruta="$4"; shift 4
-  local autorizacion=()
+  local autorizacion=() intento
   [ -n "$token" ] && autorizacion=(-H "Authorization: Bearer $token")
-  # ${a[@]+"${a[@]}"}: el bash de macOS (3.2) da "unbound variable" con un array vacío y set -u.
-  curl -sS -X "$metodo" "$API$ruta" ${autorizacion[@]+"${autorizacion[@]}"} -H "content-type: application/json" \
-    -D "$T/$nombre.h" -o "$T/$nombre.b" "$@"
+  for intento in 1 2 3 4 5; do
+    # ${a[@]+"${a[@]}"}: el bash de macOS (3.2) da "unbound variable" con un array vacío y set -u.
+    curl -sS -X "$metodo" "$API$ruta" ${autorizacion[@]+"${autorizacion[@]}"} -H "content-type: application/json" \
+      -D "$T/$nombre.h" -o "$T/$nombre.b" "$@"
+    frenada_por_api_gateway "$nombre" || return 0
+    echo "  (throttling de API Gateway en $metodo ${ruta%%\?*}: reintento $intento tras 1,1 s)"
+    sleep 1.1
+  done
+}
+frenada_por_api_gateway() { # <nombre> → éxito si es el 429 propio de API Gateway
+  [ "$(head -1 "$T/$1.h" | awk '{print $2}')" = 429 ] \
+    && [ "$(jq -r '.message? // empty' "$T/$1.b" 2>/dev/null)" = "Too Many Requests" ]
 }
 pedir() { pedir_con "$TOKEN_A" "$@"; }   # por defecto, la usuaria A
 estado() { head -1 "$T/$1.h" | awk '{print $2}'; }
