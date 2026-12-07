@@ -98,6 +98,14 @@ comprobar "usos tras borrar uno" 1 "$(jq --arg p "$PLANTILLA" '.plantillas[] | s
 
 echo "4. Reenviar a mano el mismo evento no cambia nada"
 pedir actual GET "/v1/transacciones/$HOY/$TX2"
+# Sin la transacción, el evento saldría sin ella y acabaría en las colas de fallidos: no se
+# publica (como en probar-eventos.sh).
+if [ "$(estado actual)" != 200 ]; then
+  comprobar "la transacción a reenviar existe" 200 "$(estado actual)"
+  echo "  (no se reenvía nada)"
+  terminar
+  exit
+fi
 jq -c --arg u "$SUB_A" --arg id "e2e-usos-$(nuevo_uuid)" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '{version:1, idEvento:$id, ocurridoEn:$t, correlationId:"e2e-usos", usuarioId:$u,
     transaccion: ({id,fecha,version,tipo,importeCentimos,moneda,categoria,metodoPago,naturalezaGasto,etiquetas,origen,origenId}

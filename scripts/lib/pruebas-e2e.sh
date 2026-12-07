@@ -91,8 +91,20 @@ obtener_tokens() {
     echo "No se pudieron obtener los tokens: ¿sesión de aws login caducada, o IDs del pool o del cliente mal?" >&2
     exit 1
   fi
+  reiniciar_cupo "$(reclamos "$TOKEN_A" | jq -r .sub)"
+  reiniciar_cupo "$(reclamos "$TOKEN_B" | jq -r .sub)"
   comprobar "access token de A" access "$(reclamos "$TOKEN_A" | jq -r .token_use)"
   comprobar "ID token de A" id "$(reclamos "$ID_TOKEN_A" | jq -r .token_use)"
+}
+
+# reiniciar_cupo <sub>: borra el contador de hoy del cupo diario (ADR 0019) de un usuario de
+# prueba. Sin esto, una prueba dependería de cuánto se ha escrito ese día: con varias pruebas
+# seguidas se llega a las 300 escrituras y todo da 429 cupo-agotado (pasó el 07/12/2026). Solo
+# se llama con los dos usuarios ficticios: el cupo de las personas reales no se toca.
+reiniciar_cupo() {
+  [ -n "$1" ] || return 0
+  aws dynamodb delete-item --table-name finanzas-idempotencia --profile finanzas \
+    --key "$(jq -n --arg id "cupo#$1#$(date -u +%Y-%m-%d)" '{id:{S:$id}}')"
 }
 
 # reclamos <jwt> → la parte central del token, decodificada. Es base64url sin relleno, y el
