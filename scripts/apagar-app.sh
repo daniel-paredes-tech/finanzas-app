@@ -30,6 +30,11 @@ if ! cuenta="$(aws sts get-caller-identity --profile finanzas --query Account --
 fi
 [ "$cuenta" = "$esperada" ] || { echo "La sesión es de la cuenta $cuenta, no de $esperada: no se hace nada." >&2; exit 1; }
 
+# Exactamente un mapeo (el de la cola de solicitudes): con cero o con varios, [0] no sería fiable.
+mapeos="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'length(EventSourceMappings)' --output text)"
+[ "$mapeos" = "1" ] || { echo "Se esperaba 1 mapeo de $FUNCION_SOLICITUDES y hay $mapeos: no se hace nada. Revísalo a mano." >&2; exit 1; }
+mapeo="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'EventSourceMappings[0].UUID' --output text)"
+
 echo "Se va a APAGAR la app en la cuenta $cuenta:"
 echo "  - desactivar el endpoint de la API $API_ID (la web dejará de funcionar)"
 echo "  - quitar la notificación de S3 de $BUCKET_IMPORTACIONES y parar la cola de solicitudes"
@@ -40,12 +45,14 @@ read -r respuesta
 aws apigatewayv2 update-api --api-id "$API_ID" --disable-execute-api-endpoint --profile finanzas >/dev/null
 # Una configuración vacía quita todas las notificaciones; encender-app.sh la restaura desde infra/.
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --notification-configuration '{}' --profile finanzas
-mapeo="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'EventSourceMappings[0].UUID' --output text)"
 aws lambda update-event-source-mapping --uuid "$mapeo" --no-enabled --profile finanzas >/dev/null
 
 estado="$(aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query DisableExecuteApiEndpoint --output text)"
 [ "$estado" = "True" ] || { echo "FALLO: el endpoint sigue activo ($estado). Revísalo a mano." >&2; exit 1; }
 notificaciones="$(aws s3api get-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --profile finanzas --query 'length(LambdaFunctionConfigurations || `[]`)' --output text)"
 [ "$notificaciones" = "0" ] || { echo "FALLO: la notificación de S3 sigue puesta. Revísalo a mano." >&2; exit 1; }
+estado_mapeo="$(aws lambda get-event-source-mapping --uuid "$mapeo" --profile finanzas --query State --output text)"
+{ [ "$estado_mapeo" = "Disabling" ] || [ "$estado_mapeo" = "Disabled" ]; } \
+  || { echo "FALLO: el mapeo de la cola de solicitudes no se está parando ($estado_mapeo). Revísalo a mano." >&2; exit 1; }
 echo "Endpoint desactivado, notificación de S3 quitada y cola de solicitudes parada (tarda unos segundos)."
 echo "Para volver a encender: scripts/encender-app.sh"

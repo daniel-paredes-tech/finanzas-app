@@ -260,3 +260,37 @@ scripts/deploy-frontend.sh
 # D12 Pruebas: probar-importacion (0 fallos; 500 filas en unos 3 minutos) y las seis regresiones
 #     (0 fallos y la tabla a 0 tras añadir IMPHUELLA# a la limpieza común).
 scripts/probar-importacion.sh
+
+# D13 Correcciones de la revisión al cerrar la etapa (07/12/2026): A-B1 (guarda TXID#), A-B2
+#     (upcasters en los adaptadores nuevos), S-B1 (etag del archivo e If-Match) y las
+#     recomendaciones Sec R1, Sec R5, Arch R5 y Arch R8.
+#     PRIMERO el código (el viejo usaba ConditionCheckItem) y DESPUÉS los permisos.
+for c in transacciones plantillas informes importacion plataforma; do scripts/empaquetar-lambda.sh "$c"; done
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-solicitudes-transacciones --zip-file fileb://dist/transacciones.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-plantillas-api --zip-file fileb://dist/plantillas.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-contador-usos-plantillas --zip-file fileb://dist/plantillas.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-informes-api --zip-file fileb://dist/informes.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-proyector-resumen --zip-file fileb://dist/informes.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-proyector-etiquetas --zip-file fileb://dist/informes.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-importacion-api --zip-file fileb://dist/importacion.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-procesador-importacion --zip-file fileb://dist/importacion.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-proyector-huellas-importacion --zip-file fileb://dist/importacion.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-publicador-eventos --zip-file fileb://dist/plataforma.zip --profile finanzas
+# Esperar a que las once terminen de actualizarse antes de tocar IAM (una por una).
+aws lambda wait function-updated --function-name finanzas-solicitudes-transacciones --profile finanzas
+# Solicitudes: solo PutItem (sin ConditionCheckItem).
+aws iam put-role-policy --role-name finanzas-solicitudes-transacciones --policy-name finanzas-solicitudes-transacciones --policy-document file://infra/politicas/finanzas-solicitudes-transacciones/permisos.json --profile finanzas
+# Corte de Budgets: nueva versión por defecto con sqs:ReceiveMessage (una gestionada admite 5).
+aws iam create-policy-version --policy-arn arn:aws:iam::211107604348:policy/finanzas-cortar-app --policy-document file://infra/politicas/finanzas-cortar-app/permisos.json --set-as-default --profile finanzas
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-cortar-app/permisos.json --profile finanzas
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-solicitudes-transacciones/permisos.json --profile finanzas
+# D14 Segunda revisión (sin bloqueantes): la guarda TXID# toma la hora de la transacción y el
+#     lector de IMPORT# no lleva valores en sus errores. Se redespliegan los dos zips.
+scripts/empaquetar-lambda.sh transacciones
+scripts/empaquetar-lambda.sh importacion
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-solicitudes-transacciones --zip-file fileb://dist/transacciones.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-importacion-api --zip-file fileb://dist/importacion.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-procesador-importacion --zip-file fileb://dist/importacion.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-proyector-huellas-importacion --zip-file fileb://dist/importacion.zip --profile finanzas

@@ -23,6 +23,11 @@ if ! cuenta="$(aws sts get-caller-identity --profile finanzas --query Account --
 fi
 [ "$cuenta" = "$esperada" ] || { echo "La sesión es de la cuenta $cuenta, no de $esperada: no se hace nada." >&2; exit 1; }
 
+# Exactamente un mapeo (el de la cola de solicitudes): con cero o con varios, [0] no sería fiable.
+mapeos="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'length(EventSourceMappings)' --output text)"
+[ "$mapeos" = "1" ] || { echo "Se esperaba 1 mapeo de $FUNCION_SOLICITUDES y hay $mapeos: no se hace nada. Revísalo a mano." >&2; exit 1; }
+mapeo="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'EventSourceMappings[0].UUID' --output text)"
+
 echo "Se va a ENCENDER la app en la cuenta $cuenta:"
 echo "  - activar el endpoint de la API $API_ID"
 echo "  - restaurar la notificación de S3 de $BUCKET_IMPORTACIONES y la cola de solicitudes"
@@ -32,11 +37,13 @@ read -r respuesta
 
 aws apigatewayv2 update-api --api-id "$API_ID" --no-disable-execute-api-endpoint --profile finanzas >/dev/null
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --notification-configuration "file://$NOTIFICACION" --profile finanzas
-mapeo="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'EventSourceMappings[0].UUID' --output text)"
 aws lambda update-event-source-mapping --uuid "$mapeo" --enabled --profile finanzas >/dev/null
 
 estado="$(aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query DisableExecuteApiEndpoint --output text)"
 [ "$estado" = "False" ] || { echo "FALLO: el endpoint sigue desactivado ($estado). Revísalo a mano." >&2; exit 1; }
 notificaciones="$(aws s3api get-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --profile finanzas --query 'length(LambdaFunctionConfigurations || `[]`)' --output text)"
 [ "$notificaciones" = "1" ] || { echo "FALLO: no se ha restaurado la notificación de S3. Revísalo a mano." >&2; exit 1; }
+estado_mapeo="$(aws lambda get-event-source-mapping --uuid "$mapeo" --profile finanzas --query State --output text)"
+{ [ "$estado_mapeo" = "Enabling" ] || [ "$estado_mapeo" = "Enabled" ]; } \
+  || { echo "FALLO: el mapeo de la cola de solicitudes no se está activando ($estado_mapeo). Revísalo a mano." >&2; exit 1; }
 echo "Endpoint, notificación de S3 y cola de solicitudes activados (tarda unos segundos)."

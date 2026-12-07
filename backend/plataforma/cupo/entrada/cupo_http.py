@@ -1,6 +1,7 @@
 """El cupo diario por persona en las APIs HTTP (ADR 0019): un middleware de Powertools.
 
-Se escribe una vez y lo instalan las tres APIs (transacciones, plantillas, informes) en su
+Se escribe una vez y lo instalan las cuatro APIs (transacciones, plantillas, informes e
+importacion) en su
 `crear_app`, con `instalar_cupo(app, cupo)`. El `Cupo` real lo construye `cupo_dynamodb` en las
 dependencias de cada Lambda (tabla `TABLA_IDEMPOTENCIA`):
 - antes de cada ruta, consume una unidad del cupo de hoy del usuario del token;
