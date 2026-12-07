@@ -332,6 +332,17 @@ url = "https://files.pythonhosted.org/packages/da/c7/b273a29446bf093eabb54077d31
 sha256 = "d7c2111396d7ae344b241958b7df8ed33d478d746721202715f5c197f9cd0c83"
 
 [[packages]]
+name = "mypy-boto3-sns"
+version = "1.42.3"
+
+[[packages.wheels]]
+name = "mypy_boto3_sns-1.42.3-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/ae/32/43584256daba1ce613543945a6b3c8bcd102b52f668cd88e90afe460920d/mypy_boto3_sns-1.42.3-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "97d1ee3b4a3a31b51939a20b1f31c5e87b6842d2086397f64a9b25133aea378a"
+
+[[packages]]
 name = "mypy-boto3-sqs"
 version = "1.42.3"
 
@@ -707,11 +718,11 @@ sha256 = "269321b17467a10997cc6e14793bf1816e6ce488f9711c74b72552466d206739"
 
 [[packages]]
 name = "xmltodict"
-version = "1.0.6"
+version = "1.1.0"
 
 [[packages.wheels]]
-name = "xmltodict-1.0.6-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/2e/f4/5dc2f6d0c555fe6552af35395fb94bc71bcd9b2e9b833e2675a32aed3294/xmltodict-1.0.6-py3-none-any.whl"
+name = "xmltodict-1.1.0-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/17/82/9fb5016046558655b34d9fcf099056b0b57efba1b34a44a1837490f458fb/xmltodict-1.1.0-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "5f589176a225584a0f8332ccf58af15d6188339ab1b8700e49ec7b08ba34c29e"
+sha256 = "895a5e7f380d1500dc7c5169e91dd751e04ca2a1d8d4b816d94e6fb2c2700ccd"

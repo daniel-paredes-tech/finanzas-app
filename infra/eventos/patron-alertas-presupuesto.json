@@ -1,0 +1,4 @@
+{
+  "source": ["finanzas.informes"],
+  "detail-type": ["ResumenMensualRecalculado"]
+}
