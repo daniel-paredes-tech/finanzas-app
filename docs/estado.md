@@ -129,6 +129,23 @@
 - **Tests:** backend 931 unitarios, 515 de integración y 276 de contrato; frontend 201. Las 7 E2E (`probar-cupo`, `-api-transacciones`, `-api-plantillas`, `-eventos`, `-proyeccion`, `-usos`, `-importacion`) con 0 fallos y la tabla a 0.
 - **Decisiones del usuario:** D1 a D6 (ver ADRs 0019 a 0021); el resumen de cierre lleva ~100 palabras más sobre cómo se haría la protección con más presupuesto.
 
+## Etapa 7: plan aprobado (08/12/2026)
+**Decisiones del usuario** (se documentan en los ADRs 0022 y 0023):
+- **D1:** un tema SNS `finanzas-avisos` con una suscripción de email por persona y *filter policy* por `usuarioId`. Los emails nunca se escriben en `docs/` (marcador `<EMAIL>`).
+- **D2:** presupuestos por categoría: `GET /v1/presupuestos` y `PUT`/`DELETE /v1/presupuestos/{categoria}`. `PUT` crea con `If-None-Match: *` y edita con `If-Match`; `DELETE` con `If-Match`.
+- **D3:** recurrentes editables: `GET/POST /v1/recurrentes`, `GET/PUT/DELETE /v1/recurrentes/{id}` con `If-Match`.
+- **D4:** los "recurrentes pendientes" de la proyección siguen a 0; pasa a "Pendiente".
+- **D5:** Scheduler diario a las 06:00 Europe/Madrid; "hoy" es la fecha de Madrid. Un recurrente creado después de su día empieza el mes siguiente.
+- **D6:** solo se avisa del mes en curso o posteriores (`ultimoAvisoMes < :mes`).
+- **D7:** marcar el aviso, enviar y, si SNS falla, deshacer la marca (condicional) y lanzar el error para reintentar.
+
+**Pasos:**
+- [ ] **A. Presupuestos:** contrato, tests, contexto `presupuestos` (puerto `Notificador` y adaptador SNS); tema `finanzas-avisos` y suscripciones; Lambdas `finanzas-presupuestos-api` y `finanzas-alertas-presupuesto` con sus recursos invisibles (ADR 0016).
+- [ ] **B. Recurrentes:** contrato, tests de fechas (28 y 29 de febrero, meses de 30 días, día 31 → 30/11), contexto `recurrentes` con `publicacion/` (traductor `MODIFY`, solo si cambia `ultimoMesGenerado`); `REC#` con `naturalezaGasto`, `nombre` (viaja como `nota`) y `fechaGenerada`; Lambdas `finanzas-recurrentes-api` y `finanzas-ejecutor-recurrentes` (admite `{"hoy"}` en invocación manual); programación de Scheduler con su rol, reintentos y cola de fallidos; filtro del stream ampliado a `Recurrente`.
+- [ ] **C. Frontend:** pantallas Presupuestos y Recurrentes.
+- [ ] **D. Pendientes incluidos:** alarma sobre las colas `…-fallidos` hacia `finanzas-alarmas`; aumento de concurrencia en Service Quotas (`L-B99A9384`).
+- [ ] **E. Cierre:** `make lint test contratos`, E2E `probar-recurrentes` y `probar-presupuestos`, ADRs 0022 y 0023, revisores, `/cerrar-etapa`.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
