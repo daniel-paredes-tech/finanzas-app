@@ -18,7 +18,8 @@ Navegador ─► CloudFront ─► S3 privado (web, vía OAC)
    ítems SUMMARY                          SNS finanzas-avisos (email)
 
 Fotos:      Navegador ─(presigned URL)─► S3 tickets ─► procesador-tickets ─► Bedrock
-Importar:   Navegador ─(presigned URL)─► S3 importaciones ─► procesador-importacion
+Importar:   Navegador ─(presigned POST)─► S3 importaciones ─► procesador-importacion ─► SOLICITUDTX# (outbox)
+            ─► publicador ─► TransaccionSolicitada ─► cola SQS ─► solicitudes-transacciones (ADR 0020)
 Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generador-resumen-ia (día 1)
 ```
 
@@ -39,7 +40,7 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | Contexto | Lambda | Disparador | Responsabilidad única |
 |---|---|---|---|
 | transacciones | `finanzas-transacciones-api` | HTTP | Alta, edición, baja y listado de movimientos |
-| transacciones | `finanzas-solicitudes-transacciones` | Evento | Crear las transacciones que piden otros contextos (`TransaccionSolicitada`, ADR 0005; etapa 6 o 7) |
+| transacciones | `finanzas-solicitudes-transacciones` | Cola SQS | Crear las transacciones que piden otros contextos (`TransaccionSolicitada`, ADR 0005), a ritmo controlado (ADR 0020, E4) |
 | plantillas | `finanzas-plantillas-api` | HTTP | Gestionar plantillas (registrar desde una plantilla lo hace el frontend con la API de transacciones, ADR 0005) |
 | plantillas | `finanzas-contador-usos-plantillas` | Evento | Recalcular cuántas veces se ha usado cada plantilla (ADR 0018; etapa 6) |
 | informes | `finanzas-informes-api` | HTTP | Leer resúmenes, proyección, comparativas, etiquetas |
@@ -52,7 +53,8 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | tickets | `finanzas-tickets-api` | HTTP | URL de subida, listar y confirmar tickets |
 | tickets | `finanzas-procesador-tickets` | S3 | Extraer datos de una foto con IA |
 | importacion | `finanzas-importacion-api` | HTTP | URL de subida y estado de la importación |
-| importacion | `finanzas-procesador-importacion` | S3 | Convertir un CSV en transacciones |
+| importacion | `finanzas-procesador-importacion` | S3 | Convertir un CSV en solicitudes de transacción y su informe (ADR 0020) |
+| importacion | `finanzas-proyector-huellas-importacion` | Evento | Mantener las huellas para detectar posibles duplicadas (ADR 0020) |
 | resumen-ia | `finanzas-generador-resumen-ia` | Programado | Redactar y enviar el resumen del mes |
 | plataforma | `finanzas-publicador-eventos` | Streams | Traducir cambios de la tabla a eventos de dominio. Código en `backend/plataforma/publicador/`; el formato de cada ítem lo traduce su contexto dueño (`contextos/<x>/publicacion/`, ADR 0015) |
 

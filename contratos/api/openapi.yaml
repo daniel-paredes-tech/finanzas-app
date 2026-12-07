@@ -54,6 +54,10 @@ tags:
       Resumen mensual y evolución (contexto `informes`, ADR 0017). Solo lectura. Se calculan a
       partir de los eventos de transacciones: tras registrar un gasto, el resumen tarda unos
       segundos en reflejarlo (`recalculadoEn` dice cuándo se calculó).
+  - name: importaciones
+    description: |
+      Importación de extractos en CSV (contexto `importacion`, ADR 0020). El archivo se sube
+      directamente a S3; las transacciones las crea después transacciones, poco a poco.
 
 paths:
   /v1/transacciones:
@@ -394,6 +398,77 @@ paths:
           $ref: "#/components/responses/FaltaIfMatch"
         "401":
           $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/importaciones/url-subida:
+    post:
+      tags: [importaciones]
+      operationId: pedirUrlDeSubida
+      summary: Empieza una importación de CSV y devuelve dónde subir el archivo (ADR 0020).
+      description: |
+        Crea la importación `id` (UUID v4 del cliente) en `ESPERANDO_ARCHIVO` y devuelve una
+        **presigned POST** de S3: el cliente sube el archivo con un formulario
+        `multipart/form-data` a `url`, con **todos** los `campos` tal cual y el archivo en el
+        campo `file`, el último. S3 rechaza un archivo de más de `tamanoMaximoBytes` (1 MB).
+
+        Como mucho **3 importaciones al día** por persona: la que pasaría de ahí da **409**
+        `limite-alcanzado`. Repetir la petición con la misma `Idempotency-Key` devuelve la misma
+        respuesta (también la misma URL) sin gastar otra importación del día.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportacionNueva"
+      responses:
+        "201":
+          description: Importación creada (o la respuesta guardada de una repetición).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UrlDeSubida"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/ConflictoOLimite"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/importaciones/{id}:
+    get:
+      tags: [importaciones]
+      operationId: obtenerImportacion
+      summary: El estado y el informe de una importación (ADR 0020).
+      description: |
+        El cliente la consulta cada pocos segundos hasta que `estado` es `COMPLETADA` o
+        `RECHAZADA`. Las transacciones nuevas aparecen después, poco a poco (unas 4 por segundo):
+        `nuevas` es lo que se ha pedido, no lo que ya se ve en la lista.
+      parameters:
+        - $ref: "#/components/parameters/IdPlantilla"
+      responses:
+        "200":
+          description: La importación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Importacion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
         "429":
           $ref: "#/components/responses/DemasiadasPeticiones"
         "500":
@@ -1224,6 +1299,113 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CategoriaDeComparativa"
+
+    # --- Importaciones (ADR 0020) ------------------------------------------------------
+    ImportacionNueva:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+    UrlDeSubida:
+      type: object
+      additionalProperties: false
+      required: [id, url, campos, caducaEn, tamanoMaximoBytes]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        url:
+          type: string
+          format: uri
+          pattern: "^https://"
+        campos:
+          type: object
+          description: Los campos del formulario de la presigned POST, tal cual.
+          additionalProperties:
+            type: string
+        caducaEn:
+          $ref: "#/components/schemas/Instante"
+        tamanoMaximoBytes:
+          type: integer
+          const: 1048576
+    FilaPosibleDuplicada:
+      type: object
+      additionalProperties: false
+      required: [fila, fecha, importeCentimos, concepto, parecidaA]
+      properties:
+        fila:
+          type: integer
+          minimum: 2
+          description: Número de línea del archivo (la 1 es la cabecera).
+        fecha:
+          $ref: "#/components/schemas/Fecha"
+        importeCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        concepto:
+          type: string
+        parecidaA:
+          $ref: "#/components/schemas/IdTransaccion"
+    ErrorDeFila:
+      type: object
+      additionalProperties: false
+      required: [fila, motivo]
+      properties:
+        fila:
+          type: integer
+          minimum: 2
+        motivo:
+          type: string
+    Importacion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - estado
+        - creadaEn
+        - filasTotales
+        - nuevas
+        - yaImportadas
+        - posiblesDuplicadas
+        - errores
+        - motivoRechazo
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        estado:
+          type: string
+          enum: [ESPERANDO_ARCHIVO, PROCESANDO, COMPLETADA, RECHAZADA]
+        creadaEn:
+          $ref: "#/components/schemas/Instante"
+        filasTotales:
+          type: integer
+          minimum: 0
+          maximum: 500
+        nuevas:
+          type: integer
+          minimum: 0
+          description: Filas pedidas a transacciones (incluidas las posibles duplicadas).
+        yaImportadas:
+          type: integer
+          minimum: 0
+          description: Filas que ya se habían importado antes; no se vuelven a pedir.
+        posiblesDuplicadas:
+          type: array
+          maxItems: 500
+          description: Filas nuevas con la misma fecha e importe que un movimiento no importado. Se importan igual.
+          items:
+            $ref: "#/components/schemas/FilaPosibleDuplicada"
+        errores:
+          type: array
+          maxItems: 500
+          description: Filas que no se importan, con el motivo.
+          items:
+            $ref: "#/components/schemas/ErrorDeFila"
+        motivoRechazo:
+          description: Si `estado` es `RECHAZADA`, por qué no se importó nada. Si no, `null`.
+          oneOf:
+            - type: string
+            - type: "null"
 
     # --- Plantillas ------------------------------------------------------------------
     CamposPlantilla:

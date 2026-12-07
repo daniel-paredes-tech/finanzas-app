@@ -22,6 +22,7 @@ EVENTOS_DE_TRANSACCION = (
     "TransaccionEliminada.v1",
 )
 RESUMEN = "ResumenMensualRecalculado.v1"
+SOLICITADA = "TransaccionSolicitada.v1"
 COMUN = "comun.v1"
 ID = "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f"
 ID_PLANTILLA = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
@@ -100,7 +101,7 @@ def registrada(transaccion: dict[str, Any], **cambios: Any) -> dict[str, Any]:
 
 
 def test_estan_todos_los_esquemas(esquemas_de_eventos: dict[str, dict[str, Any]]) -> None:
-    assert set(esquemas_de_eventos) == {COMUN, RESUMEN, *EVENTOS_DE_TRANSACCION}
+    assert set(esquemas_de_eventos) == {COMUN, RESUMEN, SOLICITADA, *EVENTOS_DE_TRANSACCION}
 
 
 def test_cada_archivo_es_un_esquema_2020_12_valido(
