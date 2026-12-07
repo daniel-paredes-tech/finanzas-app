@@ -321,6 +321,17 @@ url = "https://files.pythonhosted.org/packages/d3/64/2d38bd863f8c5b2bdc8db4e21d7
 sha256 = "b1ed74a02588e6de55087190a5ec4ab9eb3a36ed655c3d3b6337f834492d31b3"
 
 [[packages]]
+name = "mypy-boto3-s3"
+version = "1.42.94"
+
+[[packages.wheels]]
+name = "mypy_boto3_s3-1.42.94-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/da/c7/b273a29446bf093eabb54077d31375f5d9eb53700f53fee69169399cf259/mypy_boto3_s3-1.42.94-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "d7c2111396d7ae344b241958b7df8ed33d478d746721202715f5c197f9cd0c83"
+
+[[packages]]
 name = "mypy-boto3-sqs"
 version = "1.42.3"
 
