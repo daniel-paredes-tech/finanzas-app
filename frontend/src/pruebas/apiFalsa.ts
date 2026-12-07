@@ -11,6 +11,10 @@ type Plantilla = components["schemas"]["Plantilla"];
 type Transaccion = components["schemas"]["Transaccion"];
 type ResumenDelMes = components["schemas"]["ResumenDelMes"];
 type Proyeccion = components["schemas"]["Proyeccion"];
+type Importacion = components["schemas"]["Importacion"];
+
+/** La "S3" falsa a la que se suben los CSV (ADR 0020). */
+export const URL_DE_SUBIDA = "https://subida.ejemplo/";
 type FilaDeComparativa = components["schemas"]["FilaDeComparativa"];
 
 /** "2026-12" desplazado `n` meses. */
@@ -47,6 +51,13 @@ export class ApiFalsa {
   proyecciones = new Map<string, Proyeccion>();
   /** Los contadores de usos, por id de plantilla (ADR 0018). Sin contador: 0. */
   usosDePlantillas = new Map<string, number>();
+  /** Las importaciones por id (ADR 0020), y el informe que tendrá la siguiente al subir su CSV. */
+  importaciones = new Map<string, Importacion>();
+  informeTrasSubir: Partial<Importacion> = { estado: "COMPLETADA", filasTotales: 1, nuevas: 1 };
+  /** Cuántas consultas responde "PROCESANDO" antes de dar el informe (para probar la espera). */
+  consultasHastaTerminar = 0;
+  /** Las subidas a la "S3" falsa: los campos del formulario y el archivo. */
+  subidas: { campos: Record<string, string>; archivo: string }[] = [];
   peticiones: PeticionRegistrada[] = [];
   /** Respuestas preparadas para la siguiente petición que coincida: un fallo de red o una respuesta. */
   private preparadas: { metodo: string; ruta: RegExp; respuesta: "fallo-de-red" | (() => Response) }[] = [];
@@ -75,9 +86,15 @@ export class ApiFalsa {
     return this.peticiones.filter((p) => p.metodo === metodo && ruta.test(p.ruta));
   }
 
-  readonly fetch = async (entrada: RequestInfo | URL): Promise<Response> => {
-    const peticion = entrada instanceof Request ? entrada : new Request(entrada);
+  readonly fetch = async (entrada: RequestInfo | URL, opciones?: RequestInit): Promise<Response> => {
+    const peticion = entrada instanceof Request ? entrada : new Request(entrada, opciones);
     const url = new URL(peticion.url);
+    if (url.origin + "/" === URL_DE_SUBIDA) {
+      const indice = this.preparadas.findIndex((p) => p.metodo === peticion.method && p.ruta.test(url.pathname));
+      const [preparada] = indice >= 0 ? this.preparadas.splice(indice, 1) : [];
+      if (preparada && preparada.respuesta !== "fallo-de-red") return preparada.respuesta();
+      return this.subir(opciones?.body);
+    }
     const texto = await peticion.text();
     const registrada: PeticionRegistrada = {
       metodo: peticion.method,
@@ -103,6 +120,7 @@ export class ApiFalsa {
     if (partes[1] === "plantillas") return this.plantillasRuta(p, partes[2], texto);
     if (partes[1] === "transacciones") return this.transaccionesRuta(p, url, partes[2], partes[3], texto);
     if (partes[1] === "informes" && p.metodo === "GET") return this.informesRuta(url, partes[2]);
+    if (partes[1] === "importaciones") return this.importacionesRuta(p, partes[2], texto);
     return problema(404, "no-encontrada");
   }
 
@@ -139,6 +157,57 @@ export class ApiFalsa {
     }
     if (recurso === "comparativa") return json(200, comparativa(url.searchParams.get("mes") ?? "", resumen));
     return problema(404, "no-encontrada");
+  }
+
+  /** Como la API (ADR 0020): POST url-subida con idempotencia, GET de la importación. */
+  private importacionesRuta(p: PeticionRegistrada, recurso: string | undefined, texto: string): Response {
+    if (p.metodo === "POST" && recurso === "url-subida") {
+      return this.conIdempotencia(p, texto, () => {
+        const { id } = p.cuerpo as { id: string };
+        if (this.importaciones.has(id)) return problema(409, "conflicto");
+        if (this.importaciones.size >= 3) return problema(409, "limite-alcanzado");
+        this.importaciones.set(id, importacionNueva(id));
+        return {
+          id,
+          url: URL_DE_SUBIDA,
+          campos: { key: `usuario/${id}.csv`, policy: "e30=" },
+          caducaEn: "2026-12-07T10:15:00Z",
+          tamanoMaximoBytes: 1048576,
+        };
+      });
+    }
+    const importacion = recurso === undefined ? undefined : this.importaciones.get(recurso);
+    if (p.metodo === "GET" && importacion) {
+      if (importacion.estado === "PROCESANDO" && this.consultasHastaTerminar > 0) {
+        this.consultasHastaTerminar -= 1;
+      } else if (importacion.estado === "PROCESANDO") {
+        this.importaciones.set(importacion.id, { ...importacion, ...this.informeTrasSubir });
+      }
+      return json(200, this.importaciones.get(importacion.id));
+    }
+    return problema(404, "no-encontrada");
+  }
+
+  /**
+   * La "S3" falsa: guarda la subida y deja la importación procesándose. Lee el FormData tal cual
+   * (no con Request.formData()): en las pruebas, jsdom crea el File y el lector de formularios de
+   * Node solo acepta los suyos. En un navegador real solo hay uno.
+   */
+  private async subir(cuerpo: unknown): Promise<Response> {
+    if (!(cuerpo instanceof FormData)) return new Response(null, { status: 400 });
+    const formulario = cuerpo;
+    const campos: Record<string, string> = {};
+    let archivo = "";
+    formulario.forEach((valor, nombre) => {
+      if (typeof valor === "string") campos[nombre] = valor;
+    });
+    const fichero = formulario.get("file");
+    if (fichero instanceof Blob) archivo = await leerBlob(fichero);
+    this.subidas.push({ campos, archivo });
+    const id = (campos.key ?? "").replace(/^usuario\/|\.csv$/g, "");
+    const importacion = this.importaciones.get(id);
+    if (importacion) this.importaciones.set(id, { ...importacion, estado: "PROCESANDO" });
+    return new Response(null, { status: 204 });
   }
 
   /** `crear` devuelve un Response (error) o el recurso creado (201), que se guarda con la clave. */
@@ -255,6 +324,22 @@ export class ApiFalsa {
 
 export { problema as problemaFalso };
 
+
+/** Una importación recién creada, como la devuelve la API. */
+function importacionNueva(id: string): Importacion {
+  return {
+    id,
+    estado: "ESPERANDO_ARCHIVO",
+    creadaEn: "2026-12-07T10:00:00Z",
+    filasTotales: 0,
+    nuevas: 0,
+    yaImportadas: 0,
+    posiblesDuplicadas: [],
+    errores: [],
+    motivoRechazo: null,
+  };
+}
+
 /** Una proyección sin movimientos, como la de la API (ADR 0021). */
 export function proyeccionVacia(hoy: string): Proyeccion {
   const [anio, numero, dia] = hoy.split("-").map(Number);
@@ -296,4 +381,18 @@ function comparativa(mes: string, resumen: (mes: string) => ResumenDelMes) {
     gastos: fila((r) => r.gastos),
     categorias: nombres.map((categoria) => ({ categoria, ...fila((r) => r.porCategoria[categoria] ?? 0) })),
   };
+}
+
+/** El texto de un Blob de jsdom (con FileReader, que jsdom sí implementa entero). */
+function leerBlob(blob: Blob): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const lector = new FileReader();
+    lector.onload = () => {
+      resolver(typeof lector.result === "string" ? lector.result : "");
+    };
+    lector.onerror = () => {
+      rechazar(lector.error ?? new Error("No se pudo leer el archivo."));
+    };
+    lector.readAsText(blob);
+  });
 }
