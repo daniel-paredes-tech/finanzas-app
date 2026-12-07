@@ -140,3 +140,44 @@ scripts/deploy-frontend.sh
 # Pruebas: 0 fallos en las dos (y ninguna alarma disparada).
 scripts/probar-proyeccion.sh
 scripts/probar-eventos.sh
+
+# ---------------------------------------------------------------------------
+# C Contador de usos de las plantillas (ADR 0018). Como los proyectores de la etapa 5.
+# ---------------------------------------------------------------------------
+# Validación previa (0 hallazgos en las tres).
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-contador-usos-plantillas/permisos.json --profile finanzas --query 'length(findings)'
+aws accessanalyzer validate-policy --policy-type RESOURCE_POLICY --validate-policy-resource-type AWS::IAM::AssumeRolePolicyDocument --policy-document file://infra/politicas/finanzas-contador-usos-plantillas/confianza.json --profile finanzas --query 'length(findings)'
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas --query 'length(findings)'
+# 1-2. Logs (antes que la función), rol y política.
+aws logs create-log-group --log-group-name /aws/lambda/finanzas-contador-usos-plantillas --tags Proyecto=finanzas-app,Etapa=6,Contexto=plantillas,GestionadoPor=cli --profile finanzas
+aws logs put-retention-policy --log-group-name /aws/lambda/finanzas-contador-usos-plantillas --retention-in-days 7 --profile finanzas
+aws iam create-role --role-name finanzas-contador-usos-plantillas --assume-role-policy-document file://infra/politicas/finanzas-contador-usos-plantillas/confianza.json --description "Rol de ejecucion de la Lambda finanzas-contador-usos-plantillas, etapa 6" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plantillas Key=GestionadoPor,Value=cli --profile finanzas
+aws iam put-role-policy --role-name finanzas-contador-usos-plantillas --policy-name finanzas-contador-usos-plantillas --policy-document file://infra/politicas/finanzas-contador-usos-plantillas/permisos.json --profile finanzas
+# 3. Cola de fallidos. Atributos generados con jq en una carpeta temporal:
+#    {MessageRetentionPeriod: "345600", SqsManagedSseEnabled: "true", Policy: <cola-fallidos.json como texto>}
+aws sqs create-queue --queue-name finanzas-contador-usos-plantillas-fallidos --attributes "file://<TEMPORAL>/atributos-cola.json" --tags Proyecto=finanzas-app,Etapa=6,Contexto=plantillas,GestionadoPor=cli --profile finanzas
+# 4. La función y su prueba de humo (evento sin el source del contrato → EventoNoValido, sin escribir).
+scripts/empaquetar-lambda.sh plantillas
+aws lambda create-function --function-name finanzas-contador-usos-plantillas --description "Contador de usos de las plantillas, etapa 6, ADR 0018" --runtime python3.13 --architectures arm64 --handler contextos.plantillas.entrada.contador_usos.handler --role arn:aws:iam::211107604348:role/finanzas-contador-usos-plantillas --zip-file fileb://dist/plantillas.zip --layers arn:aws:lambda:eu-south-2:017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-arm64:44 --memory-size 256 --timeout 10 --tracing-config Mode=Active --environment "Variables={TABLA_DATOS=finanzas-datos,POWERTOOLS_METRICS_NAMESPACE=finanzas,POWERTOOLS_LOG_LEVEL=INFO}" --tags Proyecto=finanzas-app,Etapa=6,Contexto=plantillas,GestionadoPor=cli --profile finanzas
+aws lambda wait function-active-v2 --function-name finanzas-contador-usos-plantillas --profile finanzas
+aws lambda invoke --function-name finanzas-contador-usos-plantillas --payload fileb://<TEMPORAL>/humo.json --profile finanzas <TEMPORAL>/respuesta.json
+# 5-7. Invocación asíncrona, regla, permiso (antes que el destino) y destino.
+aws lambda put-function-event-invoke-config --function-name finanzas-contador-usos-plantillas --maximum-retry-attempts 2 --maximum-event-age-in-seconds 3600 --destination-config '{"OnFailure":{"Destination":"arn:aws:sqs:eu-south-2:211107604348:finanzas-contador-usos-plantillas-fallidos"}}' --profile finanzas
+aws events put-rule --name finanzas-contador-usos-plantillas --event-bus-name finanzas-eventos --event-pattern file://infra/eventos/patron-usos-plantillas.json --state ENABLED --description "Altas y bajas de transacciones con origen PLANTILLA hacia el contador de usos, etapa 6" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plantillas Key=GestionadoPor,Value=cli --profile finanzas
+aws lambda add-permission --function-name finanzas-contador-usos-plantillas --statement-id eventbridge-finanzas-contador-usos-plantillas --action lambda:InvokeFunction --principal events.amazonaws.com --source-arn arn:aws:events:eu-south-2:211107604348:rule/finanzas-eventos/finanzas-contador-usos-plantillas --source-account 211107604348 --profile finanzas
+aws events put-targets --rule finanzas-contador-usos-plantillas --event-bus-name finanzas-eventos --targets '[{"Id":"lambda","Arn":"arn:aws:lambda:eu-south-2:211107604348:function:finanzas-contador-usos-plantillas","RetryPolicy":{"MaximumRetryAttempts":185,"MaximumEventAgeInSeconds":86400},"DeadLetterConfig":{"Arn":"arn:aws:sqs:eu-south-2:211107604348:finanzas-contador-usos-plantillas-fallidos"}}]' --profile finanzas
+# Comprobación gratuita del patrón: PLANTILLA+Registrada → True; Modificada o MANUAL → False.
+aws events test-event-pattern --event-pattern file://infra/eventos/patron-usos-plantillas.json --event "<EVENTO_DE_EJEMPLO>" --profile finanzas
+# 8. Alarma de la cola (9.ª de 10 gratuitas).
+aws cloudwatch put-metric-alarm --alarm-name finanzas-contador-usos-plantillas-fallidos --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible --dimensions Name=QueueName,Value=finanzas-contador-usos-plantillas-fallidos --statistic Maximum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plantillas Key=GestionadoPor,Value=cli --profile finanzas
+# 9. Corte de Budgets con el rol nuevo.
+aws iam put-role-policy --role-name finanzas-budgets-accion --policy-name finanzas-budgets-accion --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas
+aws budgets update-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --definition '{"IamActionDefinition":{"PolicyArn":"arn:aws:iam::211107604348:policy/finanzas-cortar-app","Roles":["finanzas-transacciones-api","finanzas-plantillas-api","finanzas-informes-api","finanzas-proyector-resumen","finanzas-proyector-etiquetas","finanzas-publicador-eventos","finanzas-contador-usos-plantillas"]}}' --profile finanzas
+# 10. API de plantillas (devuelve usos) y web.
+aws lambda update-function-code --function-name finanzas-plantillas-api --zip-file fileb://dist/plantillas.zip --profile finanzas --query CodeSha256 --output text
+scripts/deploy-frontend.sh
+# 11. Pruebas: probar-usos, probar-api-plantillas, probar-eventos y probar-cupo.
+# Incidencia: con muchas pruebas el mismo día, el cupo diario de prueba-a llegó a 300 → 429 en
+# todo. Desde entonces, obtener_tokens reinicia el cupo de los dos usuarios de prueba. La
+# ejecución fallida de probar-eventos publicó dos eventos sin transacción (su lectura previa dio
+# 404), que acabaron en las colas de los proyectores: ahora el script no publica si la lectura falla.
