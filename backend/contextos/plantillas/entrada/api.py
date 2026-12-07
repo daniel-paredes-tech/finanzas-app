@@ -107,8 +107,11 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
 
     @app.get("/v1/plantillas")
     def listar_plantillas() -> Response[Any]:
-        plantillas = dependencias.listar.ejecutar(usuario_del_token())
-        return _json(200, {"plantillas": [plantilla_a_json(p) for p in plantillas]})
+        listado = dependencias.listar.ejecutar(usuario_del_token())
+        # `usos` solo en el listado (ADR 0018): GET, POST y PUT no dependen del contador.
+        return _json(
+            200, {"plantillas": [plantilla_a_json(f.plantilla) | {"usos": f.usos} for f in listado]}
+        )
 
     @app.post("/v1/plantillas")
     def crear_plantilla() -> Response[Any]:

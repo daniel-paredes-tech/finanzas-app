@@ -16,14 +16,19 @@ from aws_lambda_powertools.utilities.idempotency import (
     IdempotencyConfig,
 )
 
+from contextos.plantillas.aplicacion.actualizar_usos_de_plantilla import ActualizarUsosDePlantilla
 from contextos.plantillas.aplicacion.crear_plantilla import CrearPlantilla
 from contextos.plantillas.aplicacion.editar_plantilla import EditarPlantilla
 from contextos.plantillas.aplicacion.eliminar_plantilla import EliminarPlantilla
 from contextos.plantillas.aplicacion.listar_plantillas import ListarPlantillas
+from contextos.plantillas.aplicacion.listar_plantillas_con_usos import ListarPlantillasConUsos
 from contextos.plantillas.aplicacion.obtener_plantilla import ObtenerPlantilla
 from contextos.plantillas.infraestructura.reloj_sistema import ahora_utc
 from contextos.plantillas.infraestructura.repositorio_dynamodb import (
     RepositorioDePlantillasDynamoDB,
+)
+from contextos.plantillas.infraestructura.repositorio_usos_dynamodb import (
+    RepositorioDeUsosDynamoDB,
 )
 from plataforma.cupo.entrada.cupo_http import Cupo, cupo_dynamodb
 
@@ -45,7 +50,7 @@ class Dependencias:
     obtener: ObtenerPlantilla
     editar: EditarPlantilla
     eliminar: EliminarPlantilla
-    listar: ListarPlantillas
+    listar: ListarPlantillasConUsos
     persistencia_idempotencia: DynamoDBPersistenceLayer
     config_idempotencia: IdempotencyConfig
     cupo: Cupo  # ADR 0019: cupo diario por persona, en la tabla de idempotencia
@@ -69,7 +74,9 @@ class Dependencias:
             obtener=ObtenerPlantilla(repositorio),
             editar=EditarPlantilla(repositorio, ahora_utc),
             eliminar=EliminarPlantilla(repositorio),
-            listar=ListarPlantillas(repositorio),
+            listar=ListarPlantillasConUsos(
+                ListarPlantillas(repositorio), RepositorioDeUsosDynamoDB(cliente, tabla_datos)
+            ),
             persistencia_idempotencia=DynamoDBPersistenceLayer(
                 table_name=tabla_idempotencia, boto3_client=cliente
             ),
@@ -82,6 +89,15 @@ class Dependencias:
             ),
             cupo=cupo_dynamodb(cliente, tabla_idempotencia),
         )
+
+
+def actualizar_usos_desde_entorno() -> ActualizarUsosDePlantilla:
+    """El caso de uso de `finanzas-contador-usos-plantillas` (ADR 0018)."""
+    return actualizar_usos(boto3.client("dynamodb"), _variable("TABLA_DATOS"))
+
+
+def actualizar_usos(cliente: DynamoDBClient, tabla_datos: str) -> ActualizarUsosDePlantilla:
+    return ActualizarUsosDePlantilla(RepositorioDeUsosDynamoDB(cliente, tabla_datos), ahora_utc)
 
 
 def _variable(nombre: str) -> str:
