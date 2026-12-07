@@ -117,3 +117,26 @@ for i in $(seq 50); do curl -s -o /dev/null -w '%{http_code}\n' https://z95mnpns
 # → 50 × 404. Sin logs de acceso ni datos de Count entre las 12:05 y las 12:35 UTC.
 scripts/encender-app.sh
 # → sin token, 401 otra vez; scripts/probar-cupo.sh con 0 fallos; sus peticiones sí aparecen en los logs.
+
+# ---------------------------------------------------------------------------
+# B Proyección y comparativa (ADR 0021)
+# ---------------------------------------------------------------------------
+# Dos rutas más con la integración y el authorizer existentes. El permiso de invocación de la
+# etapa 5 ya cubre GET /v1/informes/*.
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "GET /v1/informes/proyeccion" --target integrations/tcl6f1r --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+# → h0vcc91
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "GET /v1/informes/comparativa" --target integrations/tcl6f1r --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+# → e7glzb0
+# Su límite de lectura (5 / 10). Se envían las 8 rutas GET: la documentación no deja claro si
+# --route-settings añade o reemplaza, y así el resultado es el mismo en los dos casos.
+aws apigatewayv2 update-stage --api-id z95mnpns7e --stage-name '$default' --route-settings '{"GET /v1/transacciones":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/transacciones/{fecha}/{id}":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/plantillas":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/plantillas/{id}":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/informes/resumen":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/informes/evolucion":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/informes/proyeccion":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10},"GET /v1/informes/comparativa":{"ThrottlingRateLimit":5,"ThrottlingBurstLimit":10}}' --profile finanzas
+# Las tres Lambdas de informes comparten zip: se despliegan juntas.
+scripts/empaquetar-lambda.sh informes
+aws lambda update-function-code --function-name finanzas-informes-api --zip-file fileb://dist/informes.zip --profile finanzas --query CodeSha256 --output text
+aws lambda update-function-code --function-name finanzas-proyector-resumen --zip-file fileb://dist/informes.zip --profile finanzas --query CodeSha256 --output text
+aws lambda update-function-code --function-name finanzas-proyector-etiquetas --zip-file fileb://dist/informes.zip --profile finanzas --query CodeSha256 --output text
+# → dPKkbZFwqz0HdBbr5eVXxweBIzx/7vP82ml1Ent4rVc= en las tres
+scripts/deploy-frontend.sh
+# Pruebas: 0 fallos en las dos (y ninguna alarma disparada).
+scripts/probar-proyeccion.sh
+scripts/probar-eventos.sh
