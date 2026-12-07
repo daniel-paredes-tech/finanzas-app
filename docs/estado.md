@@ -248,7 +248,8 @@
   - Hecho: throttling por ruta (comando del usuario), medido (ADR 0019, "Lo medido") y con los E2E adaptados (reintento del 429 de API Gateway); las cuatro pruebas E2E con 0 fallos.
   - Hecho: tema SNS `finanzas-alarmas` (suscripción por email pendiente de que el usuario la confirme) y las 8 alarmas.
   - Hecho: Cost Anomaly Detection (suscripción diaria al monitor por defecto) y acción de Budgets armada (`STANDBY`, 10 $). **Cada rol de Lambda nuevo** (bloques C y D) se añade a la acción y a la política de `finanzas-budgets-accion`.
-  - Falta: probar `scripts/apagar-app.sh` / `encender-app.sh` (escritos; el clasificador del modo automático no deja a Claude apagar la app: lo ejecuta el usuario); comprobar en la factura si se cobran los 401.
+  - Hecho: `apagar-app.sh` / `encender-app.sh` probados por el usuario (el clasificador del modo automático no deja a Claude apagar la app). Con el endpoint apagado, las peticiones dan 404 y no aparecen ni en logs ni en `Count` (ADR 0019, "Lo medido"). Suscripción SNS confirmada.
+  - Falta: comprobar en la factura (a partir del 08/12/2026) si se cobraron los 401 del experimento del 07/12: comparar las peticiones de HTTP API facturadas ese día con la suma de `Count`. Con eso, el bloque A queda cerrado.
 - **Decisiones aprobadas (07/12/2026):**
   - **D1:** corte del gasto con alarmas tempranas + `scripts/apagar-app.sh` (throttling a 0 y disparador de S3 desactivado); acción de Budgets solo si resulta gratuita (su corte llega tarde y un Deny en los roles no evita cobrar invocaciones).
   - **D2:** los números de los límites los calcula el ADR 0019 (orientación: escrituras 2 rps con ráfaga 5, unas 300 altas al día por persona).

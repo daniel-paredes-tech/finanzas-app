@@ -106,3 +106,14 @@ aws budgets create-budget-action --account-id 211107604348 --budget-name finanza
 aws budgets describe-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --profile finanzas --query 'Action.Status'
 # Si llega a actuar, NO se deshace sola. Tras resolver la causa:
 # aws budgets execute-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --execution-type REVERSE_BUDGET_ACTION --profile finanzas
+
+# ---------------------------------------------------------------------------
+# A4 Prueba del corte manual (la ejecutó el usuario: el clasificador del modo automático no
+#    deja a Claude apagar la app)
+# ---------------------------------------------------------------------------
+export CUENTA_AWS_ESPERADA=211107604348
+scripts/apagar-app.sh
+for i in $(seq 50); do curl -s -o /dev/null -w '%{http_code}\n' https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/informes/resumen; done | sort | uniq -c
+# → 50 × 404. Sin logs de acceso ni datos de Count entre las 12:05 y las 12:35 UTC.
+scripts/encender-app.sh
+# → sin token, 401 otra vez; scripts/probar-cupo.sh con 0 fallos; sus peticiones sí aparecen en los logs.
