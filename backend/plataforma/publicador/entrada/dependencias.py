@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import boto3
 
 from compartido.eventos import Traductor
+from contextos.importacion.publicacion import traductor as traductor_importacion
 from contextos.informes.publicacion import traductor as traductor_informes
 from contextos.transacciones.publicacion import traductor as traductor_transacciones
 from plataforma.publicador.aplicacion.publicar_cambios import PublicarCambios
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 TRADUCTORES: Mapping[str, Traductor] = {
     "Transaccion": traductor_transacciones.traducir,
     "ResumenMensual": traductor_informes.traducir,
+    "SolicitudTransaccion": traductor_importacion.traducir,  # ADR 0020
 }
 
 
