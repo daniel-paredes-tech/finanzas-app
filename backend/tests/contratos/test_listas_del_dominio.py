@@ -16,6 +16,7 @@ from contextos.plantillas.dominio.naturaleza_gasto import (
     NaturalezaGasto as NaturalezaGastoPlantillas,
 )
 from contextos.plantillas.dominio.tipo import Tipo as TipoPlantillas
+from contextos.presupuestos.dominio.categoria_gasto import CategoriaGasto as CategoriaPresupuestos
 from contextos.transacciones.dominio.categoria import categorias_de
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.naturaleza_gasto import NaturalezaGasto
@@ -38,6 +39,8 @@ def enum_del_contrato(openapi: dict[str, Any], esquema: str) -> set[str]:
         ("Tipo", TipoPlantillas),
         ("MetodoPago", MetodoPagoPlantillas),
         ("NaturalezaGasto", NaturalezaGastoPlantillas),
+        # La copia de presupuestos (ADR 0022): solo las categorías de gasto.
+        ("CategoriaGasto", CategoriaPresupuestos),
     ],
 )
 def test_enums_iguales(openapi: dict[str, Any], esquema: str, lista: type[StrEnum]) -> None:

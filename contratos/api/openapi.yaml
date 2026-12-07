@@ -11,7 +11,9 @@ info:
 
     **Concurrencia (bloqueo optimista, CLAUDE.md 3.4):** los `GET` de un recurso devuelven su
     versión en la cabecera `ETag` (`"3"`). `PUT` y `DELETE` exigen `If-Match` con ese valor:
-    sin `If-Match`, **428**; con una versión que ya no es la actual, **412**.
+    sin `If-Match`, **428**; con una versión que ya no es la actual, **412**. Excepción: el
+    `PUT` que también crea (`/v1/presupuestos/{categoria}`) acepta en su lugar
+    `If-None-Match: *` ("solo si no existe"); sin ninguna de las dos, **428**.
 
     **Idempotencia (CLAUDE.md 3.5):** los `POST` exigen `Idempotency-Key` (UUID v4). La misma
     clave con el mismo cuerpo devuelve la respuesta guardada (24 h); con otro cuerpo, **422**.
@@ -58,6 +60,11 @@ tags:
     description: |
       Importación de extractos en CSV (contexto `importacion`, ADR 0020). El archivo se sube
       directamente a S3; las transacciones las crea después transacciones, poco a poco.
+  - name: presupuestos
+    description: |
+      Límite mensual de gasto por categoría (contexto `presupuestos`, ADR 0022). Al superarlo,
+      la persona recibe **un solo email** por categoría y mes. Lo gastado en el mes no está
+      aquí: lo da `GET /v1/informes/resumen` (`porCategoria`).
 
 paths:
   /v1/transacciones:
@@ -403,6 +410,139 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/presupuestos:
+    get:
+      tags: [presupuestos]
+      operationId: listarPresupuestos
+      summary: Lista los presupuestos del usuario, por categoría.
+      responses:
+        "200":
+          description: Los presupuestos (puede ser una lista vacía). Como mucho uno por categoría de gasto.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDePresupuestos"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/presupuestos/{categoria}:
+    parameters:
+      - $ref: "#/components/parameters/CategoriaPresupuesto"
+
+    get:
+      tags: [presupuestos]
+      operationId: obtenerPresupuesto
+      summary: Devuelve el presupuesto de una categoría con su versión en `ETag`.
+      responses:
+        "200":
+          description: El presupuesto.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Presupuesto"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    put:
+      tags: [presupuestos]
+      operationId: definirPresupuesto
+      summary: Crea o cambia el límite mensual de una categoría.
+      description: |
+        Una de las dos cabeceras, nunca las dos (400):
+        - `If-None-Match: *` **crea** el presupuesto. Si ya existe, **412**: hay que leerlo
+          (`GET`) y editarlo con su `ETag`. Repetir la misma creación tras perder la
+          respuesta también da 412; el `GET` dirá si quedó guardada.
+        - `If-Match: "<versión>"` **cambia** el límite. Si no existe, **404**; si la versión
+          ya no es la actual, **412**.
+
+        Sin ninguna, **428**. No lleva `Idempotency-Key`: las dos condiciones ya impiden
+        que una repetición cambie nada dos veces.
+      parameters:
+        - $ref: "#/components/parameters/IfMatchOpcional"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatosPresupuesto"
+      responses:
+        "200":
+          description: Límite cambiado, con su versión nueva en `ETag`.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Presupuesto"
+        "201":
+          description: Presupuesto creado (versión 1).
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/LocationPresupuesto"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Presupuesto"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    delete:
+      tags: [presupuestos]
+      operationId: eliminarPresupuesto
+      summary: Elimina el presupuesto de una categoría.
+      description: |
+        Si ya se avisó este mes de esa categoría, volver a crearlo no repite el aviso.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Eliminado.
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
   /v1/importaciones/url-subida:
     post:
       tags: [importaciones]
@@ -660,6 +800,30 @@ components:
         ETags débiles (`W/"3"`) ni listas: darían 400, porque `*` se saltaría el bloqueo.
       schema:
         $ref: "#/components/schemas/ETag"
+    IfMatchOpcional:
+      name: If-Match
+      in: header
+      required: false
+      description: |
+        Como `IfMatch`, en un `PUT` que también puede crear: o esta cabecera o
+        `If-None-Match: *`. Sin ninguna, **428**; con las dos, **400**.
+      schema:
+        $ref: "#/components/schemas/ETag"
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: Solo `*`, para crear el recurso únicamente si no existe (si existe, **412**).
+      schema:
+        type: string
+        const: "*"
+    CategoriaPresupuesto:
+      name: categoria
+      in: path
+      required: true
+      description: Solo categorías de gasto. Una de ingreso da 400.
+      schema:
+        $ref: "#/components/schemas/CategoriaGasto"
 
   headers:
     RetryAfter:
@@ -684,6 +848,11 @@ components:
       schema:
         type: string
         pattern: "^/v1/plantillas/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    LocationPresupuesto:
+      description: Ruta del presupuesto, `/v1/presupuestos/{categoria}`.
+      schema:
+        type: string
+        pattern: "^/v1/presupuestos/[A-Z_]{1,30}$"
 
   responses:
     NoAutenticado:
@@ -1561,6 +1730,43 @@ components:
           maxItems: 40
           items:
             $ref: "#/components/schemas/Plantilla"
+
+    # --- Presupuestos (ADR 0022) -------------------------------------------------------
+    DatosPresupuesto:
+      type: object
+      additionalProperties: false
+      required: [limiteMensualCentimos]
+      properties:
+        limiteMensualCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+
+    Presupuesto:
+      type: object
+      additionalProperties: false
+      required: [categoria, limiteMensualCentimos, version, creadoEn, actualizadoEn]
+      properties:
+        categoria:
+          $ref: "#/components/schemas/CategoriaGasto"
+        limiteMensualCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        version:
+          type: integer
+          minimum: 1
+        creadoEn:
+          $ref: "#/components/schemas/Instante"
+        actualizadoEn:
+          $ref: "#/components/schemas/Instante"
+
+    ListaDePresupuestos:
+      type: object
+      additionalProperties: false
+      required: [presupuestos]
+      properties:
+        presupuestos:
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/Presupuesto"
 
     Problema:
       type: object
