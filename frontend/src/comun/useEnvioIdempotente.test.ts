@@ -70,6 +70,7 @@ describe("useEnvioIdempotente", () => {
     ["un 500 (pudo guardarse)", new ErrorDeApi(500, "error-interno")],
     ["un 504 de API Gateway (pudo guardarse)", new ErrorDeApi(504, null)],
     ["un 429 del throttling", new ErrorDeApi(429, null)],
+    ["un 429 de cupo agotado (no se guardó nada; mañana se reenvía igual)", new ErrorDeApi(429, "cupo-agotado")],
   ])("tras %s, conserva id y clave", async (_, error) => {
     const { result } = renderHook(() => useEnvioIdempotente<string>());
     const operacion = vi

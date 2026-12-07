@@ -10,6 +10,10 @@ export function mensajeDeErrorDeApi(error: unknown): string {
     return "Algo ha fallado. Vuelve a intentarlo.";
   }
   if (error.status === 401) return "Tu sesión ha caducado. Vuelve a entrar.";
+  // ADR 0019: el cupo diario se renueva al cambiar el día; el throttling, en segundos.
+  if (error.tipo === "cupo-agotado") {
+    return "Has llegado al límite diario de operaciones. Vuelve a intentarlo mañana.";
+  }
   if (error.status === 429) return "Demasiadas peticiones seguidas. Espera un momento.";
   switch (error.tipo) {
     case "validacion":
