@@ -59,7 +59,7 @@ Tema SNS `finanzas-alarmas` con una suscripción por email. Ocho alarmas, todas 
 |---|---|---|---|
 | `finanzas-api-trafico` | `Count` de la API (suma) | > 1.500 en 5 min (5 rps sostenidos) | Ataque anónimo (el throttling no lo para) o bucle |
 | `finanzas-api-errores` | `5xx` de la API | ≥ 5 en 5 min | Fallos de las Lambdas o de la integración |
-| `finanzas-datos-throttling` | `WriteThrottleEvents` de `finanzas-datos` | ≥ 1 en 5 min | Se ha tocado el techo de escrituras |
+| `finanzas-datos-throttling` | `WriteMaxOnDemandThroughputThrottleEvents` de `finanzas-datos` (la métrica de esta causa concreta; la documentación no deja claro que `WriteThrottleEvents` la cuente) | ≥ 1 en 5 min | Se ha tocado el techo de escrituras |
 | `finanzas-lambda-throttles` | `Throttles` de Lambda (toda la cuenta) | ≥ 1 en 5 min | Se agota la concurrencia (10) |
 | `finanzas-lambda-errores` | `Errors` de Lambda (toda la cuenta) | ≥ 10 en 5 min | Errores repetidos |
 | `finanzas-publicador-fallidos` | `ApproximateNumberOfMessagesVisible` | ≥ 1 | Eventos perdidos (y la reconciliación B1) |
@@ -101,5 +101,7 @@ Un monitor por servicio con un aviso por **email en resumen diario** (sin SNS), 
 - Un **token robado** o un **bucle** queda limitado por el cupo: como máximo 3.300 peticiones al día por persona.
 - Quien agota el cupo puede seguir ocupando el throttling de una ruta (compartido por todos) hasta el día siguiente. Con pocas personas de confianza es aceptable; se documenta.
 - La importación (bloque D) **no pasa** por la API para crear transacciones: tiene sus propios límites (tamaño, filas, importaciones por día y concurrencia de la cola), que fija el ADR 0020.
+- La acción de Budgets **no se deshace sola** al empezar el mes siguiente: tras actuar, se revierte a mano (`execute-budget-action --execution-type REVERSE_BUDGET_ACTION`, en `docs/comandos/etapa-6.sh`). Cada rol de Lambda nuevo se añade a la acción y a la política de `finanzas-budgets-accion`; si no, esa Lambda quedaría fuera del corte.
+- Cost Anomaly Detection reutiliza el monitor `Default-Services-Monitor` que AWS crea solo, con una suscripción diaria por email.
 - Pendiente de verificar en la factura (al día siguiente de la prueba de extremo a extremo): si la cantidad de peticiones de HTTP API facturadas incluye los 401 (comparando con `Count`).
 - Se actualizan `docs/api.md` (429 de cupo), `docs/arquitectura.md` y `docs/modelo-datos.md` (ítem de cupo).

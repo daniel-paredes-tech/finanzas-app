@@ -1,0 +1,21 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SoloAdjuntarElCorteALasLambdasDelProyecto",
+      "Effect": "Allow",
+      "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+      "Resource": [
+        "arn:aws:iam::211107604348:role/finanzas-transacciones-api",
+        "arn:aws:iam::211107604348:role/finanzas-plantillas-api",
+        "arn:aws:iam::211107604348:role/finanzas-informes-api",
+        "arn:aws:iam::211107604348:role/finanzas-proyector-resumen",
+        "arn:aws:iam::211107604348:role/finanzas-proyector-etiquetas",
+        "arn:aws:iam::211107604348:role/finanzas-publicador-eventos"
+      ],
+      "Condition": {
+        "ArnEquals": { "iam:PolicyARN": "arn:aws:iam::211107604348:policy/finanzas-cortar-app" }
+      }
+    }
+  ]
+}

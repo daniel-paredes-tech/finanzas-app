@@ -246,7 +246,9 @@
 - **Progreso del bloque A (07/12/2026):**
   - Hecho: ADR 0019 aceptado; cupo diario por persona (`compartido/cupo.py`, `plataforma/cupo/`) en las tres APIs, desplegado y probado (`scripts/probar-cupo.sh` y regresión de las etapas 2 a 5: 0 fallos).
   - Hecho: throttling por ruta (comando del usuario), medido (ADR 0019, "Lo medido") y con los E2E adaptados (reintento del 429 de API Gateway); las cuatro pruebas E2E con 0 fallos.
-  - Falta: SNS `finanzas-alarmas` y las 8 alarmas, Cost Anomaly Detection, `scripts/apagar-app.sh` / `encender-app.sh` y la acción de Budgets; comprobar en la factura si se cobran los 401.
+  - Hecho: tema SNS `finanzas-alarmas` (suscripción por email pendiente de que el usuario la confirme) y las 8 alarmas.
+  - Hecho: Cost Anomaly Detection (suscripción diaria al monitor por defecto) y acción de Budgets armada (`STANDBY`, 10 $). **Cada rol de Lambda nuevo** (bloques C y D) se añade a la acción y a la política de `finanzas-budgets-accion`.
+  - Falta: probar `scripts/apagar-app.sh` / `encender-app.sh` (escritos; el clasificador del modo automático no deja a Claude apagar la app: lo ejecuta el usuario); comprobar en la factura si se cobran los 401.
 - **Decisiones aprobadas (07/12/2026):**
   - **D1:** corte del gasto con alarmas tempranas + `scripts/apagar-app.sh` (throttling a 0 y disparador de S3 desactivado); acción de Budgets solo si resulta gratuita (su corte llega tarde y un Deny en los roles no evita cobrar invocaciones).
   - **D2:** los números de los límites los calcula el ADR 0019 (orientación: escrituras 2 rps con ráfaga 5, unas 300 altas al día por persona).

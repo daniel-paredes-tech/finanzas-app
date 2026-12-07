@@ -62,3 +62,47 @@ scripts/probar-cupo.sh
 scripts/probar-api-transacciones.sh
 scripts/probar-api-plantillas.sh
 scripts/probar-eventos.sh
+
+# ---------------------------------------------------------------------------
+# A2 Alarmas: tema SNS, suscripción y 8 alarmas (ADR 0019)
+# ---------------------------------------------------------------------------
+# Tema destino de las alarmas: sin cifrado (KMS propio prohibido; con aws/sns CloudWatch no
+# podría publicar) y con la política por defecto.
+aws sns create-topic --name finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+# Suscripción por email: AWS envía un enlace de confirmación; hasta aceptarlo no llega nada.
+aws sns subscribe --topic-arn arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --protocol email --notification-endpoint "<EMAIL_ALARMAS>" --profile finanzas
+# Las 8 alarmas. Ejecutado con bash (no zsh): zsh no separa en palabras una variable sin
+# comillas, y el primer intento con zsh falló sin crear nada. Por eso aquí van una a una.
+# Común: periodo 300 s, 1 periodo, notBreaching, solo AlarmActions, etiquetas obligatorias.
+aws cloudwatch put-metric-alarm --alarm-name finanzas-api-trafico --namespace AWS/ApiGateway --metric-name Count --dimensions Name=ApiId,Value=z95mnpns7e --statistic Sum --period 300 --evaluation-periods 1 --threshold 1500 --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-api-errores --namespace AWS/ApiGateway --metric-name 5xx --dimensions Name=ApiId,Value=z95mnpns7e --statistic Sum --period 300 --evaluation-periods 1 --threshold 5 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-datos-throttling --namespace AWS/DynamoDB --metric-name WriteMaxOnDemandThroughputThrottleEvents --dimensions Name=TableName,Value=finanzas-datos --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-lambda-throttles --namespace AWS/Lambda --metric-name Throttles --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-lambda-errores --namespace AWS/Lambda --metric-name Errors --statistic Sum --period 300 --evaluation-periods 1 --threshold 10 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-publicador-fallidos --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible --dimensions Name=QueueName,Value=finanzas-publicador-fallidos --statistic Maximum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-proyector-resumen-fallidos --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible --dimensions Name=QueueName,Value=finanzas-proyector-resumen-fallidos --statistic Maximum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch put-metric-alarm --alarm-name finanzas-proyector-etiquetas-fallidos --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible --dimensions Name=QueueName,Value=finanzas-proyector-etiquetas-fallidos --statistic Maximum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws cloudwatch describe-alarms --alarm-name-prefix finanzas- --profile finanzas --query 'MetricAlarms[].[AlarmName,StateValue]'
+
+# ---------------------------------------------------------------------------
+# A3 Cost Anomaly Detection (cada llamada a la API ce cuesta 0,01 $)
+# ---------------------------------------------------------------------------
+# AWS ya había creado Default-Services-Monitor: se reutiliza.
+aws ce get-anomaly-monitors --profile finanzas --query 'AnomalyMonitors[0].MonitorArn' --output text
+aws ce create-anomaly-subscription --anomaly-subscription '{"SubscriptionName":"finanzas-anomalias","MonitorArnList":["arn:aws:ce::211107604348:anomalymonitor/7faa5264-a98d-429f-929e-3d41f06d1c05"],"Subscribers":[{"Type":"EMAIL","Address":"<EMAIL_ALARMAS>"}],"Frequency":"DAILY","ThresholdExpression":{"Dimensions":{"Key":"ANOMALY_TOTAL_IMPACT_ABSOLUTE","Values":["1"],"MatchOptions":["GREATER_THAN_OR_EQUAL"]}}}' --resource-tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+
+# ---------------------------------------------------------------------------
+# A5 Acción de Budgets: corte automático a 10 $ reales (último recurso)
+# ---------------------------------------------------------------------------
+# Validación gratuita de las políticas antes de crearlas (sin hallazgos).
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-cortar-app/permisos.json --profile finanzas
+# Sin paréntesis en las descripciones: el guardián los toma por subexpresiones.
+aws iam create-policy --policy-name finanzas-cortar-app --description "Corte de emergencia del gasto, Deny para las Lambdas, ADR 0019" --policy-document file://infra/politicas/finanzas-cortar-app/permisos.json --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws iam create-role --role-name finanzas-budgets-accion --description "Lo asume AWS Budgets para adjuntar finanzas-cortar-app, ADR 0019" --assume-role-policy-document file://infra/politicas/finanzas-budgets-accion/confianza.json --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=6 Key=Contexto,Value=plataforma Key=GestionadoPor,Value=cli --profile finanzas
+aws iam put-role-policy --role-name finanzas-budgets-accion --policy-name finanzas-budgets-accion --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas
+aws budgets create-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --notification-type ACTUAL --action-type APPLY_IAM_POLICY --action-threshold ActionThresholdValue=10,ActionThresholdType=ABSOLUTE_VALUE --definition '{"IamActionDefinition":{"PolicyArn":"arn:aws:iam::211107604348:policy/finanzas-cortar-app","Roles":["finanzas-transacciones-api","finanzas-plantillas-api","finanzas-informes-api","finanzas-proyector-resumen","finanzas-proyector-etiquetas","finanzas-publicador-eventos"]}}' --execution-role-arn arn:aws:iam::211107604348:role/finanzas-budgets-accion --approval-model AUTOMATIC --subscribers SubscriptionType=EMAIL,Address="<EMAIL_ALARMAS>" --profile finanzas
+# → ActionId 8ef11919-e472-45cf-b308-6960641734da, estado STANDBY.
+aws budgets describe-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --profile finanzas --query 'Action.Status'
+# Si llega a actuar, NO se deshace sola. Tras resolver la causa:
+# aws budgets execute-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --execution-type REVERSE_BUDGET_ACTION --profile finanzas
