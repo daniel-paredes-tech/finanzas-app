@@ -22,9 +22,12 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | POST | `/v1/tickets/{id}/confirmar` | `Idempotency-Key` |
 | POST | `/v1/importaciones/url-subida` · GET `/v1/importaciones/{id}` | El informe incluye `posiblesDuplicadas` |
 
-Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 (`conflicto`: el id ya existe; `peticion-en-curso`: otra petición con la misma `Idempotency-Key` aún no ha terminado, se reintenta con la misma clave; `limite-alcanzado`: 30 plantillas, ADR 0012), 412 versión, 422 clave de idempotencia reutilizada, 428 falta `If-Match`, 429, 500.
+Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 (`conflicto`: el id ya existe; `peticion-en-curso`: otra petición con la misma `Idempotency-Key` aún no ha terminado, se reintenta con la misma clave; `limite-alcanzado`: 30 plantillas, ADR 0012), 412 versión, 422 clave de idempotencia reutilizada, 428 falta `If-Match`, 429 (`cupo-agotado`, ver abajo), 500.
 - `type` es una URN (`urn:finanzas:problema:<codigo>`): identifica el problema sin inventar un dominio. El 400 añade `errores` (`campo` y `mensaje` por cada fallo).
 - Los **429** (throttling), los **401 del authorizer** y los fallos de integración los genera **API Gateway** con su propio formato (`{"message": "..."}`), antes de llegar a la Lambda.
+- **Protección frente a abuso** (ADR 0019), en dos capas:
+  - **Throttling por ruta** en API Gateway (`RouteSettings`): escrituras 1 rps con ráfaga 5 (también el valor por defecto de cualquier ruta nueva), lecturas 5 rps con ráfaga 10. Es un límite **compartido por todas las personas** y **no frena** las peticiones sin token (las rechaza antes el authorizer, comprobado el 07/12/2026). Su 429 tiene el formato de API Gateway; se puede reintentar al cabo de unos segundos.
+  - **Cupo diario por persona** en la Lambda (middleware `plataforma/cupo/`): 300 escrituras (`POST`, `PUT`, `DELETE`) y 3.000 lecturas (`GET`) por día UTC, configurables con `CUPO_ESCRITURAS_DIA` y `CUPO_LECTURAS_DIA`. Al agotarse, **429** `problem+json` `cupo-agotado` con `Retry-After` (segundos hasta el cambio de día), **sin** ejecutar el caso de uso ni la idempotencia. El frontend no reintenta ningún 429 automáticamente.
 
 **Importes** en céntimos enteros (`importeCentimos`), también en la API: nunca decimales en JSON.
 

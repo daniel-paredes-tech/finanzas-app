@@ -177,10 +177,22 @@ def test_un_error_no_se_guarda_y_se_puede_corregir_con_la_misma_clave(llamar: Ll
     assert registrar(llamar).status == 201
 
 
+def registros_de_idempotencia(tabla: Table) -> list[dict[str, Any]]:
+    """Los registros de Powertools, sin el ítem del cupo diario (`cupo#...`, ADR 0019).
+
+    Comprueba además que en la tabla solo hay claves con los dos prefijos que permite la
+    política IAM del rol (`LeadingKeys`): el de idempotencia del contexto y `cupo#`.
+    """
+    items = tabla.scan()["Items"]
+    claves = [str(item["id"]) for item in items]
+    assert all(c.startswith((f"{PREFIJO_IDEMPOTENCIA}#", "cupo#")) for c in claves), claves
+    return [item for item in items if not str(item["id"]).startswith("cupo#")]
+
+
 def test_las_respuestas_se_guardan_24_horas(llamar: Llamar, tabla_idempotencia: Table) -> None:
     registrar(llamar)
 
-    registro = tabla_idempotencia.scan()["Items"][0]
+    [registro] = registros_de_idempotencia(tabla_idempotencia)
     caduca = registro["expiration"]
     assert isinstance(caduca, Decimal)
     assert abs(int(caduca) - (int(time.time()) + SEGUNDOS_IDEMPOTENCIA)) < 60
@@ -193,7 +205,8 @@ def test_las_claves_de_idempotencia_llevan_el_prefijo_del_contexto(
     # si cambia, la Lambda no podría escribir sus registros.
     registrar(llamar)
 
-    clave = tabla_idempotencia.scan()["Items"][0]["id"]
+    [registro] = registros_de_idempotencia(tabla_idempotencia)
+    clave = registro["id"]
     assert isinstance(clave, str)
     assert clave.startswith(f"{PREFIJO_IDEMPOTENCIA}#")
 
@@ -719,3 +732,27 @@ def test_el_correlation_id_no_sale_en_la_api(llamar: Llamar) -> None:
     registrar(llamar)
 
     assert "correlationId" not in llamar("GET", RUTA).cuerpo
+
+
+# --- Cupo diario por persona (ADR 0019) ----------------------------------------------------
+
+
+def test_al_agotar_el_cupo_de_escrituras_responde_429_y_las_lecturas_siguen(
+    llamar: Llamar, errores_de_esquema: Errores, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CUPO_ESCRITURAS_DIA", "1")
+    assert registrar(llamar).status == 201
+
+    agotado = registrar(llamar, clave=OTRA_CLAVE, id=OTRO_ID)
+
+    assert es_problema(agotado, errores_de_esquema, 429, "cupo-agotado")
+    assert 1 <= int(agotado.cabeceras["retry-after"]) <= 86_400
+    assert llamar("GET", "/v1/transacciones", query={"mes": "2026-12"}).status == 200
+    otro = llamar(
+        "POST",
+        "/v1/transacciones",
+        cuerpo=gasto(id=OTRO_ID),
+        cabeceras={"Idempotency-Key": OTRA_CLAVE},
+        usuario=OTRO_USUARIO,
+    )
+    assert otro.status == 201

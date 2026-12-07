@@ -58,9 +58,11 @@ from contextos.transacciones.entrada.respuestas import (
     ruta_de,
     transaccion_a_json,
 )
+from plataforma.cupo.entrada.cupo_http import instalar_cupo
 
 # El servicio, en el código como en plantillas (ADR 0012, decisión 6): con los dos handlers en la
 # misma sesión de pytest, por variable de entorno los dos loggers serían el mismo.
+
 logger = Logger(service="transacciones")
 tracer = Tracer(service="transacciones")
 metrics = Metrics(service="transacciones")
@@ -69,6 +71,8 @@ metrics = Metrics(service="transacciones")
 def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     """Las rutas y los manejadores de errores, con las dependencias inyectadas."""
     app = APIGatewayHttpResolver()
+    # ADR 0019: antes de cada ruta, el cupo diario de la persona (429 si se ha agotado).
+    instalar_cupo(app, dependencias.cupo)
 
     def cabeceras() -> dict[str, str]:
         return cabeceras_en_minusculas(app.current_event.headers)

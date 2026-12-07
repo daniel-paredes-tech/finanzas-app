@@ -4,8 +4,9 @@
 #   scripts/empaquetar-lambda.sh transacciones   → dist/transacciones.zip
 #   scripts/empaquetar-lambda.sh plataforma      → dist/plataforma.zip (publicador de eventos)
 #
-# El zip de un contexto lleva solo compartido/ y el contexto: sin dependencias (boto3 lo trae
-# el runtime y Powertools, la capa gestionada), sin tests, sin migraciones y sin otros contextos.
+# El zip de un contexto lleva solo compartido/, el contexto y plataforma/cupo/ (el cupo diario
+# de las APIs, ADR 0019): sin dependencias (boto3 lo trae el runtime y Powertools, la capa
+# gestionada), sin tests, sin migraciones y sin otros contextos.
 #
 # El de plataforma (ADR 0015) lleva compartido/, plataforma/ y cada contexto que tenga un
 # paquete publicacion/ (su traductor necesita el dominio y el formato del ítem del contexto).
@@ -58,6 +59,12 @@ for c in ${contextos[@]+"${contextos[@]}"}; do
 done
 if [ "$contexto" = plataforma ]; then
   rsync -a --exclude '__pycache__' --exclude '*.pyc' "$backend/plataforma" "$temporal/paquete/"
+else
+  # Solo el cupo de plataforma/ (ADR 0019): el publicador no hace falta en las APIs.
+  mkdir -p "$temporal/paquete/plataforma"
+  cp "$backend/plataforma/__init__.py" "$temporal/paquete/plataforma/"
+  rsync -a --exclude '__pycache__' --exclude '*.pyc' "$backend/plataforma/cupo" \
+    "$temporal/paquete/plataforma/"
 fi
 
 # 2. Zip reproducible: misma fecha en todos los archivos (1 de enero de 1980, la mínima del

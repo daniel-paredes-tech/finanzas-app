@@ -59,6 +59,7 @@ from contextos.plantillas.entrada.respuestas import (
     problema_de_validacion,
     ruta_de,
 )
+from plataforma.cupo.entrada.cupo_http import instalar_cupo
 
 logger = Logger(service="plantillas")
 tracer = Tracer(service="plantillas")
@@ -68,6 +69,8 @@ metrics = Metrics(service="plantillas")
 def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     """Las rutas y los manejadores de errores, con las dependencias inyectadas."""
     app = APIGatewayHttpResolver()
+    # ADR 0019: antes de cada ruta, el cupo diario de la persona (429 si se ha agotado).
+    instalar_cupo(app, dependencias.cupo)
 
     def cabeceras() -> dict[str, str]:
         return cabeceras_en_minusculas(app.current_event.headers)

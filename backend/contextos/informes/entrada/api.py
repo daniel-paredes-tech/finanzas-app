@@ -31,6 +31,7 @@ from contextos.informes.aplicacion.obtener_resumen_del_mes import ObtenerResumen
 from contextos.informes.entrada import peticion
 from contextos.informes.entrada.dependencias import cliente_dynamodb, consultas, variable
 from contextos.informes.entrada.respuestas import evolucion_a_json, resumen_a_json
+from plataforma.cupo.entrada.cupo_http import Cupo, cupo_dynamodb, instalar_cupo
 
 logger = Logger(service="informes-api")
 tracer = Tracer(service="informes-api")
@@ -43,8 +44,10 @@ class Consultas:
     evolucion: ObtenerEvolucion
 
 
-def crear_app(consultas_: Consultas) -> APIGatewayHttpResolver:
+def crear_app(consultas_: Consultas, cupo: Cupo) -> APIGatewayHttpResolver:
     app = APIGatewayHttpResolver()
+    # ADR 0019: antes de cada ruta, el cupo diario de la persona (429 si se ha agotado).
+    instalar_cupo(app, cupo)
 
     def usuario_del_token() -> str:
         """El sub del access token que ha validado el authorizer JWT (ADR 0011)."""
@@ -118,8 +121,11 @@ def _app() -> APIGatewayHttpResolver:
         botocore=botocore.__version__,
         powertools=powertools_version,
     )
-    resumen, evolucion = consultas(cliente_dynamodb(), variable("TABLA_DATOS"))
-    return crear_app(Consultas(resumen, evolucion))
+    cliente = cliente_dynamodb()
+    resumen, evolucion = consultas(cliente, variable("TABLA_DATOS"))
+    return crear_app(
+        Consultas(resumen, evolucion), cupo_dynamodb(cliente, variable("TABLA_IDEMPOTENCIA"))
+    )
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP)

@@ -151,3 +151,40 @@ def test_los_traductores_publicos_no_cargan_aws() -> None:
     )
 
     assert resultado.stdout.strip() == ""
+
+
+# --- El cupo diario de las APIs: plataforma/cupo/ (ADR 0019) ------------------------------
+
+
+def _importa_plataforma(modulo: str) -> bool:
+    return modulo == "plataforma" or modulo.startswith("plataforma.")
+
+
+def test_los_contextos_solo_importan_el_cupo_de_plataforma_y_solo_desde_entrada() -> None:
+    """La entrada de cada API instala el cupo (`plataforma.cupo.entrada`). Ni el dominio, ni los
+    casos de uso, ni los adaptadores, ni la publicación de un contexto dependen de plataforma/,
+    y ningún contexto usa el publicador."""
+    infracciones = []
+    for archivo in _archivos(CONTEXTOS):
+        relativo = archivo.relative_to(CONTEXTOS)
+        es_entrada = relativo.parts[1:2] == ("entrada",)
+        for modulo in modulos_importados(archivo.read_text(encoding="utf-8")):
+            if not _importa_plataforma(modulo):
+                continue
+            permitido = es_entrada and modulo.startswith("plataforma.cupo.entrada")
+            if not permitido:
+                infracciones.append(f"{relativo} importa {modulo}")
+
+    assert infracciones == []
+
+
+def test_compartido_no_depende_de_contextos_ni_de_plataforma() -> None:
+    """compartido/ es la base: lo usan todos y no usa a nadie (CLAUDE.md, sección 5)."""
+    infracciones = [
+        f"{archivo.relative_to(BACKEND)} importa {modulo}"
+        for archivo in _archivos(BACKEND / "compartido")
+        for modulo in modulos_importados(archivo.read_text(encoding="utf-8"))
+        if _importa_plataforma(modulo) or modulo == "contextos" or modulo.startswith("contextos.")
+    ]
+
+    assert infracciones == []

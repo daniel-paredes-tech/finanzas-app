@@ -25,6 +25,7 @@ from contextos.plantillas.infraestructura.reloj_sistema import ahora_utc
 from contextos.plantillas.infraestructura.repositorio_dynamodb import (
     RepositorioDePlantillasDynamoDB,
 )
+from plataforma.cupo.entrada.cupo_http import Cupo, cupo_dynamodb
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -47,6 +48,7 @@ class Dependencias:
     listar: ListarPlantillas
     persistencia_idempotencia: DynamoDBPersistenceLayer
     config_idempotencia: IdempotencyConfig
+    cupo: Cupo  # ADR 0019: cupo diario por persona, en la tabla de idempotencia
 
     @classmethod
     def desde_entorno(cls) -> Dependencias:
@@ -78,6 +80,7 @@ class Dependencias:
                 raise_on_no_idempotency_key=True,
                 expires_after_seconds=SEGUNDOS_IDEMPOTENCIA,
             ),
+            cupo=cupo_dynamodb(cliente, tabla_idempotencia),
         )
 
 

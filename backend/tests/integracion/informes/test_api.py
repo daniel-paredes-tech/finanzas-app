@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from mypy_boto3_dynamodb.client import DynamoDBClient
+from mypy_boto3_dynamodb.service_resource import Table
 
 from compartido.mes import Mes
 from contextos.informes.aplicacion.repositorio_resumenes import ResumenGuardado
@@ -39,8 +40,11 @@ class ContextoFalso:
 
 
 @pytest.fixture
-def llamar(cliente_dynamodb: DynamoDBClient, monkeypatch: pytest.MonkeyPatch) -> Iterator[Llamar]:
+def llamar(
+    cliente_dynamodb: DynamoDBClient, tabla_idempotencia: Table, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Llamar]:
     monkeypatch.setenv("TABLA_DATOS", TABLA)
+    monkeypatch.setenv("TABLA_IDEMPOTENCIA", tabla_idempotencia.name)
     api._app.cache_clear()
 
     def invocar(ruta: str, **opciones: Any) -> Respuesta:
@@ -193,3 +197,23 @@ def test_un_error_no_previsto_es_500_sin_detalles(
     respuesta = llamar("/v1/informes/resumen", query={"mes": "2026-12"})
 
     assert es_problema(respuesta, errores_de_esquema, 500, "error-interno")
+
+
+# --- Cupo diario por persona (ADR 0019) ----------------------------------------------------
+
+
+def test_al_agotar_el_cupo_de_lecturas_responde_429(
+    llamar: Llamar, errores_de_esquema: Errores, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CUPO_LECTURAS_DIA", "1")
+    assert llamar("/v1/informes/resumen", query={"mes": "2026-12"}).status == 200
+
+    agotado = llamar("/v1/informes/resumen", query={"mes": "2026-12"})
+
+    assert agotado.status == 429
+    assert agotado.cabeceras["content-type"] == "application/problem+json"
+    assert errores_de_esquema("Problema", agotado.cuerpo) == []
+    assert agotado.cuerpo["type"] == "urn:finanzas:problema:cupo-agotado"
+    assert "retry-after" in agotado.cabeceras
+    otro = llamar("/v1/informes/resumen", query={"mes": "2026-12"}, usuario=OTRO_USUARIO)
+    assert otro.status == 200
