@@ -36,6 +36,7 @@ nuevo_uuid() { uuidgen | tr 'A-Z' 'a-z'; }
 limpiar() {
   local usuario
   [ -n "$TOKEN_A" ] && limpiar_datos
+  [ -n "$TOKEN_A" ] && limpiar_informes "$(reclamos "$TOKEN_A" | jq -r .sub)"
   # Entre ejecuciones, los usuarios de prueba quedan desactivados: no pueden pedir tokens.
   for usuario in "$USUARIO_A" "$USUARIO_B"; do
     aws cognito-idp admin-user-global-sign-out --user-pool-id "$POOL" --username "$usuario" --profile finanzas \
@@ -44,6 +45,25 @@ limpiar() {
       || echo "  (limpieza: no se pudo desactivar a $usuario)" >&2
   done
   rm -rf "$T"
+}
+
+# Desde la etapa 5, cada transacción hace que los proyectores escriban ítems de informes
+# (copias INFTX#, índice TAG# y resúmenes SUMMARY#, ADR 0017), que la API no deja borrar. Tras
+# borrar las transacciones se espera a que lleguen sus eventos (si no, un proyector podría
+# volver a escribir un resumen) y se borran todos los ítems de informes de la usuaria A.
+limpiar_informes() { # <sub de A>
+  local sk pk restantes
+  [ -n "$1" ] || return 0
+  pk="$(jq -n --arg pk "USER#$1" '{":pk":{S:$pk}}')"
+  sleep 15
+  for sk in $(aws dynamodb query --table-name finanzas-datos --key-condition-expression "PK = :pk" --expression-attribute-values "$pk" --consistent-read --profile finanzas --query 'Items[].SK.S' --output text); do
+    case "$sk" in
+      INFTX#*|TAG#*|SUMMARY#*)
+        aws dynamodb delete-item --table-name finanzas-datos --key "$(jq -n --arg pk "USER#$1" --arg sk "$sk" '{PK:{S:$pk},SK:{S:$sk}}')" --profile finanzas ;;
+    esac
+  done
+  restantes="$(aws dynamodb query --table-name finanzas-datos --key-condition-expression "PK = :pk" --expression-attribute-values "$pk" --consistent-read --select COUNT --profile finanzas --query Count --output text)"
+  echo "  (limpieza: ítems de prueba-a que quedan en la tabla: $restantes)"
 }
 
 # tokens <email> → "<access token> <ID token>". Contraseña nueva y aleatoria en cada ejecución:

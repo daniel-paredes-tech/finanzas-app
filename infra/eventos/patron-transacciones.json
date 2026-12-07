@@ -1,0 +1,4 @@
+{
+  "source": ["finanzas.transacciones"],
+  "detail-type": ["TransaccionRegistrada", "TransaccionModificada", "TransaccionEliminada"]
+}

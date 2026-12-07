@@ -453,3 +453,97 @@ def test_problema_de_limite_alcanzado(errores_de_esquema: Errores) -> None:
     }
 
     assert errores_de_esquema("Problema", problema) == []
+
+
+# --- Informes (ADR 0017) -------------------------------------------------------------------
+
+
+def resumen_del_mes(**cambios: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "mes": "2026-12",
+        "ingresos": 200000,
+        "gastos": 85000,
+        "fijos": 83000,
+        "variables": 2000,
+        "porCategoria": {"NOMINA": 200000, "VIVIENDA": 80000, "OTROS_GASTOS": 5000},
+        "porMetodoPago": {"TRANSFERENCIA": 80000, "TARJETA": 5000},
+        "tasaAhorroPuntosBasicos": 5750,
+        "numTransacciones": 4,
+        "recalculadoEn": "2026-12-03T10:00:05Z",
+    }
+    return base | cambios
+
+
+@pytest.mark.parametrize(
+    "resumen",
+    [
+        pytest.param(resumen_del_mes(), id="completo"),
+        pytest.param(
+            resumen_del_mes(
+                ingresos=0,
+                gastos=0,
+                fijos=0,
+                variables=0,
+                porCategoria={},
+                porMetodoPago={},
+                tasaAhorroPuntosBasicos=None,
+                numTransacciones=0,
+                recalculadoEn=None,
+            ),
+            id="mes-sin-calcular",
+        ),
+        pytest.param(resumen_del_mes(tasaAhorroPuntosBasicos=-25000), id="tasa-negativa"),
+    ],
+)
+def test_acepta_un_resumen_valido(errores_de_esquema: Errores, resumen: dict[str, Any]) -> None:
+    assert errores_de_esquema("ResumenDelMes", resumen) == []
+
+
+@pytest.mark.parametrize(
+    "resumen",
+    [
+        pytest.param(resumen_del_mes(tasaAhorroPuntosBasicos=0.2575), id="tasa-con-decimales"),
+        pytest.param(resumen_del_mes(gastos=-1), id="suma-negativa"),
+        pytest.param(resumen_del_mes(ingresos=1999.5), id="importe-con-decimales"),
+        pytest.param(resumen_del_mes(porCategoria={"ocio": 5}), id="codigo-en-minusculas"),
+        pytest.param(resumen_del_mes(porMetodoPago={"TARJETA": 0}), id="desglose-a-cero"),
+        pytest.param(resumen_del_mes(recalculadoEn="2026-12-03T10:00:05"), id="instante-sin-z"),
+        pytest.param(resumen_del_mes(version=3), id="campo-interno"),
+        pytest.param(
+            {k: v for k, v in resumen_del_mes().items() if k != "recalculadoEn"},
+            id="sin-recalculado-en",
+        ),
+    ],
+)
+def test_rechaza_un_resumen_invalido(errores_de_esquema: Errores, resumen: dict[str, Any]) -> None:
+    assert errores_de_esquema("ResumenDelMes", resumen) != []
+
+
+def mes_de_la_evolucion(mes: str = "2026-12", **cambios: Any) -> dict[str, Any]:
+    return {"mes": mes, "ingresos": 0, "gastos": 0, "tasaAhorroPuntosBasicos": None} | cambios
+
+
+def test_la_evolucion_tiene_de_1_a_24_meses(errores_de_esquema: Errores) -> None:
+    meses = [mes_de_la_evolucion(f"2026-{n:02d}") for n in range(1, 13)]
+
+    assert errores_de_esquema("Evolucion", {"meses": meses[:1]}) == []
+    assert errores_de_esquema("Evolucion", {"meses": meses + meses}) == []
+    assert errores_de_esquema("Evolucion", {"meses": []}) != []
+    assert errores_de_esquema("Evolucion", {"meses": meses + meses + meses[:1]}) != []
+    assert errores_de_esquema("Evolucion", {"meses": [mes_de_la_evolucion(gastos=1.5)]}) != []
+
+
+def test_las_rutas_de_informes_exigen_su_mes(openapi: dict[str, Any]) -> None:
+    rutas = openapi["paths"]
+    resumen = {p["name"]: p for p in rutas["/v1/informes/resumen"]["get"]["parameters"]}
+    evolucion = {p["name"]: p for p in rutas["/v1/informes/evolucion"]["get"]["parameters"]}
+
+    assert resumen["mes"]["required"] is True
+    # ADR 0017: el servidor no sabe el mes local de la persona, así que no hay valor por defecto.
+    assert evolucion["hasta"]["required"] is True
+    assert evolucion["meses"]["schema"] == {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 24,
+        "default": 6,
+    }

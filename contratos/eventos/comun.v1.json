@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:eventos:comun:v1",
+  "title": "Definiciones comunes de los eventos de dominio (v1)",
+  "description": "Envoltura de todo evento y la transacción tal como viaja en el bus (docs/eventos.md, ADR 0015). Las listas y formatos repiten los de contratos/api/openapi.yaml; un test de contrato comprueba que son iguales.",
+  "$defs": {
+    "Envoltura": {
+      "type": "object",
+      "description": "Campos que el publicador añade a todo evento (ADR 0015).",
+      "required": [
+        "version",
+        "idEvento",
+        "ocurridoEn",
+        "correlationId",
+        "usuarioId"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Versión del evento. Cada esquema la fija con `const`."
+        },
+        "idEvento": {
+          "$ref": "#/$defs/IdOpaco",
+          "description": "El `eventID` del registro del stream: el mismo en cada reintento de publicación."
+        },
+        "ocurridoEn": {
+          "$ref": "#/$defs/Instante"
+        },
+        "correlationId": {
+          "$ref": "#/$defs/IdOpaco",
+          "description": "El de la petición que hizo la última escritura del ítem; si no lo guardó, el `idEvento`."
+        },
+        "usuarioId": {
+          "$ref": "#/$defs/IdOpaco",
+          "description": "El `sub` de Cognito. No se exige forma de UUID: Cognito no lo promete."
+        }
+      }
+    },
+    "IdOpaco": {
+      "type": "string",
+      "description": "Identificador que no se interpreta: ASCII imprimible, sin espacios.",
+      "pattern": "^[!-~]{1,128}$"
+    },
+    "Transaccion": {
+      "type": "object",
+      "description": "Una transacción tal como viaja en los eventos. Sin `nota` (lo mínimo, docs/producto.md, \"Privacidad\") ni fechas técnicas. Un gasto lleva `naturalezaGasto` y una categoría de gasto; un ingreso, una categoría de ingreso y ninguna `naturalezaGasto`. `origenId` solo falta en `MANUAL`.",
+      "required": [
+        "id",
+        "fecha",
+        "version",
+        "tipo",
+        "importeCentimos",
+        "moneda",
+        "categoria",
+        "metodoPago",
+        "etiquetas",
+        "origen"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/IdTransaccion"
+        },
+        "fecha": {
+          "$ref": "#/$defs/Fecha"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "La `version` de la transacción (bloqueo optimista). Los consumidores la usan como `versionTx` para descartar eventos atrasados (ADR 0017)."
+        },
+        "tipo": {
+          "$ref": "#/$defs/Tipo"
+        },
+        "importeCentimos": {
+          "$ref": "#/$defs/ImporteCentimos"
+        },
+        "moneda": {
+          "const": "EUR"
+        },
+        "categoria": {
+          "type": "string"
+        },
+        "metodoPago": {
+          "$ref": "#/$defs/MetodoPago"
+        },
+        "naturalezaGasto": {
+          "$ref": "#/$defs/NaturalezaGasto"
+        },
+        "etiquetas": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Etiqueta"
+          }
+        },
+        "origen": {
+          "$ref": "#/$defs/Origen"
+        },
+        "origenId": {
+          "$ref": "#/$defs/IdOrigen"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "GASTO"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "naturalezaGasto"
+            ],
+            "properties": {
+              "categoria": {
+                "$ref": "#/$defs/CategoriaGasto"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "INGRESO"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "naturalezaGasto"
+              ]
+            },
+            "properties": {
+              "categoria": {
+                "$ref": "#/$defs/CategoriaIngreso"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origen": {
+                "const": "MANUAL"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "origenId"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "origenId"
+            ]
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "IdTransaccion": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,128}$"
+    },
+    "Fecha": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "Instante": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "Tipo": {
+      "type": "string",
+      "enum": [
+        "GASTO",
+        "INGRESO"
+      ]
+    },
+    "CategoriaGasto": {
+      "type": "string",
+      "enum": [
+        "VIVIENDA",
+        "SUMINISTROS",
+        "ALIMENTACION",
+        "RESTAURANTES",
+        "TRANSPORTE",
+        "SALUD",
+        "OCIO",
+        "ROPA",
+        "SUSCRIPCIONES",
+        "EDUCACION",
+        "REGALOS",
+        "OTROS_GASTOS"
+      ]
+    },
+    "CategoriaIngreso": {
+      "type": "string",
+      "enum": [
+        "NOMINA",
+        "FREELANCE",
+        "VENTAS",
+        "REGALOS_RECIBIDOS",
+        "OTROS_INGRESOS"
+      ]
+    },
+    "MetodoPago": {
+      "type": "string",
+      "enum": [
+        "EFECTIVO",
+        "TARJETA",
+        "BIZUM",
+        "TRANSFERENCIA"
+      ]
+    },
+    "NaturalezaGasto": {
+      "type": "string",
+      "enum": [
+        "FIJO",
+        "VARIABLE"
+      ]
+    },
+    "Origen": {
+      "type": "string",
+      "enum": [
+        "MANUAL",
+        "PLANTILLA",
+        "RECURRENTE",
+        "TICKET",
+        "IMPORTACION"
+      ]
+    },
+    "IdOrigen": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,128}$"
+    },
+    "ImporteCentimos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "Etiqueta": {
+      "type": "string",
+      "pattern": "^[a-z0-9ñáéíóúü](?:[a-z0-9ñáéíóúü-]{0,28}[a-z0-9ñáéíóúü])?$"
+    },
+    "Mes": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+    },
+    "Codigo": {
+      "type": "string",
+      "description": "Una categoría o un método de pago. Informes no copia los catálogos (ADR 0017): solo exige la forma.",
+      "pattern": "^[A-Z][A-Z_]{0,39}$"
+    },
+    "Centimos": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Una suma de importes, en céntimos. Puede pasar del máximo de un importe."
+    }
+  }
+}

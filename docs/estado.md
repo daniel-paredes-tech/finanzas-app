@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-- **Etapa actual:** 5, Eventos y resumen mensual (**sin empezar**)
-- **Última etapa cerrada:** 4, Frontend y registro en 5 segundos (2026-12-07, rama `etapa/04-frontend`; pendiente de PR)
-- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 10 rutas (transacciones y plantillas, ADR 0011) · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Etapa actual:** 6, Proyección, comparativa e importación (**sin empezar**)
+- **Última etapa cerrada:** 5, Eventos y resumen mensual (2026-12-07, rama `etapa/05-eventos`; pendiente de PR)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 12 rutas (transacciones, plantillas e informes, ADR 0011) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -107,6 +107,19 @@
   - Arquitectura: **un bloqueante (B1)**, corregido y confirmado en una segunda revisión: el envío idempotente cambiaba `id` y clave tras cualquier error (un 409 en curso o un 5xx podían acabar en un movimiento duplicado). Ahora los conserva ante la duda, reintenta el 409 en curso y trata el 409 `conflicto` como hecho. El resto de recomendaciones, aplicadas o en "Pendiente".
 - **Decisiones del usuario:** opción A del ADR 0005, tope de 500, tokens en `sessionStorage` (delegadas en Claude); dejar fuera editar movimientos; "Cómo lo recibes" por defecto transferencia en los ingresos; mostrar la contraseña y recuperarla; MFA opcional sin activar.
 
+## Etapa 5: qué quedó hecho
+- **Flujo de eventos en AWS:** transacciones guarda el `correlationId`; el stream de `finanzas-datos` → `finanzas-publicador-eventos` (mapeo `e6df3c79-…` con 2 filtros, bisect y `ReportBatchItemFailures`) → bus `finanzas-eventos` → reglas → `finanzas-proyector-resumen` y `finanzas-proyector-etiquetas` (con DLQ e invocación asíncrona con destino de fallos). API `GET /v1/informes/resumen` y `/evolucion` (`finanzas-informes-api`). Web con la pantalla **Resumen**.
+- **Diseño (ADRs 0015 a 0018):**
+  - un solo publicador en `backend/plataforma/` con el traductor público de cada contexto (`publicacion/`, la única puerta entre contextos, vigilada por un test);
+  - informes **no lee `TX#`**: tiene su modelo de lectura (copias `INFTX#` con `versionTx` y lápidas) y **recalcula** el resumen con bloqueo optimista, sin escribir si no cambia;
+  - consumidores naturalmente idempotentes y tolerantes al desorden, sin `EVENTO#`;
+  - contador `usos` decidido para la etapa 6.
+- **Contratos:** `TransaccionRegistrada`, `TransaccionModificada`, `TransaccionEliminada` y `ResumenMensualRecalculado` v1, sin `nota` y con el `detail` cerrado.
+- **Migraciones:** 0002 rellena informes (aplicada; la tabla no tenía transacciones); `migrar.sh` comprueba `CUENTA_AWS_ESPERADA` y pide `[s/N]`.
+- **Tests:** backend 654 unitarios, 364 de integración y 232 de contrato; frontend 181. Unas 70 pruebas de mutación entre todos los bloques. E2E `probar-eventos.sh`: 0 fallos (regresión de transacciones y plantillas: 0 fallos).
+- **Revisores:** seguridad sin bloqueantes; arquitectura con un bloqueante (**B1**: el relleno no recupera borrados perdidos), resuelto documentándolo y dejando la reconciliación pendiente. Recomendaciones aplicadas y redesplegadas.
+- **Decisiones del usuario (delegadas en Claude):** D1 (modelo de lectura propio) y D2 (contador `usos` en la etapa 6).
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -173,6 +186,17 @@
 - (Etapa 4) **React:** dos formularios en la misma posición de un `? :` comparten sus `<input>` si no llevan `key`; poner estado de "cargando" dentro de un efecto pinta dos veces (mejor derivarlo); los tests con Testing Library pintan tras cada evento, así que un doble clic no prueba una guarda que actúa antes de pintar.
 - (Etapa 4) **Herramientas:** TypeScript 7 aún no lo admiten typescript-eslint ni openapi-typescript (5.9); `ignore-scripts` en `.npmrc`; jsdom no implementa `<dialog>`; `update-user-pool` y `update-api --cors-configuration` **sustituyen** toda la configuración (leerla antes y comparar con un `diff`); la terminal del usuario es zsh (`read -r "VAR?Texto: "`).
 - (Etapa 4) **Pruebas de mutación** encontraron tests que no protegían nada (el doble toque en la pantalla, la regla de 40 caracteres de las etiquetas) y una revisión independiente encontró un fallo de diseño que los tests no veían (B1): revisar con ojos ajenos sirve.
+- (Etapa 5) **DynamoDB Streams y el outbox:** el `eventID` de un registro no cambia entre reintentos, así que sirve como `idEvento` y un consumidor puede deduplicar. Con `ReportBatchItemFailures` se devuelve el **primer** registro que falló y Lambda reintenta desde él; en un stream no se puede "saltar" uno sin desordenar el shard. `PutEvents` responde 200 aunque rechace entradas (`FailedEntryCount`).
+- (Etapa 5) **moto** entrega los eventos de una regla de EventBridge a una cola SQS y tiene el stream de la tabla: se puede probar outbox → bus de punta a punta sin AWS. boto3 convierte `ApproximateCreationDateTime` en `datetime`, pero Lambda lo entrega en segundos.
+- (Etapa 5) `TypeDeserializer` acepta `{"N": "texto"}` y devuelve `Decimal('NaN')`: no valida los números; lo hace después el adaptador que lee el ítem.
+- (Etapa 5) **Proyecciones con eventos desordenados:** una copia por movimiento con `versionTx` (escribir solo si es más nueva) y **lápidas** al borrar (para que un alta atrasada no resucite lo borrado) hacen que el orden de llegada no importe; recalcular **siempre**, aunque la copia no cambie, cubre que la Lambda muera entre la copia y el recálculo. El bloqueo optimista del resumen evita que dos recálculos simultáneos dejen el viejo.
+- (Etapa 5) Un test de comportamiento no puede ver `ConsistentRead` en moto (siempre es consistente): se comprueba lo que se envía, con el evento `provide-client-params` de botocore.
+- (Etapa 5) **El cliente de un recurso no es un cliente normal:** `tabla.meta.client` (de `boto3.resource(...).Table`) convierte otra vez los tipos de Python a DynamoDB, así que un `{"S": ...}` acaba siendo un mapa (`Type mismatch ... expected: S actual: M`). Para el formato `{"S": ...}`, un `boto3.client("dynamodb")` propio.
+- (Etapa 5) **zsh y los dos puntos:** en zsh, `$VAR:t`, `:r`, `:e`, `:h` y `:l` son **modificadores** (cola, raíz, extensión...): `"$CUENTA:table/x"` deja `…CUENTAable/x` y `"$CUENTA:event-bus"` deja la cuenta **vacía**. Access Analyzer lo detectó (`MISSING_ARN_FIELD`, `INVALID_ARN_ACCOUNT`). Siempre `${VAR}:`. Tampoco `${4:+--opcion "${4}"}` da dos palabras en zsh: escribir el comando entero.
+- (Etapa 5) **JMESPath:** lo que va entre comillas invertidas es JSON, así que `` ` ` `` no es un espacio: `join(` `, ...)` pegó los valores. Para varios valores, una lista y `--output text`.
+- (Etapa 5) **Las pruebas E2E dejan rastro en las proyecciones:** desde que hay eventos, borrar la transacción de prueba no basta; las copias, lápidas, etiquetas y resúmenes de la usuaria de prueba se borran aparte, después de esperar a que lleguen los eventos del borrado (si no, un proyector vuelve a escribir el resumen).
+- (Etapa 5) **El guardián** también analiza el texto de un heredoc de Python que contenga `aws` partido con `\`: para editar scripts con comandos `aws`, la herramienta de edición.
+- (Etapa 5) **Ver la pantalla encuentra lo que los tests no:** un `<svg width="100%">` dentro de una columna `1fr` tiene un ancho mínimo de 300 px y saca la página del móvil (`minmax(0, 1fr)` lo arregla). Chrome sin interfaz tiene un ancho mínimo de ventana: para probar 360 px, meter la página en un contenedor de ese ancho.
 
 ## Pendiente
 - **De la etapa 4 (abiertos):**
@@ -181,17 +205,16 @@
   - Si caduca una invitación (3 días): `admin-create-user --message-action RESEND`.
 - **CSP (revisión de seguridad de la etapa 4, R2):** añadir `trusted-types 'none'` a la política de cabeceras, tras comprobar en Safari y Chrome que ni React ni Amplify crean ninguna política de Trusted Types. Si Amplify crea una, `trusted-types <nombre>`.
 - **Frontend (revisión de seguridad de la etapa 4):** `esErrorDeRed` toma cualquier `TypeError` por un fallo de red; un fallo de programación de ese tipo acabaría en reintentos (inocuos, con la misma clave, pero esconden el error). Marcar los errores que salen de `fetch`.
+- **API (etapa 5, C3):** ninguna ruta envía `Cache-Control`. Valorar `Cache-Control: no-store` en todas las respuestas con datos de la persona (transacciones, plantillas, informes), para que no queden en la caché del navegador ni de un proxy.
 - **CORS (R4 de seguridad):** valorar quitar `http://localhost:5173` de `AllowOrigins` cuando no se desarrolle (riesgo aceptado en el ADR 0014).
 - **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
-- **Antes de la etapa 5:**
-  - **Contador `usos` de las plantillas** (revisión de arquitectura de la etapa 4, R5): decidirlo en un ADR. Con `ADD usos :1` sería una proyección incrementada (CLAUDE.md 3.5 lo prohíbe salvo deduplicando por `idEvento`), no bajaría al borrar la transacción, y el `PutItem` completo de `guardar_edicion` pisaría un `usos` escrito entre la lectura y la escritura. Opciones: un ítem aparte (`TEMPLATEUSE#<id>`) recalculado o deduplicado; consumir también `TransaccionEliminada`; o editar con `UpdateItem` sin tocar `usos`.
-  - Los contratos de los eventos de transacción, con `origen` y `origenId` desde la v1 (`docs/eventos.md`).
-  - Decidir (ADR 0006 o uno nuevo) **quién aplica los upcasters a ítems de otro contexto**: el publicador lee `TX#`/`SUMMARY#` y una migración puede reescribir `TX#`. Opciones: cadena pública del contexto dueño importable solo por `plataforma` y `migraciones/`, o el publicador emite `schemaVersion` y la conversión va en el contrato. Añadir a `modelo-datos.md` que las migraciones son una excepción aceptada a "solo el dueño escribe" (arquitectura, R3).
-  - **ADR sobre el `correlationId` en los eventos** (arquitectura, revisión de la etapa 2). Con el outbox por Streams, el publicador solo ve el ítem: guardar un `correlationId` en cada `Put` (con un upcaster que ponga un valor por defecto) y aceptar que en los `REMOVE` la `OldImage` trae el de la última escritura, no el del borrado.
+- **De la etapa 5 (abiertos):**
+  - **Contador `usos` de las plantillas** (ADR 0018): decidido, se implementa en la etapa 6.
   - Cada Lambda nueva que use idempotencia: su propio prefijo fijo (`key_prefix`) y su `LeadingKeys` en `finanzas-idempotencia`.
-  - Los techos de capacidad ya están puestos (etapa 2). Revisar si bastan cuando el stream empiece a generar escrituras.
-  - Publicador: permiso solo sobre el ARN del stream y no registrar `NewImage`/`OldImage` en los logs.
-- **Antes de la primera migración que reescriba datos:** comprobar la cuenta esperada (sin escribirla en el repositorio) y pedir `[s/N]` en `migrar.sh` (seguridad, R1); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse.
+  - Los techos de capacidad de las tablas (etapa 2) y el throttling de la API: forman parte del **objetivo prioritario** de la etapa 6 (ver "Siguiente").
+  - **(Lo edita el usuario)** CLAUDE.md: `backend/plataforma/` en la estructura (sección 5) y la excepción de importación en la 3.2 (solo `plataforma/` y `migraciones/` importan `contextos.<x>.publicacion`, ADR 0015).
+- **Antes de la primera migración que reescriba datos:** ~~comprobar la cuenta esperada y pedir `[s/N]` (R1)~~ hecho en la etapa 5 (C4); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); ~~que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse~~ (hecho en C4).
+- **Antes de la etapa 6 (importación):** IDs deterministas reutilizados tras un borrado: informes ocultaría la transacción recreada durante 30 días (ADR 0017, "Limitación conocida"). Decidir una clave de orden que no se reinicie.
 - **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`).
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
@@ -201,10 +224,23 @@
   - Valorar que `aws logs filter-log-events` y `aws logs tail` pidan confirmación.
   - El guardián da falsos positivos con `aws`/`git` como palabras sueltas (también entre comillas invertidas dentro de un texto) y con comandos `aws` partidos con `\` en varias líneas. También con un **paréntesis dentro de un texto entre comillas** (`--description "... (etapa 2)"`): lo toma por una subexpresión y corta el comando antes de `--profile` (etapa 2), y con `aws login` entre comillas invertidas dentro de un heredoc. También con la aritmética de la shell (`$((...))`, etapa 2). También con un **`;` dentro de un texto entre comillas** (el mensaje de invitación de Cognito, etapa 3): lo toma por un separador de comandos y corta antes de `--profile`.
 - **Política `finanzas-denegar-pago`:** valorar ampliar el Deny a Provisioned Throughput de Bedrock, Shield Advanced, Savings Plans y compras de reservas. No incluir `aws-marketplace:Subscribe`, que hará falta en la etapa 8.
+- **Revisión de arquitectura de la etapa 5:**
+  - **B1 (resuelto documentándolo):** el relleno (migración 0002) no recupera borrados ni etiquetas quitadas que se pierdan. **Reconciliación pendiente** (una migración 0003 o un script): por usuario y mes, lápida en cada `INFTX#` viva sin `TX#` y en cada `TAG#` que no esté en las etiquetas actuales de su `TX#`, con `versionTx` y `<=`, y recálculo del mes. Hacerla antes de depender de informes para algo que importe, o en cuanto la cola `finanzas-publicador-fallidos` reciba un mensaje.
+  - **R2 (opcional):** mover `leer_cambio` de `informes/entrada/` a `informes/aplicacion/` (lo usa también la migración 0002).
+- **Revisión de seguridad de la etapa 5:**
+  - **Etapa 9:** `borrar-usuario.sh` debe tener en cuenta las colas de fallidos de los proyectores (excepción en `producto.md`, "Privacidad"): como mínimo, avisar si no están vacías; con datos solo de prueba, `purge-queue`.
+  - **M4:** sin concurrencia reservada, una ráfaga de eventos (una importación CSV en la etapa 6 o 7) podría dejar sin capacidad a las APIs (429). Reservar 1 o 2 a cada proyector cuando la cuenta lo permita (ver "Antes de la etapa 8").
+  - **M5:** la limpieza E2E de informes espera 15 s fijos: si un evento llegara más tarde, quedaría un ítem de prueba (el script imprime el recuento). Valorar una segunda espera y un error si quedan.
+- **Colas de fallidos sin alarma (ADR 0016):** valorar una alarma de CloudWatch sobre `ApproximateNumberOfMessagesVisible` de las tres colas `…-fallidos` (con aviso por SNS cuando exista `finanzas-avisos`, etapa 7).
 - **Cost Anomaly Detection** (gratis): opcional, para tener un aviso además de Budgets.
 - **Antes de hacer público el repositorio:** sustituir el ID de cuenta en `docs/` por un marcador y decidir qué hacer con el historial.
 - Presupuesto previo `My Monthly Cost Budget`: se mantiene por decisión del usuario. No es del proyecto: no se registra ni se importa.
 
-## Siguiente: etapa 5, Eventos y resumen mensual
-- Empezar con `/empezar-etapa 5` en la rama `etapa/05-eventos`, desde `main` actualizado tras fusionar el PR de la etapa 4.
-- Antes de empezar, los pendientes de "Antes de la etapa 5" (upcasters de ítems de otro contexto, `correlationId` en los eventos, contador `usos`, contratos con `origen`/`origenId`).
+## Siguiente: etapa 6, Proyección, comparativa e importación
+- Empezar con `/empezar-etapa 6` en la rama `etapa/06-importacion`, desde `main` actualizado tras fusionar el PR de la etapa 5.
+- **OBJETIVO PRIORITARIO (decidido por el usuario el 07/12/2026): protección frente al uso abusivo y a una factura enorme sin darnos cuenta.** Diseñarlo al principio de la etapa, con su ADR, antes de la importación, y pensando en ataques (un token robado, un script o un bucle en el frontend), no solo en el uso normal.
+  - **Situación actual (comprobada el 07/12/2026):** API con 5 rps y ráfaga de 10 para las 12 rutas (stage `$default`, sin `RouteSettings`); `finanzas-datos` con techos de 50 lecturas y 25 escrituras/s; `finanzas-idempotencia`, 25 y 25; concurrencia de Lambda de la cuenta 10, sin reservas; Budgets **solo avisa** (1 $ y 3 $), no corta.
+  - **Carencias:** (1) el límite de la API (5 escrituras/s) ya no encaja con el techo de la tabla: cada alta genera unas 3 escrituras más una por etiqueta (hasta unas 13), y el exceso falla tarde y en silencio en los proyectores (cola de fallidos y resumen desactualizado) en vez de con un 429; (2) no hay límite **por persona**: quien gaste el límite lo gasta para todos; (3) la importación CSV será la mayor ráfaga y no pasa por el límite de la API; (4) nada **corta** el gasto si se dispara, y nada avisa pronto.
+  - **Medidas a decidir:** throttling por ruta (escrituras más estrictas que las lecturas, alineado con los techos de las tablas); cupo por persona en la Lambda (contador con TTL en DynamoDB, como el de las fotos); cupo diario y dosificación de la importación; alarmas de CloudWatch (429 de la API, `ThrottledRequests` de DynamoDB, invocaciones y errores de Lambda, colas de fallidos); Cost Anomaly Detection; una acción de Budgets que corte (p. ej. `Deny` a los roles de las Lambdas o throttling a 0) a partir de cierto gasto, valorando que apaga la app entera.
+  - **Comprobar antes de decidir (no está verificado):** si API Gateway y CloudFront cobran las peticiones rechazadas (401 del autorizador JWT, 429); el coste de ingesta de CloudWatch Logs en un ataque (logs de acceso y de las Lambdas); qué otros servicios crecen sin techo (S3, EventBridge, SQS).
+- Antes de diseñar la importación: los IDs deterministas reutilizados tras un borrado (ADR 0017, "Limitación conocida") y el contador `usos` (ADR 0018). Valorar la reconciliación de informes (revisión de arquitectura de la etapa 5, B1).

@@ -1,0 +1,41 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LeerSoloElStreamDeLaTabla",
+      "Effect": "Allow",
+      "Action": ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator"],
+      "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-datos/stream/*"
+    },
+    {
+      "Sid": "ListStreamsNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": "dynamodb:ListStreams",
+      "Resource": "*"
+    },
+    {
+      "Sid": "PublicarSoloEnElBusDelProyecto",
+      "Effect": "Allow",
+      "Action": "events:PutEvents",
+      "Resource": "arn:aws:events:eu-south-2:211107604348:event-bus/finanzas-eventos"
+    },
+    {
+      "Sid": "FallidosDelMapeoASuCola",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:eu-south-2:211107604348:finanzas-publicador-fallidos"
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:eu-south-2:211107604348:log-group:/aws/lambda/finanzas-publicador-eventos:*"
+    },
+    {
+      "Sid": "XRayNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": ["xray:PutTraceSegments", "xray:PutTelemetryRecords"],
+      "Resource": "*"
+    }
+  ]
+}

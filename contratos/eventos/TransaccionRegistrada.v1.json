@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:eventos:TransaccionRegistrada:v1",
+  "title": "TransaccionRegistrada v1",
+  "description": "Se ha creado una transacción: INSERT de un ítem TX#. También llega al mover una transacción a otra fecha, con la fecha nueva (ADR 0002). Describe el evento tal como lo recibe un consumidor de EventBridge: los demás campos de la envoltura de EventBridge (id, time, account...) no se fijan. Lo publica finanzas-publicador-eventos con el traductor de transacciones (ADR 0015).",
+  "type": "object",
+  "required": [
+    "source",
+    "detail-type",
+    "detail"
+  ],
+  "properties": {
+    "source": {
+      "const": "finanzas.transacciones"
+    },
+    "detail-type": {
+      "const": "TransaccionRegistrada"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Envoltura"
+        }
+      ],
+      "required": [
+        "transaccion"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "transaccion": {
+          "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Transaccion"
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -1,7 +1,7 @@
 """Mes: un mes del calendario ("2026-12"), sin día ni zona horaria. Objeto de valor inmutable.
 
-Es una pieza de calendario, no de negocio: la usan las transacciones (listado del mes) y la
-usarán los informes (`SUMMARY#<YYYY-MM>`).
+Es una pieza de calendario, no de negocio: la usan las transacciones (listado del mes) y los
+informes (`SUMMARY#<YYYY-MM>`, evolución).
 """
 
 from __future__ import annotations
@@ -40,6 +40,11 @@ class Mes:
 
     def contiene(self, fecha: date) -> bool:
         return (fecha.year, fecha.month) == (self.anio, self.numero)
+
+    def desplazar(self, meses: int) -> Mes:
+        """El mes `meses` después (o antes, si es negativo): 2026-12 + 1 = 2027-01."""
+        indice = self.anio * 12 + (self.numero - 1) + meses
+        return Mes(indice // 12, indice % 12 + 1)
 
     def __str__(self) -> str:
         return f"{self.anio:04d}-{self.numero:02d}"

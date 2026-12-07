@@ -277,7 +277,8 @@ def _app() -> APIGatewayHttpResolver:
         botocore=botocore.__version__,
         powertools=powertools_version,
     )
-    return crear_app(Dependencias.desde_entorno())
+    # El correlation_id de cada petición se guarda en los ítems (ADR 0015).
+    return crear_app(Dependencias.desde_entorno(correlacion=logger.get_correlation_id))
 
 
 @logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP)

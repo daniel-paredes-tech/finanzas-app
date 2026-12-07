@@ -9,6 +9,7 @@ import type { components } from "../api/esquema";
 
 type Plantilla = components["schemas"]["Plantilla"];
 type Transaccion = components["schemas"]["Transaccion"];
+type ResumenDelMes = components["schemas"]["ResumenDelMes"];
 
 export interface PeticionRegistrada {
   metodo: string;
@@ -31,6 +32,8 @@ function problema(status: number, codigo: string, errores?: { campo: string; men
 export class ApiFalsa {
   plantillas: Plantilla[] = [];
   transacciones: Transaccion[] = [];
+  /** Los resúmenes calculados, por mes (en la API real los calcula informes con los eventos). */
+  resumenes = new Map<string, ResumenDelMes>();
   peticiones: PeticionRegistrada[] = [];
   /** Respuestas preparadas para la siguiente petición que coincida: un fallo de red o una respuesta. */
   private preparadas: { metodo: string; ruta: RegExp; respuesta: "fallo-de-red" | (() => Response) }[] = [];
@@ -86,6 +89,37 @@ export class ApiFalsa {
     const partes = url.pathname.split("/").filter(Boolean); // ["v1", "transacciones", fecha, id]
     if (partes[1] === "plantillas") return this.plantillasRuta(p, partes[2], texto);
     if (partes[1] === "transacciones") return this.transaccionesRuta(p, url, partes[2], partes[3], texto);
+    if (partes[1] === "informes" && p.metodo === "GET") return this.informesRuta(url, partes[2]);
+    return problema(404, "no-encontrada");
+  }
+
+  /** Como la API: un mes sin resumen es todo cero; la evolución, de más antiguo a más reciente. */
+  private informesRuta(url: URL, recurso?: string): Response {
+    const resumen = (mes: string): ResumenDelMes =>
+      this.resumenes.get(mes) ?? {
+        mes,
+        ingresos: 0,
+        gastos: 0,
+        fijos: 0,
+        variables: 0,
+        porCategoria: {},
+        porMetodoPago: {},
+        tasaAhorroPuntosBasicos: null,
+        numTransacciones: 0,
+        recalculadoEn: null,
+      };
+    if (recurso === "resumen") return json(200, resumen(url.searchParams.get("mes") ?? ""));
+    if (recurso === "evolucion") {
+      const [anio, numero] = (url.searchParams.get("hasta") ?? "").split("-").map(Number);
+      const cuantos = Number(url.searchParams.get("meses") ?? "6");
+      const meses = Array.from({ length: cuantos }, (_, i) => {
+        const fecha = new Date(anio ?? 0, (numero ?? 1) - 1 - (cuantos - 1 - i), 1);
+        const mes = `${String(fecha.getFullYear())}-${String(fecha.getMonth() + 1).padStart(2, "0")}`;
+        const { ingresos, gastos, tasaAhorroPuntosBasicos } = resumen(mes);
+        return { mes, ingresos, gastos, tasaAhorroPuntosBasicos };
+      });
+      return json(200, { meses });
+    }
     return problema(404, "no-encontrada");
   }
 

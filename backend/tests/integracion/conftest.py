@@ -1,14 +1,23 @@
-"""Fixtures de integración: DynamoDB simulado con moto, sin tocar nunca la cuenta real."""
+"""Fixtures de integración: DynamoDB, EventBridge y SQS simulados con moto, sin tocar nunca la
+cuenta real."""
 
-from collections.abc import Iterator
+import json
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from typing import Any
 
 import boto3
 import pytest
 from moto import mock_aws
 from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_dynamodb.service_resource import Table
+from mypy_boto3_events.client import EventBridgeClient
 
 REGION = "eu-south-2"
+BUS = "finanzas-eventos-test"
+
+LeerPublicados = Callable[[], list[dict[str, Any]]]
+LeerStream = Callable[[], dict[str, Any]]
 
 
 @pytest.fixture(autouse=True)
@@ -72,3 +81,69 @@ def tabla_idempotencia(tabla_datos: Table) -> Table:
         AttributeDefinitions=[{"AttributeName": "id", "AttributeType": "S"}],
         BillingMode="PAY_PER_REQUEST",
     )
+
+
+@pytest.fixture
+def cliente_eventos(tabla_datos: Table) -> EventBridgeClient:
+    """El bus de eventos. Depende de `tabla_datos` para vivir dentro del mismo `mock_aws`."""
+    eventos = boto3.client("events", region_name=REGION)
+    eventos.create_event_bus(Name=BUS)
+    return eventos
+
+
+@pytest.fixture
+def leer_publicados(cliente_eventos: EventBridgeClient) -> LeerPublicados:
+    """Una cola SQS recibe todo lo que llega al bus con `source` finanzas.*; esto lo lee."""
+    sqs = boto3.client("sqs", region_name=REGION)
+    url = sqs.create_queue(QueueName="copia-del-bus")["QueueUrl"]
+    arn = sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])["Attributes"][
+        "QueueArn"
+    ]
+    cliente_eventos.put_rule(
+        Name="todo-a-sqs",
+        EventBusName=BUS,
+        EventPattern=json.dumps({"source": [{"prefix": "finanzas."}]}),
+    )
+    cliente_eventos.put_targets(
+        Rule="todo-a-sqs", EventBusName=BUS, Targets=[{"Id": "sqs", "Arn": arn}]
+    )
+
+    def leer() -> list[dict[str, Any]]:
+        mensajes: list[dict[str, Any]] = []
+        while True:
+            respuesta = sqs.receive_message(QueueUrl=url, MaxNumberOfMessages=10)
+            lote = respuesta.get("Messages", [])
+            if not lote:
+                return mensajes
+            for mensaje in lote:
+                mensajes.append(json.loads(mensaje["Body"]))
+                sqs.delete_message(QueueUrl=url, ReceiptHandle=mensaje["ReceiptHandle"])
+
+    return leer
+
+
+@pytest.fixture
+def leer_stream(tabla_datos: Table) -> LeerStream:
+    """Los registros nuevos del stream de la tabla, en el formato del evento que entrega Lambda."""
+    streams = boto3.client("dynamodbstreams", region_name=REGION)
+    arn = tabla_datos.latest_stream_arn
+    shard = streams.describe_stream(StreamArn=arn)["StreamDescription"]["Shards"][0]["ShardId"]
+    iterador = streams.get_shard_iterator(
+        StreamArn=arn, ShardId=shard, ShardIteratorType="TRIM_HORIZON"
+    )["ShardIterator"]
+
+    def leer() -> dict[str, Any]:
+        nonlocal iterador
+        respuesta = streams.get_records(ShardIterator=iterador)
+        iterador = respuesta["NextShardIterator"]
+        registros = []
+        for registro in respuesta["Records"]:
+            # boto3 convierte la marca de tiempo en datetime; Lambda la entrega en segundos.
+            instante = registro["dynamodb"].get("ApproximateCreationDateTime")
+            if not isinstance(instante, datetime):
+                instante = datetime(2026, 12, 3, 10, 0, tzinfo=UTC)
+            registro["dynamodb"]["ApproximateCreationDateTime"] = instante.timestamp()
+            registros.append(registro)
+        return {"Records": registros}
+
+    return leer

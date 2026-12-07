@@ -290,3 +290,209 @@ button.enlace {
   justify-self: start;
   padding-inline: 0;
 }
+
+/* --- Informes (pantalla Resumen, ADR 0017) -------------------------------------------------
+   Colores de las series: paleta de referencia de la skill de dataviz, validada con su script en
+   los dos modos (CVD ΔE 26,6 en claro y 27,5 en oscuro). El naranja claro queda por debajo de
+   3:1 sobre blanco: por eso hay leyenda y tabla con todos los valores. El texto nunca lleva el
+   color de una serie. */
+:root {
+  --serie-ingresos: light-dark(#257de0, #338ced);
+  --serie-gastos: light-dark(#f47230, #e76624);
+  --texto-secundario: light-dark(#5c5c66, #a0a0aa);
+  --rejilla: light-dark(#e4e4ea, #2c2c34);
+}
+
+.informe.recargando {
+  opacity: 0.6;
+}
+
+.cifra-principal {
+  margin-block: 1rem;
+}
+
+.cifra-principal p {
+  margin: 0;
+}
+
+.cifra-etiqueta,
+.cifras dt {
+  color: var(--texto-secundario);
+}
+
+.cifra-valor {
+  font-size: 3rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.cifras div {
+  background: var(--suave);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.cifras dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.barras {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.barras li {
+  display: grid;
+  /* minmax(0, 1fr): un <svg> al 100 % tiene un ancho mínimo propio (300 px) y, con 1fr a
+     secas, la rejilla no lo deja encoger y la página se sale del móvil. */
+  grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.barras-pista {
+  display: block;
+  min-inline-size: 0;
+}
+
+.barras-valor {
+  font-variant-numeric: tabular-nums;
+}
+
+.barra {
+  fill: var(--serie-ingresos);
+}
+
+.grafico {
+  margin: 0 0 1rem;
+}
+
+.grafico svg {
+  inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+}
+
+.leyenda {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  display: flex;
+  gap: 1rem;
+}
+
+.leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.serie-ingresos {
+  fill: var(--serie-ingresos);
+}
+
+.serie-gastos {
+  fill: var(--serie-gastos);
+}
+
+.rejilla {
+  stroke: var(--rejilla);
+  stroke-width: 1;
+}
+
+.referencia {
+  stroke: var(--texto-secundario);
+  stroke-width: 1;
+}
+
+.eje {
+  fill: var(--texto-secundario);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.valor {
+  fill: var(--texto);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.linea-tasa {
+  fill: none;
+  stroke: var(--serie-ingresos);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.punto-tasa {
+  fill: var(--serie-ingresos);
+  stroke: var(--fondo);
+  stroke-width: 2;
+}
+
+/* La zona de cada mes es el área de ayuda y de foco: más grande que la marca. */
+.grupo-mes .zona {
+  fill: transparent;
+}
+
+.grupo-mes:hover .zona,
+.grupo-mes:focus-visible .zona {
+  fill: var(--suave);
+}
+
+.grupo-mes:focus-visible {
+  outline: none;
+}
+
+/* La tabla se desplaza dentro de su caja: nunca ensancha la página en un móvil. */
+.tabla-datos {
+  overflow-x: auto;
+}
+
+.tabla-datos th[scope="row"] {
+  white-space: nowrap;
+}
+
+.tabla-datos table {
+  border-collapse: collapse;
+  inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabla-datos th,
+.tabla-datos td {
+  text-align: end;
+  padding: 0.25rem 0.375rem;
+  border-block-end: 1px solid var(--rejilla);
+}
+
+.tabla-datos th[scope="row"],
+.tabla-datos th[scope="col"]:first-child {
+  text-align: start;
+}
+
+@media (forced-colors: active) {
+  .serie-ingresos,
+  .barra,
+  .punto-tasa {
+    fill: CanvasText;
+  }
+  .serie-gastos {
+    fill: GrayText;
+  }
+  .linea-tasa {
+    stroke: CanvasText;
+  }
+}

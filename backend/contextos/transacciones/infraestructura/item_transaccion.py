@@ -7,7 +7,11 @@ Formato del ítem (schemaVersion 1):
     PK = USER#<usuario>, SK = TX#<YYYY-MM-DD>#<id>
     tipoEntidad, schemaVersion, version, creadoEn, actualizadoEn
     id, fecha, tipo, importeCentimos, moneda, categoria, metodoPago, etiquetas, origen
-    naturalezaGasto, nota y origenId solo si tienen valor (un atributo ausente no ocupa nada)
+    naturalezaGasto, nota, origenId y correlationId solo si tienen valor (un atributo
+    ausente no ocupa nada)
+
+correlationId (ADR 0015) tampoco sube schemaVersion: es opcional, lo pone el repositorio con el
+de la petición que escribe y solo lo lee el publicador de eventos.
 
 origenId (ADR 0005) se añadió sin subir schemaVersion: es opcional, y un ítem anterior sin él
 ya significa "sin valor", que es lo correcto para las transacciones MANUAL que había.
@@ -55,9 +59,16 @@ def prefijo_sk_del_mes(mes: Mes) -> str:
 
 
 def a_item(
-    usuario_id: str, transaccion: Transaccion, cadena: CadenaDeUpcasters = CADENA
+    usuario_id: str,
+    transaccion: Transaccion,
+    cadena: CadenaDeUpcasters = CADENA,
+    correlation_id: str | None = None,
 ) -> dict[str, Any]:
-    """El ítem completo, siempre en la versión actual de la cadena."""
+    """El ítem completo, siempre en la versión actual de la cadena.
+
+    `correlation_id` es el de la petición que escribe (ADR 0015): no es de la transacción, sino
+    del ítem, y solo lo lee el publicador de eventos. Por eso no está en la entidad.
+    """
     datos = transaccion.datos
     item: dict[str, Any] = {
         "PK": pk(usuario_id),
@@ -83,6 +94,8 @@ def a_item(
         item["nota"] = datos.nota
     if transaccion.origen_id is not None:
         item["origenId"] = transaccion.origen_id
+    if correlation_id:
+        item["correlationId"] = correlation_id
     return item
 
 

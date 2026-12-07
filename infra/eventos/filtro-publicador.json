@@ -1,0 +1,6 @@
+{
+  "Filters": [
+    { "Pattern": "{\"dynamodb\":{\"NewImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\"]}}}}" },
+    { "Pattern": "{\"dynamodb\":{\"OldImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\"]}}}}" }
+  ]
+}

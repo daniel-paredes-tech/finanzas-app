@@ -1,5 +1,5 @@
 // La aplicación: sin sesión, la pantalla de entrada; con sesión, Inicio (registro y lista del
-// mes), Plantillas y Mi cuenta.
+// mes), Resumen, Plantillas y Mi cuenta.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -8,15 +8,17 @@ import { PantallaCuenta } from "./autenticacion/PantallaCuenta";
 import { PantallaEntrada } from "./autenticacion/PantallaEntrada";
 import type { ServicioAuth, Usuario } from "./autenticacion/servicio";
 import { mesLocal } from "./fechas";
+import { PantallaResumen } from "./informes/PantallaResumen";
 import { ListaDelMes } from "./lista/ListaDelMes";
 import { PantallaPlantillas } from "./plantillas/PantallaPlantillas";
 import { PantallaRegistro } from "./registro/PantallaRegistro";
 
 type Sesion = { estado: "comprobando" } | { estado: "fuera" } | { estado: "dentro"; usuario: Usuario };
-type Vista = "inicio" | "plantillas" | "cuenta";
+type Vista = "inicio" | "resumen" | "plantillas" | "cuenta";
 
 const VISTAS: readonly { vista: Vista; nombre: string }[] = [
   { vista: "inicio", nombre: "Inicio" },
+  { vista: "resumen", nombre: "Resumen" },
   { vista: "plantillas", nombre: "Plantillas" },
   { vista: "cuenta", nombre: "Mi cuenta" },
 ];
@@ -84,6 +86,7 @@ export function App({ servicio, cliente, hoy = () => new Date() }: Props) {
             lista={(version) => <ListaDelMes cliente={cliente} mesInicial={mesLocal(hoy())} version={version} />}
           />
         )}
+        {vista === "resumen" && <PantallaResumen cliente={cliente} mesInicial={mesLocal(hoy())} />}
         {vista === "plantillas" && <PantallaPlantillas cliente={cliente} />}
         {vista === "cuenta" && <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />}
       </main>

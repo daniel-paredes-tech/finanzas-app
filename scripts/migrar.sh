@@ -5,6 +5,10 @@
 #   scripts/migrar.sh --simular   solo las lista
 #
 # Variables: TABLA_DATOS (por defecto, finanzas-datos).
+#   CUENTA_AWS_ESPERADA: el ID de la cuenta del proyecto. Defínela en tu terminal (p. ej. en
+#   ~/.zshrc), **nunca** en el repositorio: si la sesión es de otra cuenta, no se hace nada.
+#
+# Antes de aplicar, lista las pendientes y pide confirmación [s/N] (solo "s" sigue).
 set -euo pipefail
 
 # Siempre el perfil del proyecto. El guardián exige --profile finanzas en cada comando aws,

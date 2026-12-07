@@ -44,6 +44,11 @@ tags:
       Movimientos frecuentes (contexto `plantillas`). Registrar desde una plantilla lo compone
       el cliente: lee la plantilla y llama a `POST /v1/transacciones` con `origen = PLANTILLA`
       (ADR 0005).
+  - name: informes
+    description: |
+      Resumen mensual y evolución (contexto `informes`, ADR 0017). Solo lectura. Se calculan a
+      partir de los eventos de transacciones: tras registrar un gasto, el resumen tarda unos
+      segundos en reflejarlo (`recalculadoEn` dice cuándo se calculó).
 
 paths:
   /v1/transacciones:
@@ -382,6 +387,75 @@ paths:
           $ref: "#/components/responses/VersionDistinta"
         "428":
           $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/informes/resumen:
+    get:
+      tags: [informes]
+      operationId: obtenerResumenDelMes
+      summary: El resumen de un mes (tasa de ahorro, fijos y variables, desgloses).
+      description: |
+        Un mes sin movimientos (o todavía sin calcular) devuelve todo a cero, con
+        `tasaAhorroPuntosBasicos: null` y `recalculadoEn: null`. Nunca 404: el mes existe.
+      parameters:
+        - name: mes
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Mes"
+      responses:
+        "200":
+          description: El resumen del mes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResumenDelMes"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/informes/evolucion:
+    get:
+      tags: [informes]
+      operationId: obtenerEvolucion
+      summary: Ingresos, gastos y tasa de ahorro de los N meses que acaban en `hasta`.
+      description: |
+        Devuelve exactamente `meses` elementos, del más antiguo al más reciente, también los
+        meses sin datos (a cero). `hasta` es obligatorio: el servidor no sabe en qué mes está
+        la persona según su hora local; el cliente sí (ADR 0017).
+      parameters:
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Mes"
+        - name: meses
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 24
+            default: 6
+      responses:
+        "200":
+          description: Los meses pedidos, en orden.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Evolucion"
+        "400":
+          $ref: "#/components/responses/Validacion"
         "401":
           $ref: "#/components/responses/NoAutenticado"
         "429":
@@ -851,6 +925,96 @@ components:
         truncado:
           type: boolean
           description: '`true` si el mes tiene más de 500 transacciones y faltan las más antiguas.'
+
+    # --- Informes (ADR 0017) ---------------------------------------------------------
+    Centimos:
+      type: integer
+      minimum: 0
+      description: Una suma de importes, en céntimos. Puede pasar del máximo de un importe.
+    TasaAhorro:
+      description: |
+        `(ingresos − gastos) / ingresos` en **puntos básicos** enteros (10000 = 100 %, 2550 =
+        25,5 %), redondeada al más cercano. Negativa si se gasta más de lo que entra. `null` sin
+        ingresos (no se divide entre cero).
+      oneOf:
+        - type: integer
+        - type: "null"
+    Desglose:
+      type: object
+      description: |
+        Céntimos por código (categoría o método de pago). Solo aparecen los que suman algo.
+        Las claves son las de las listas de transacciones, pero el cliente debe tolerar una que
+        no conozca (informes no copia los catálogos, ADR 0017).
+      propertyNames:
+        pattern: "^[A-Z][A-Z_]{0,39}$"
+      additionalProperties:
+        type: integer
+        minimum: 1
+    ResumenDelMes:
+      type: object
+      additionalProperties: false
+      required:
+        - mes
+        - ingresos
+        - gastos
+        - fijos
+        - variables
+        - porCategoria
+        - porMetodoPago
+        - tasaAhorroPuntosBasicos
+        - numTransacciones
+        - recalculadoEn
+      properties:
+        mes:
+          $ref: "#/components/schemas/Mes"
+        ingresos:
+          $ref: "#/components/schemas/Centimos"
+        gastos:
+          $ref: "#/components/schemas/Centimos"
+        fijos:
+          $ref: "#/components/schemas/Centimos"
+        variables:
+          $ref: "#/components/schemas/Centimos"
+        porCategoria:
+          $ref: "#/components/schemas/Desglose"
+        porMetodoPago:
+          allOf:
+            - $ref: "#/components/schemas/Desglose"
+          description: Solo los gastos ("¿cómo pago?").
+        tasaAhorroPuntosBasicos:
+          $ref: "#/components/schemas/TasaAhorro"
+        numTransacciones:
+          type: integer
+          minimum: 0
+        recalculadoEn:
+          description: Cuándo se calculó. `null` si el mes aún no tiene resumen.
+          oneOf:
+            - $ref: "#/components/schemas/Instante"
+            - type: "null"
+    MesDeLaEvolucion:
+      type: object
+      additionalProperties: false
+      required: [mes, ingresos, gastos, tasaAhorroPuntosBasicos]
+      properties:
+        mes:
+          $ref: "#/components/schemas/Mes"
+        ingresos:
+          $ref: "#/components/schemas/Centimos"
+        gastos:
+          $ref: "#/components/schemas/Centimos"
+        tasaAhorroPuntosBasicos:
+          $ref: "#/components/schemas/TasaAhorro"
+    Evolucion:
+      type: object
+      additionalProperties: false
+      required: [meses]
+      properties:
+        meses:
+          type: array
+          minItems: 1
+          maxItems: 24
+          items:
+            $ref: "#/components/schemas/MesDeLaEvolucion"
 
     # --- Plantillas ------------------------------------------------------------------
     CamposPlantilla:

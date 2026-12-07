@@ -279,3 +279,39 @@ def test_origen_id_solo_se_guarda_si_tiene_valor(cliente_dynamodb: DynamoDBClien
     assert "origenId" not in item(ID)
     assert item(otro)["origenId"] == {"S": plantilla}
     assert item(otro)["schemaVersion"] == {"N": "1"}  # atributo opcional nuevo: sin upcaster
+
+
+# --- correlationId (ADR 0015) ------------------------------------------------------------
+
+
+def test_guarda_el_correlation_id_de_la_peticion_en_curso(
+    cliente_dynamodb: DynamoDBClient,
+) -> None:
+    peticiones = iter(["peticion-1", "peticion-2"])
+    repositorio = RepositorioDeTransaccionesDynamoDB(
+        cliente_dynamodb, TABLA, correlacion=lambda: next(peticiones)
+    )
+    original = Transaccion.registrar(ID, datos(), INICIO)
+    repositorio.crear(USUARIO, original)
+    assert item_guardado(cliente_dynamodb)["correlationId"] == "peticion-1"
+
+    editada = original.editar(datos(nota="otra"), INICIO + timedelta(minutes=1))
+    repositorio.guardar_edicion(USUARIO, DIA, editada, 1)
+    assert item_guardado(cliente_dynamodb)["correlationId"] == "peticion-2"
+
+
+def test_sin_correlation_id_no_se_guarda_el_atributo(cliente_dynamodb: DynamoDBClient) -> None:
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+    repositorio.crear(USUARIO, Transaccion.registrar(ID, datos(), INICIO))
+
+    assert "correlationId" not in item_guardado(cliente_dynamodb)
+
+
+def test_el_correlation_id_no_llega_a_la_entidad(cliente_dynamodb: DynamoDBClient) -> None:
+    repositorio = RepositorioDeTransaccionesDynamoDB(
+        cliente_dynamodb, TABLA, correlacion=lambda: "peticion-1"
+    )
+    transaccion = Transaccion.registrar(ID, datos(), INICIO)
+    repositorio.crear(USUARIO, transaccion)
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == transaccion

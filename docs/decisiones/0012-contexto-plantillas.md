@@ -37,7 +37,7 @@ Quedaban por decidir:
    - El listado lee como mucho **40** (`TOPE_DE_LECTURA`), así que las que pasen de 30 se siguen viendo y se pueden borrar. El contrato dice `maxItems: 40`.
    - Si la plantilla que se crea ya existe (un reintento de la número 30), decide el repositorio (reintento o 409 `conflicto`), no el límite.
    - El error del límite no se guarda en la idempotencia: tras borrar una, la misma `Idempotency-Key` funciona.
-4. **Orden:** por `orden` y, a igual orden, por nombre sin distinguir mayúsculas; el `id` desempata. **`usos` no existe todavía**: plantillas no se entera de los registros (ADR 0005). Llega en la etapa 5 con un consumidor de `TransaccionRegistrada` con `origen = PLANTILLA`, deduplicado por `idEvento`.
+4. **Orden:** por `orden` y, a igual orden, por nombre sin distinguir mayúsculas; el `id` desempata. **`usos` no existe todavía**: plantillas no se entera de los registros (ADR 0005). Llega en la etapa 6 con un consumidor de `TransaccionRegistrada` y `TransaccionEliminada` con `origen = PLANTILLA` (ADR 0018, que sustituye la deduplicación por `idEvento` por marcas con `versionTx` y un contador recalculado).
 5. **Lo demás, igual que transacciones** (ADR 0008 y 0009):
    - `id` UUID v4 del cliente con `attribute_not_exists(PK)`.
    - `Idempotency-Key` en el `POST`, con el prefijo fijo `plantillas-api.crear` y 24 h.
@@ -56,6 +56,6 @@ Quedaban por decidir:
 
 ## Consecuencias
 - Hay **tres copias** de las mismas listas: transacciones, plantillas y `openapi.yaml`. Añadir una categoría obliga a tocar las tres, y los tests lo exigen.
-- `docs/modelo-datos.md` refleja los atributos reales de `TEMPLATE#`. `usos` se añadirá en la etapa 5 con un upcaster que lo ponga a 0.
+- `docs/modelo-datos.md` refleja los atributos reales de `TEMPLATE#`. ~~`usos` se añadirá en la etapa 5 con un upcaster que lo ponga a 0.~~ **Superado por el ADR 0018** (2026-12-06): `usos` va en un ítem aparte (`CONTEOUSOS#`), recalculado, y el `TEMPLATE#` no cambia.
 - **ADR 0005 garantizado por el código, no por IAM** (revisión de seguridad de la etapa 4, R6): `LeadingKeys` solo limita la PK, así que el rol de plantillas podría escribir un `TX#` bajo `USER#*`. Un test de integración (`test_solo_escribe_items_template`) comprueba que el repositorio solo deja ítems `TEMPLATE#`.
 - La Lambda `finanzas-plantillas-api` (etapa 4, paso 4) necesita su rol con `LeadingKeys` `USER#*` en `finanzas-datos` y `plantillas-api.*` en `finanzas-idempotencia`.

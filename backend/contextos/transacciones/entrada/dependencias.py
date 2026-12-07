@@ -7,6 +7,7 @@ inyectan en los casos de uso. La configuración llega por variables de entorno (
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -52,19 +53,28 @@ class Dependencias:
     config_idempotencia: IdempotencyConfig
 
     @classmethod
-    def desde_entorno(cls) -> Dependencias:
+    def desde_entorno(cls, correlacion: Callable[[], str | None]) -> Dependencias:
         # Sin region_name: en Lambda, boto3 toma la región del entorno (AWS_REGION).
         return cls.con_cliente(
             boto3.client("dynamodb"),
             tabla_datos=_variable("TABLA_DATOS"),
             tabla_idempotencia=_variable("TABLA_IDEMPOTENCIA"),
+            correlacion=correlacion,
         )
 
     @classmethod
     def con_cliente(
-        cls, cliente: DynamoDBClient, tabla_datos: str, tabla_idempotencia: str
+        cls,
+        cliente: DynamoDBClient,
+        tabla_datos: str,
+        tabla_idempotencia: str,
+        correlacion: Callable[[], str | None] = lambda: None,
     ) -> Dependencias:
-        repositorio = RepositorioDeTransaccionesDynamoDB(cliente, tabla_datos)
+        """`correlacion`: el `correlation_id` de la petición en curso, que el repositorio guarda
+        en cada ítem para el publicador de eventos (ADR 0015)."""
+        repositorio = RepositorioDeTransaccionesDynamoDB(
+            cliente, tabla_datos, correlacion=correlacion
+        )
         return cls(
             registrar=RegistrarTransaccion(repositorio, ahora_utc),
             obtener=ObtenerTransaccion(repositorio),
