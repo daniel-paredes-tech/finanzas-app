@@ -1,5 +1,5 @@
 // La aplicación: sin sesión, la pantalla de entrada; con sesión, Inicio (registro y lista del
-// mes), Resumen, Plantillas y Mi cuenta.
+// mes), Resumen, Presupuestos, Plantillas, Recurrentes, Importar y Mi cuenta.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -12,15 +12,19 @@ import { PantallaImportar } from "./importacion/PantallaImportar";
 import { PantallaResumen } from "./informes/PantallaResumen";
 import { ListaDelMes } from "./lista/ListaDelMes";
 import { PantallaPlantillas } from "./plantillas/PantallaPlantillas";
+import { PantallaPresupuestos } from "./presupuestos/PantallaPresupuestos";
+import { PantallaRecurrentes } from "./recurrentes/PantallaRecurrentes";
 import { PantallaRegistro } from "./registro/PantallaRegistro";
 
 type Sesion = { estado: "comprobando" } | { estado: "fuera" } | { estado: "dentro"; usuario: Usuario };
-type Vista = "inicio" | "resumen" | "plantillas" | "importar" | "cuenta";
+type Vista = "inicio" | "resumen" | "presupuestos" | "plantillas" | "recurrentes" | "importar" | "cuenta";
 
 const VISTAS: readonly { vista: Vista; nombre: string }[] = [
   { vista: "inicio", nombre: "Inicio" },
   { vista: "resumen", nombre: "Resumen" },
+  { vista: "presupuestos", nombre: "Presupuestos" },
   { vista: "plantillas", nombre: "Plantillas" },
+  { vista: "recurrentes", nombre: "Recurrentes" },
   { vista: "importar", nombre: "Importar" },
   { vista: "cuenta", nombre: "Mi cuenta" },
 ];
@@ -89,7 +93,9 @@ export function App({ servicio, cliente, hoy = () => new Date() }: Props) {
           />
         )}
         {vista === "resumen" && <PantallaResumen cliente={cliente} mesInicial={mesLocal(hoy())} hoy={fechaLocal(hoy())} />}
+        {vista === "presupuestos" && <PantallaPresupuestos cliente={cliente} mes={mesLocal(hoy())} />}
         {vista === "plantillas" && <PantallaPlantillas cliente={cliente} />}
+        {vista === "recurrentes" && <PantallaRecurrentes cliente={cliente} mes={mesLocal(hoy())} />}
         {vista === "importar" && <PantallaImportar cliente={cliente} />}
         {vista === "cuenta" && <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />}
       </main>

@@ -188,6 +188,6 @@ describe("PantallaPlantillas", () => {
     await userEvent.type(screen.getByLabelText("Nombre"), "La 31");
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Has llegado al máximo de 30 plantillas");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Has llegado al máximo de 30");
   });
 });

@@ -12,6 +12,8 @@ type Transaccion = components["schemas"]["Transaccion"];
 type ResumenDelMes = components["schemas"]["ResumenDelMes"];
 type Proyeccion = components["schemas"]["Proyeccion"];
 type Importacion = components["schemas"]["Importacion"];
+type Presupuesto = components["schemas"]["Presupuesto"];
+type Recurrente = components["schemas"]["Recurrente"];
 
 /** La "S3" falsa a la que se suben los CSV (ADR 0020). */
 export const URL_DE_SUBIDA = "https://subida.ejemplo/";
@@ -44,6 +46,9 @@ function problema(status: number, codigo: string, errores?: { campo: string; men
 
 export class ApiFalsa {
   plantillas: Plantilla[] = [];
+  /** Presupuestos por categoría (ADR 0022) y recurrentes (ADR 0023). */
+  presupuestos: Presupuesto[] = [];
+  recurrentes: Recurrente[] = [];
   transacciones: Transaccion[] = [];
   /** Los resúmenes calculados, por mes (en la API real los calcula informes con los eventos). */
   resumenes = new Map<string, ResumenDelMes>();
@@ -121,6 +126,8 @@ export class ApiFalsa {
     if (partes[1] === "transacciones") return this.transaccionesRuta(p, url, partes[2], partes[3], texto);
     if (partes[1] === "informes" && p.metodo === "GET") return this.informesRuta(url, partes[2]);
     if (partes[1] === "importaciones") return this.importacionesRuta(p, partes[2], texto);
+    if (partes[1] === "presupuestos") return this.presupuestosRuta(p, partes[2]);
+    if (partes[1] === "recurrentes") return this.recurrentesRuta(p, partes[2], texto);
     return problema(404, "no-encontrada");
   }
 
@@ -302,6 +309,96 @@ export class ApiFalsa {
     const editada = this.aPlantilla(actual.id, p.cuerpo as components["schemas"]["DatosPlantilla"], actual.version + 1);
     this.plantillas = this.plantillas.map((x) => (x === actual ? editada : x));
     return json(200, editada);
+  }
+
+  /** Como la API (ADR 0022): PUT crea con If-None-Match: * o cambia con If-Match. */
+  private presupuestosRuta(p: PeticionRegistrada, categoria?: string): Response {
+    if (p.metodo === "GET" && categoria === undefined) {
+      const ordenados = [...this.presupuestos].sort((a, b) => a.categoria.localeCompare(b.categoria));
+      return json(200, { presupuestos: ordenados });
+    }
+    const actual = this.presupuestos.find((x) => x.categoria === categoria);
+    if (p.metodo === "GET") return actual ? json(200, actual) : problema(404, "no-encontrada");
+    if (p.metodo === "PUT") {
+      const { limiteMensualCentimos } = p.cuerpo as { limiteMensualCentimos: number };
+      const ifNoneMatch = p.cabeceras.get("if-none-match");
+      const ifMatch = p.cabeceras.get("if-match");
+      if (ifNoneMatch !== null && ifMatch !== null) return problema(400, "validacion");
+      if (ifNoneMatch === "*") {
+        if (actual) return problema(412, "version-distinta");
+        const creado: Presupuesto = {
+          categoria: categoria as Presupuesto["categoria"],
+          limiteMensualCentimos,
+          version: 1,
+          creadoEn: AHORA,
+          actualizadoEn: AHORA,
+        };
+        this.presupuestos.push(creado);
+        return json(201, creado);
+      }
+      if (ifMatch === null) return problema(428, "falta-if-match");
+      if (!actual) return problema(404, "no-encontrada");
+      if (ifMatch !== `"${String(actual.version)}"`) return problema(412, "version-distinta");
+      const cambiado = { ...actual, limiteMensualCentimos, version: actual.version + 1 };
+      this.presupuestos = this.presupuestos.map((x) => (x === actual ? cambiado : x));
+      return json(200, cambiado);
+    }
+    if (!actual) return problema(404, "no-encontrada");
+    if (p.cabeceras.get("if-match") !== `"${String(actual.version)}"`) return problema(412, "version-distinta");
+    this.presupuestos = this.presupuestos.filter((x) => x !== actual);
+    return new Response(null, { status: 204 });
+  }
+
+  private recurrentesRuta(p: PeticionRegistrada, id?: string, texto = ""): Response {
+    if (p.metodo === "GET" && id === undefined) {
+      const ordenados = [...this.recurrentes].sort((a, b) => a.diaDelMes - b.diaDelMes || a.nombre.localeCompare(b.nombre));
+      return json(200, { recurrentes: ordenados });
+    }
+    if (p.metodo === "POST") {
+      return this.conIdempotencia(p, texto, () => {
+        const nuevo = p.cuerpo as components["schemas"]["RecurrenteNuevo"];
+        if (this.recurrentes.length >= 30) return problema(409, "limite-alcanzado");
+        if (this.recurrentes.some((x) => x.id === nuevo.id)) return problema(409, "conflicto");
+        const creado = this.aRecurrente(nuevo.id, nuevo, 1, null);
+        this.recurrentes.push(creado);
+        return creado;
+      });
+    }
+    const actual = this.recurrentes.find((x) => x.id === id);
+    if (!actual) return problema(404, "no-encontrada");
+    if (p.metodo === "GET") return json(200, actual);
+    if (p.cabeceras.get("if-match") !== `"${String(actual.version)}"`) return problema(412, "version-distinta");
+    if (p.metodo === "DELETE") {
+      this.recurrentes = this.recurrentes.filter((x) => x !== actual);
+      return new Response(null, { status: 204 });
+    }
+    const datos = p.cuerpo as components["schemas"]["DatosRecurrente"];
+    const editado = this.aRecurrente(actual.id, datos, actual.version + 1, actual.ultimoMesGenerado);
+    this.recurrentes = this.recurrentes.map((x) => (x === actual ? editado : x));
+    return json(200, editado);
+  }
+
+  private aRecurrente(
+    id: string,
+    datos: components["schemas"]["DatosRecurrente"],
+    version: number,
+    ultimoMesGenerado: string | null,
+  ): Recurrente {
+    return {
+      id,
+      nombre: datos.nombre.trim(),
+      tipo: datos.tipo,
+      importeCentimos: datos.importeCentimos,
+      categoria: datos.categoria,
+      metodoPago: datos.metodoPago,
+      naturalezaGasto: datos.naturalezaGasto ?? null,
+      diaDelMes: datos.diaDelMes,
+      activo: datos.activo,
+      ultimoMesGenerado,
+      version,
+      creadoEn: AHORA,
+      actualizadoEn: AHORA,
+    };
   }
 
   private aPlantilla(id: string, datos: components["schemas"]["DatosPlantilla"], version: number): Plantilla {

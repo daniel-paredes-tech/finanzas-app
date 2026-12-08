@@ -82,6 +82,7 @@ button:disabled {
 
 .cabecera nav {
   display: flex;
+  flex-wrap: wrap; /* 8 botones: en el móvil pasan a una segunda línea */
   gap: 0.5rem;
 }
 
@@ -517,4 +518,50 @@ button.enlace {
   .linea-tasa {
     stroke: CanvasText;
   }
+}
+
+/* Recurrentes (ADR 0023): uno en pausa se ve atenuado, sin perder contraste en el texto. */
+.movimientos .en-pausa {
+  opacity: 0.7;
+}
+
+/* Presupuestos (ADR 0022): categoría, medidor de lo gastado y cifras en texto. El <meter> solo
+   cambia de ancho (Modern Web Guidance: estilos que quitan el aspecto nativo exigen rehacerlo
+   entero); sus colores los pone el navegador según low, high y optimum. */
+.presupuestos {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.presupuestos li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--suave);
+}
+
+.presupuestos .categoria {
+  font-weight: 600;
+}
+
+.presupuestos meter {
+  inline-size: 100%;
+}
+
+.presupuestos .detalle {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.formulario-limite,
+.nuevo-presupuesto {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.nuevo-presupuesto {
+  margin-block-start: 1rem;
 }
