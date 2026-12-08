@@ -24,6 +24,7 @@ for herramienta in curl jq uuidgen openssl aws; do
   command -v "$herramienta" >/dev/null || { echo "Falta $herramienta." >&2; exit 1; }
 done
 T="$(mktemp -d)"
+PYTHON="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/backend/.venv/bin/python"
 fallos=0
 TOKEN_A=""
 ID_TOKEN_A=""
@@ -68,6 +69,39 @@ limpiar_informes() { # <sub de A>
   done
   restantes="$(aws dynamodb query --table-name finanzas-datos --key-condition-expression "PK = :pk" --expression-attribute-values "$pk" --consistent-read --select COUNT --profile finanzas --query Count --output text)"
   echo "  (limpieza: ítems de prueba-a que quedan en la tabla: $restantes)"
+}
+
+# vaciar_particion <sub>: borra toda la partición de un usuario de prueba, hasta que quede vacía.
+# Incluye lo que la API no deja borrar (guardas TXID#, solicitudes SOLICITUDTX#, marcas, copias).
+# Solo se llama con el sub de prueba-a, que es ficticia. Etapa 6; desde la etapa 7, en lib/.
+vaciar_particion() {
+  [ -n "$1" ] || return 0
+  AWS_PROFILE=finanzas "$PYTHON" - "$1" <<'PY'
+import sys, time
+import boto3
+tabla = boto3.resource("dynamodb", region_name="eu-south-2").Table("finanzas-datos")
+pk = f"USER#{sys.argv[1]}"
+for ronda in range(6):
+    claves, inicio = [], None
+    while True:
+        args = {"KeyConditionExpression": "PK = :pk", "ExpressionAttributeValues": {":pk": pk},
+                "ProjectionExpression": "PK, SK", "ConsistentRead": True}
+        if inicio: args["ExclusiveStartKey"] = inicio
+        r = tabla.query(**args)
+        claves += r["Items"]
+        inicio = r.get("LastEvaluatedKey")
+        if not inicio: break
+    if not claves and ronda > 0:
+        print(f"  (limpieza: partición vacía tras {ronda} rondas)")
+        break
+    with tabla.batch_writer() as lote:
+        for n, clave in enumerate(claves):
+            lote.delete_item(Key=clave)
+            if n % 20 == 19: time.sleep(1)  # por debajo del techo de 25 escrituras/s
+    time.sleep(25)  # que lleguen los eventos de los borrados (lápidas, resúmenes)
+else:
+    print("  (limpieza: AVISO, quedan ítems tras 6 rondas)")
+PY
 }
 
 # tokens <email> → "<access token> <ID token>". Contraseña nueva y aleatoria en cada ejecución:

@@ -80,3 +80,70 @@ aws sns set-subscription-attributes --subscription-arn arn:aws:sns:eu-south-2:21
 # Resultado de la E2E con el filtro ampliado: 0 fallos, una marca y un aviso en los logs.
 # Restauración del filtro (comprobada con get-subscription-attributes: un solo sub).
 aws sns set-subscription-attributes --subscription-arn arn:aws:sns:eu-south-2:211107604348:finanzas-avisos:c2db0ddd-60a2-44ff-8531-53abc3a894d1 --attribute-name FilterPolicy --attribute-value "file://<TEMPORAL>/filtro-solo-tu.json" --profile finanzas
+
+# ---------------------------------------------------------------------------
+# B Recurrentes (ADR 0023), 09/12/2026
+# ---------------------------------------------------------------------------
+# Validación previa con Access Analyzer (0 hallazgos en las cuatro).
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-recurrentes-api/permisos.json --profile finanzas --query 'length(findings)'
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-ejecutor-recurrentes/permisos.json --profile finanzas --query 'length(findings)'
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-scheduler-recurrentes/permisos.json --profile finanzas --query 'length(findings)'
+aws accessanalyzer validate-policy --policy-type RESOURCE_POLICY --validate-policy-resource-type AWS::IAM::AssumeRolePolicyDocument --policy-document file://infra/politicas/finanzas-scheduler-recurrentes/confianza.json --profile finanzas --query 'length(findings)'
+
+# B1 API de recurrentes: logs, rol, política, función (como la de presupuestos).
+aws logs create-log-group --log-group-name /aws/lambda/finanzas-recurrentes-api --tags Proyecto=finanzas-app,Etapa=7,Contexto=recurrentes,GestionadoPor=cli --profile finanzas
+aws logs put-retention-policy --log-group-name /aws/lambda/finanzas-recurrentes-api --retention-in-days 7 --profile finanzas
+aws iam create-role --role-name finanzas-recurrentes-api --assume-role-policy-document file://infra/politicas/finanzas-recurrentes-api/confianza.json --description "Rol de ejecucion de la Lambda finanzas-recurrentes-api, etapa 7" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=7 Key=Contexto,Value=recurrentes Key=GestionadoPor,Value=cli --profile finanzas
+aws iam put-role-policy --role-name finanzas-recurrentes-api --policy-name finanzas-recurrentes-api --policy-document file://infra/politicas/finanzas-recurrentes-api/permisos.json --profile finanzas
+scripts/empaquetar-lambda.sh recurrentes
+aws lambda create-function --function-name finanzas-recurrentes-api --description "API de recurrentes, etapa 7, ADR 0023" --runtime python3.13 --architectures arm64 --handler contextos.recurrentes.entrada.api.handler --role arn:aws:iam::211107604348:role/finanzas-recurrentes-api --zip-file fileb://dist/recurrentes.zip --layers arn:aws:lambda:eu-south-2:017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-arm64:44 --memory-size 256 --timeout 10 --tracing-config Mode=Active --environment "Variables={TABLA_DATOS=finanzas-datos,TABLA_IDEMPOTENCIA=finanzas-idempotencia,POWERTOOLS_SERVICE_NAME=recurrentes,POWERTOOLS_METRICS_NAMESPACE=finanzas,POWERTOOLS_LOG_LEVEL=INFO}" --tags Proyecto=finanzas-app,Etapa=7,Contexto=recurrentes,GestionadoPor=cli --profile finanzas
+
+# B2 Integración (→ ao2yicg), permiso y 5 rutas; throttling con los 2 GET nuevos (13 GET a 5 / 10).
+aws apigatewayv2 create-integration --api-id z95mnpns7e --integration-type AWS_PROXY --integration-uri arn:aws:lambda:eu-south-2:211107604348:function:finanzas-recurrentes-api --payload-format-version 2.0 --timeout-in-millis 12000 --profile finanzas
+aws lambda add-permission --function-name finanzas-recurrentes-api --statement-id apigateway-finanzas-api-recurrentes --action lambda:InvokeFunction --principal apigateway.amazonaws.com --source-arn "arn:aws:execute-api:eu-south-2:211107604348:z95mnpns7e/*/*/v1/recurrentes*" --source-account 211107604348 --profile finanzas
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "GET /v1/recurrentes" --target integrations/ao2yicg --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "POST /v1/recurrentes" --target integrations/ao2yicg --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "GET /v1/recurrentes/{id}" --target integrations/ao2yicg --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "PUT /v1/recurrentes/{id}" --target integrations/ao2yicg --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+aws apigatewayv2 create-route --api-id z95mnpns7e --route-key "DELETE /v1/recurrentes/{id}" --target integrations/ao2yicg --authorization-type JWT --authorizer-id o3q6si --profile finanzas
+aws apigatewayv2 update-stage --api-id z95mnpns7e --stage-name '$default' --route-settings "file://<TEMPORAL>/rutas-despues.json" --profile finanzas
+
+# B3 Ejecutor: logs, rol, política y función (60 s). Humo: {} → hoy peninsular, 0 candidatos.
+aws logs create-log-group --log-group-name /aws/lambda/finanzas-ejecutor-recurrentes --tags Proyecto=finanzas-app,Etapa=7,Contexto=recurrentes,GestionadoPor=cli --profile finanzas
+aws logs put-retention-policy --log-group-name /aws/lambda/finanzas-ejecutor-recurrentes --retention-in-days 7 --profile finanzas
+aws iam create-role --role-name finanzas-ejecutor-recurrentes --assume-role-policy-document file://infra/politicas/finanzas-ejecutor-recurrentes/confianza.json --description "Rol de ejecucion de la Lambda finanzas-ejecutor-recurrentes, etapa 7" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=7 Key=Contexto,Value=recurrentes Key=GestionadoPor,Value=cli --profile finanzas
+aws iam put-role-policy --role-name finanzas-ejecutor-recurrentes --policy-name finanzas-ejecutor-recurrentes --policy-document file://infra/politicas/finanzas-ejecutor-recurrentes/permisos.json --profile finanzas
+aws lambda create-function --function-name finanzas-ejecutor-recurrentes --description "Crea cada dia los movimientos recurrentes, etapa 7, ADR 0023" --runtime python3.13 --architectures arm64 --handler contextos.recurrentes.entrada.ejecutor.handler --role arn:aws:iam::211107604348:role/finanzas-ejecutor-recurrentes --zip-file fileb://dist/recurrentes.zip --layers arn:aws:lambda:eu-south-2:017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-arm64:44 --memory-size 256 --timeout 60 --tracing-config Mode=Active --environment "Variables={TABLA_DATOS=finanzas-datos,POWERTOOLS_METRICS_NAMESPACE=finanzas,POWERTOOLS_LOG_LEVEL=INFO}" --tags Proyecto=finanzas-app,Etapa=7,Contexto=recurrentes,GestionadoPor=cli --profile finanzas
+aws lambda invoke --function-name finanzas-ejecutor-recurrentes --payload fileb://<TEMPORAL>/vacio.json --profile finanzas <TEMPORAL>/respuesta.json
+# Mejora antes del Scheduler: el ejecutor acepta {"programadoPara": "<instante>"} (la hora
+# programada), para que un reintento pasada la medianoche procese el día que tocaba.
+# → RO4DlA9DA/bHzf8XOz5cSjrzgrWT9KhnP9AkVu60GQg= (mismo zip para las dos Lambdas)
+aws lambda update-function-code --function-name finanzas-ejecutor-recurrentes --zip-file fileb://dist/recurrentes.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-recurrentes-api --zip-file fileb://dist/recurrentes.zip --profile finanzas
+
+# B4 Scheduler: cola de fallidos (sin política: escribe el rol del Scheduler), su rol, el grupo
+#    (solo los grupos admiten etiquetas) y la programación. La programación va en un archivo
+#    con --cli-input-json: el guardián da un falso positivo con el paréntesis de "cron(...)".
+aws sqs create-queue --queue-name finanzas-ejecutor-recurrentes-fallidos --attributes '{"MessageRetentionPeriod":"345600","SqsManagedSseEnabled":"true"}' --tags Proyecto=finanzas-app,Etapa=7,Contexto=recurrentes,GestionadoPor=cli --profile finanzas
+aws iam create-role --role-name finanzas-scheduler-recurrentes --assume-role-policy-document file://infra/politicas/finanzas-scheduler-recurrentes/confianza.json --description "Rol que asume EventBridge Scheduler para invocar finanzas-ejecutor-recurrentes, etapa 7" --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=7 Key=Contexto,Value=recurrentes Key=GestionadoPor,Value=cli --profile finanzas
+aws iam put-role-policy --role-name finanzas-scheduler-recurrentes --policy-name finanzas-scheduler-recurrentes --policy-document file://infra/politicas/finanzas-scheduler-recurrentes/permisos.json --profile finanzas
+aws scheduler create-schedule-group --name finanzas-app --tags Key=Proyecto,Value=finanzas-app Key=Etapa,Value=7 Key=Contexto,Value=recurrentes Key=GestionadoPor,Value=cli --profile finanzas
+aws scheduler create-schedule --cli-input-json file://infra/scheduler/ejecutor-recurrentes.json --profile finanzas
+
+# B5 Publicador: primero el código con el traductor, después el filtro con Recurrente.
+scripts/empaquetar-lambda.sh plataforma
+aws lambda update-function-code --function-name finanzas-publicador-eventos --zip-file fileb://dist/plataforma.zip --profile finanzas
+aws lambda update-event-source-mapping --uuid e6df3c79-1d23-482f-83c3-8269770b4fb6 --filter-criteria file://infra/eventos/filtro-publicador.json --profile finanzas
+
+# B6 Corte de Budgets con los 2 roles nuevos (15). Política validada: 0 hallazgos.
+aws iam put-role-policy --role-name finanzas-budgets-accion --policy-name finanzas-budgets-accion --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas
+aws budgets update-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --definition '{"IamActionDefinition":{"PolicyArn":"arn:aws:iam::211107604348:policy/finanzas-cortar-app","Roles":["finanzas-transacciones-api","finanzas-plantillas-api","finanzas-informes-api","finanzas-proyector-resumen","finanzas-proyector-etiquetas","finanzas-publicador-eventos","finanzas-contador-usos-plantillas","finanzas-importacion-api","finanzas-procesador-importacion","finanzas-proyector-huellas-importacion","finanzas-solicitudes-transacciones","finanzas-presupuestos-api","finanzas-alertas-presupuesto","finanzas-recurrentes-api","finanzas-ejecutor-recurrentes"]}}' --profile finanzas
+
+# B7 E2E: scripts/probar-recurrentes.sh con 0 fallos (antes de invocar el ejecutor con
+#    {"hoy": "2026-11-30"}, comprueba que los días 30 y 31 solo tienen recurrentes de prueba-a).
+# B8 Prueba del rol del Scheduler: una programación de un solo uso, at(<dentro de 2 min>) en UTC,
+#    con la definición de infra/ cambiando nombre, expresión y ActionAfterCompletion DELETE (se
+#    borra sola). Antes, el día de hoy sin recurrentes de nadie (GSI1PK REC#DIA#09: 0).
+aws scheduler create-schedule --cli-input-json "file://<TEMPORAL>/prueba-scheduler.json" --profile finanzas
+# → a las 23:08 UTC del 08/12 el Scheduler invocó el ejecutor con la hora programada, que calculó
+#   hoy = 2026-12-09 (fecha peninsular, no la UTC), 0 candidatos; la programación se borró sola.

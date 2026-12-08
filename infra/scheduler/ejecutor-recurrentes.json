@@ -1,0 +1,23 @@
+{
+  "Name": "finanzas-ejecutor-recurrentes",
+  "GroupName": "finanzas-app",
+  "ScheduleExpression": "cron(0 6 * * ? *)",
+  "ScheduleExpressionTimezone": "Europe/Madrid",
+  "FlexibleTimeWindow": {
+    "Mode": "OFF"
+  },
+  "Target": {
+    "Arn": "arn:aws:lambda:eu-south-2:211107604348:function:finanzas-ejecutor-recurrentes",
+    "RoleArn": "arn:aws:iam::211107604348:role/finanzas-scheduler-recurrentes",
+    "Input": "{\"programadoPara\":\"<aws.scheduler.scheduled-time>\"}",
+    "RetryPolicy": {
+      "MaximumRetryAttempts": 185,
+      "MaximumEventAgeInSeconds": 86400
+    },
+    "DeadLetterConfig": {
+      "Arn": "arn:aws:sqs:eu-south-2:211107604348:finanzas-ejecutor-recurrentes-fallidos"
+    }
+  },
+  "State": "ENABLED",
+  "Description": "Cada dia a las 06:00 de Madrid, los movimientos recurrentes del dia. Etapa 7, ADR 0023"
+}

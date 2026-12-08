@@ -1,0 +1,49 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "BuscarLosRecurrentesDeUnDiaEnSuIndice",
+      "Effect": "Allow",
+      "Action": "dynamodb:Query",
+      "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-datos/index/GSI1",
+      "Condition": {
+        "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["REC#DIA#*"] }
+      }
+    },
+    {
+      "Sid": "SoloMarcarElMesGenerado",
+      "Effect": "Allow",
+      "Action": "dynamodb:UpdateItem",
+      "Resource": "arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-datos",
+      "Condition": {
+        "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["USER#*"] },
+        "ForAllValues:StringEquals": {
+          "dynamodb:Attributes": [
+            "PK",
+            "SK",
+            "activo",
+            "diaDelMes",
+            "ultimoMesGenerado",
+            "fechaGenerada",
+            "correlationId",
+            "actualizadoEn",
+            "version"
+          ]
+        },
+        "StringEqualsIfExists": { "dynamodb:ReturnValues": "NONE" }
+      }
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:eu-south-2:211107604348:log-group:/aws/lambda/finanzas-ejecutor-recurrentes:*"
+    },
+    {
+      "Sid": "XRayNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": ["xray:PutTraceSegments", "xray:PutTelemetryRecords"],
+      "Resource": "*"
+    }
+  ]
+}

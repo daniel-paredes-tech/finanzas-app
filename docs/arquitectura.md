@@ -49,7 +49,7 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | presupuestos | `finanzas-presupuestos-api` | HTTP | Definir presupuestos |
 | presupuestos | `finanzas-alertas-presupuesto` | Evento | Avisar al superar un presupuesto: un email por categoría y mes, por el tema SNS `finanzas-avisos` con una *filter policy* por persona (ADR 0022; etapa 7) |
 | recurrentes | `finanzas-recurrentes-api` | HTTP | Definir recurrentes |
-| recurrentes | `finanzas-ejecutor-recurrentes` | Programado | Crear los movimientos recurrentes del día |
+| recurrentes | `finanzas-ejecutor-recurrentes` | Programado | Marcar el mes de los recurrentes del día; de cada marca sale `TransaccionSolicitada` (EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes`, 06:00 Europe/Madrid, ADR 0023; etapa 7) |
 | tickets | `finanzas-tickets-api` | HTTP | URL de subida, listar y confirmar tickets |
 | tickets | `finanzas-procesador-tickets` | S3 | Extraer datos de una foto con IA |
 | importacion | `finanzas-importacion-api` | HTTP | URL de subida y estado de la importación |
@@ -62,4 +62,4 @@ Cada Lambda tiene **su propio rol IAM** con mínimo privilegio y **su propio gru
 
 **Protección frente a abuso y coste** (ADR 0019): throttling por ruta en API Gateway, cupo diario por persona en las Lambdas de API (código compartido en `backend/plataforma/cupo/`, que cada `entrada/` instala; el zip de cada API lo incluye), alarmas de CloudWatch al tema SNS `finanzas-alarmas`, Cost Anomaly Detection, `scripts/apagar-app.sh` y una acción de Budgets como último recurso.
 
-El mapeo de Streams de `publicador-eventos` lleva **criterios de filtro** (`FilterCriteria`) para que solo le lleguen cambios de los ítems que producen eventos (transacciones y resúmenes). Los ítems `TAG#`, `INFTX#`, `TEMPLATE#`, `EVENTO#`, `RECEIPTQUOTA#`, `SISTEMA`, etc. no generan invocaciones. Configuración completa (filtros, reintentos, bisect, destino de fallos) en el ADR 0015. Ver `docs/etapas.md`, etapa 5.
+El mapeo de Streams de `publicador-eventos` lleva **criterios de filtro** (`FilterCriteria`) para que solo le lleguen cambios de los ítems que producen eventos (transacciones, resúmenes, solicitudes de importación y recurrentes). Los ítems `TAG#`, `INFTX#`, `TEMPLATE#`, `EVENTO#`, `RECEIPTQUOTA#`, `SISTEMA`, etc. no generan invocaciones. Configuración completa (filtros, reintentos, bisect, destino de fallos) en el ADR 0015. Ver `docs/etapas.md`, etapa 5.
