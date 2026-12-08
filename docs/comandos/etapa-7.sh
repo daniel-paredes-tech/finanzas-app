@@ -147,3 +147,13 @@ aws budgets update-budget-action --account-id 211107604348 --budget-name finanza
 aws scheduler create-schedule --cli-input-json "file://<TEMPORAL>/prueba-scheduler.json" --profile finanzas
 # → a las 23:08 UTC del 08/12 el Scheduler invocó el ejecutor con la hora programada, que calculó
 #   hoy = 2026-12-09 (fecha peninsular, no la UTC), 0 candidatos; la programación se borró sola.
+
+# ---------------------------------------------------------------------------
+# D Concurrencia de Lambda (Service Quotas), 09/12/2026
+# ---------------------------------------------------------------------------
+# Lectura: la cuenta tiene 10 (sin reservar: 10); el valor por defecto de la cuota es 1000.
+aws service-quotas get-service-quota --service-code lambda --quota-code L-B99A9384 --profile finanzas
+aws service-quotas get-aws-default-service-quota --service-code lambda --quota-code L-B99A9384 --profile finanzas
+# Petición a 100 rechazada (no crea nada): "You must provide a quota value greater than the
+# default quota value of 1000.0". Pendiente de decisión del usuario (docs/estado.md).
+aws service-quotas request-service-quota-increase --service-code lambda --quota-code L-B99A9384 --desired-value 100 --profile finanzas
