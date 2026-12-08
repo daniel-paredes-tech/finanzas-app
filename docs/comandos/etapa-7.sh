@@ -65,3 +65,18 @@ aws events put-targets --rule finanzas-alertas-presupuesto --event-bus-name fina
 aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas --query 'length(findings)'
 aws iam put-role-policy --role-name finanzas-budgets-accion --policy-name finanzas-budgets-accion --policy-document file://infra/politicas/finanzas-budgets-accion/permisos.json --profile finanzas
 aws budgets update-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --definition '{"IamActionDefinition":{"PolicyArn":"arn:aws:iam::211107604348:policy/finanzas-cortar-app","Roles":["finanzas-transacciones-api","finanzas-plantillas-api","finanzas-informes-api","finanzas-proyector-resumen","finanzas-proyector-etiquetas","finanzas-publicador-eventos","finanzas-contador-usos-plantillas","finanzas-importacion-api","finanzas-procesador-importacion","finanzas-proyector-huellas-importacion","finanzas-solicitudes-transacciones","finanzas-presupuestos-api","finanzas-alertas-presupuesto"]}}' --profile finanzas
+
+# A8 Suscripción de email del propietario, con su filter policy (ADR 0022, D1). El sub sale de
+# admin-get-user (solo el atributo sub); el email y los sub no se escriben aquí.
+aws cognito-idp admin-get-user --user-pool-id eu-south-2_EVKzVxutg --username "<EMAIL>" --profile finanzas --query "UserAttributes[?Name=='sub'].Value" --output text
+aws sns subscribe --topic-arn arn:aws:sns:eu-south-2:211107604348:finanzas-avisos --protocol email --notification-endpoint "<EMAIL>" --attributes "file://<TEMPORAL>/atributos.json" --return-subscription-arn --profile finanzas
+#    atributos.json: {"FilterPolicy": "{\"usuarioId\":[\"<SUB_DEL_PROPIETARIO>\"]}", "FilterPolicyScope": "MessageAttributes"}
+# → c2db0ddd-60a2-44ff-8531-53abc3a894d1, pendiente hasta que el usuario pulsó el enlace del email.
+# Una segunda suscripción del mismo email (para prueba-a) da "Subscription already exists with
+# different attributes": en su lugar, el filtro se amplía durante la prueba y se restaura.
+aws sns set-subscription-attributes --subscription-arn arn:aws:sns:eu-south-2:211107604348:finanzas-avisos:c2db0ddd-60a2-44ff-8531-53abc3a894d1 --attribute-name FilterPolicy --attribute-value "file://<TEMPORAL>/filtro-ampliado.json" --profile finanzas
+#    filtro-ampliado.json: {"usuarioId":["<SUB_DEL_PROPIETARIO>","<SUB_DE_PRUEBA_A>"]}
+# Un cambio de filtro tarda hasta 15 minutos en aplicarse: la E2E se lanzó 10 minutos después.
+# Resultado de la E2E con el filtro ampliado: 0 fallos, una marca y un aviso en los logs.
+# Restauración del filtro (comprobada con get-subscription-attributes: un solo sub).
+aws sns set-subscription-attributes --subscription-arn arn:aws:sns:eu-south-2:211107604348:finanzas-avisos:c2db0ddd-60a2-44ff-8531-53abc3a894d1 --attribute-name FilterPolicy --attribute-value "file://<TEMPORAL>/filtro-solo-tu.json" --profile finanzas

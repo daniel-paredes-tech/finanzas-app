@@ -55,3 +55,4 @@ Por cada presupuesto superado: `PutItem` de la marca con `attribute_not_exists(P
 ## Implementación (etapa 7, 08/12/2026)
 - Código en `backend/contextos/presupuestos/`; contrato en `openapi.yaml` (con la excepción `PUT_QUE_CREAN` en `test_openapi.py`); test de contrato informes → presupuestos en `tests/contratos/test_presupuestos.py`.
 - `scripts/probar-presupuestos.sh`: 0 fallos. Tres recálculos por encima del límite, el mismo resumen reenviado dos veces y el presupuesto borrado y vuelto a crear dejan **una** marca y **una** ejecución con aviso (contada en los logs). Ningún importe en los logs.
+- Prueba del email: SNS no admite dos suscripciones del mismo email en un tema, así que el filtro de la suscripción del propietario se amplió al `sub` de `prueba-a` durante la E2E (tras 10 minutos: un cambio de filtro tarda hasta 15) y se restauró después. Llegó **un único email** (comprobado por el usuario).
