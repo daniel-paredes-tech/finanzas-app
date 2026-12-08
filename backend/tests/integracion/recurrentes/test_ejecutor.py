@@ -140,8 +140,35 @@ def test_sin_campos_usa_la_fecha_peninsular(ejecutar: Ejecutar) -> None:
     assert len(resultado["hoy"]) == 10
 
 
+def test_desde_el_scheduler_usa_la_hora_programada(
+    llamar: Llamar,
+    ejecutar: Ejecutar,
+    publicar: Callable[[], dict[str, Any]],
+    leer_publicados: LeerPublicados,
+) -> None:
+    """Programado el 15/12 a las 06:00 de Madrid (05:00 UTC): aunque el reintento llegue al
+    día siguiente, se procesa el 15. Y el 31/03 a las 06:00 de Madrid son las 04:00 UTC."""
+    crear(llamar, 15)
+
+    assert ejecutar({"programadoPara": "2026-12-15T05:00:00Z"})["hoy"] == "2026-12-15"
+    assert ejecutar({"programadoPara": "2026-03-31T04:00:00Z"})["hoy"] == "2026-03-31"
+    assert ejecutar({"programadoPara": "2026-12-14T23:30:00Z"})["hoy"] == "2026-12-15"
+    publicar()
+
+    assert len(solicitudes(leer_publicados)) == 1
+
+
 @pytest.mark.parametrize(
-    "evento", [{"hoy": "15/12/2026"}, {"hoy": 20261215}, {"hoy": "2026-12-15", "otro": 1}]
+    "evento",
+    [
+        {"hoy": "15/12/2026"},
+        {"hoy": 20261215},
+        {"hoy": "2026-12-15", "otro": 1},
+        {"programadoPara": "2026-12-15T05:00:00"},  # sin zona
+        {"programadoPara": "ayer"},
+        {"otro": "2026-12-15"},
+        ["2026-12-15"],
+    ],
 )
 def test_una_invocacion_manual_mal_formada_falla(ejecutar: Ejecutar, evento: Any) -> None:
     with pytest.raises(InvocacionNoValida):

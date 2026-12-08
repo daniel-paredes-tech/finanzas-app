@@ -1,8 +1,10 @@
 """Handler de `finanzas-ejecutor-recurrentes` (disparador: EventBridge Scheduler, ADR 0023).
 
 Solo traduce: decide "hoy" y llama al caso de uso.
-- Desde el Scheduler (cada día a las 06:00, Europe/Madrid), "hoy" es la fecha peninsular del
-  momento de la ejecución (decisión D5). El Scheduler no manda ningún campo.
+- Desde el Scheduler (cada día a las 06:00, Europe/Madrid), `{"programadoPara": "<instante>"}`
+  con la hora **programada** (`<aws.scheduler.scheduled-time>`), no la de la ejecución: un
+  reintento que llegue pasada la medianoche procesa el día que tocaba (decisión D5).
+- Sin campos, la fecha peninsular de ahora.
 - En una invocación manual (pruebas, o para recuperar un día perdido), `{"hoy": "YYYY-MM-DD"}`
   fija la fecha. Solo pueden invocarla el Scheduler (su rol) y el administrador: ninguna ruta
   de la API llega aquí. Aun así, una fecha no puede generar un mes anterior al ya generado
@@ -15,7 +17,7 @@ a cada `TransaccionSolicitada` (CLAUDE.md 3.6). Nunca se registran nombres ni im
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from functools import cache
 from typing import Any
 
@@ -26,6 +28,7 @@ from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
+from compartido.hora_peninsular import fecha_peninsular
 from contextos.recurrentes.aplicacion.generar_recurrentes_del_dia import (
     GenerarRecurrentesDelDia,
 )
@@ -54,15 +57,27 @@ def _caso_de_uso() -> GenerarRecurrentesDelDia:
 
 
 def hoy_de_la_invocacion(evento: object) -> date:
-    """La fecha de `{"hoy": ...}` en una invocación manual; si no, la peninsular de ahora."""
-    if not isinstance(evento, dict) or "hoy" not in evento:
+    """La fecha que toca: de `programadoPara` (Scheduler), de `hoy` (manual) o la de ahora."""
+    if not evento:
         return hoy_peninsular()
-    if set(evento) != {"hoy"} or not isinstance(evento["hoy"], str):
-        raise InvocacionNoValida('Solo se admite {"hoy": "YYYY-MM-DD"}.')
-    try:
-        return date.fromisoformat(evento["hoy"])
-    except ValueError:
-        raise InvocacionNoValida("hoy debe ser una fecha YYYY-MM-DD.") from None
+    if (
+        not isinstance(evento, dict)
+        or len(evento) != 1
+        or not isinstance(valor := next(iter(evento.values())), str)
+    ):
+        raise InvocacionNoValida('Se admite {"programadoPara": "<instante>"} o {"hoy": "<fecha>"}.')
+    if "programadoPara" in evento:
+        try:
+            instante = datetime.fromisoformat(valor)
+            return fecha_peninsular(instante)
+        except ValueError:
+            raise InvocacionNoValida("programadoPara debe ser un instante con zona.") from None
+    if "hoy" in evento:
+        try:
+            return date.fromisoformat(valor)
+        except ValueError:
+            raise InvocacionNoValida("hoy debe ser una fecha YYYY-MM-DD.") from None
+    raise InvocacionNoValida('Se admite {"programadoPara": "<instante>"} o {"hoy": "<fecha>"}.')
 
 
 @logger.inject_lambda_context(log_event=False)
