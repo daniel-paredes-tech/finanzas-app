@@ -14,6 +14,18 @@
   background: var(--fondo);
 }
 
+/* Tema de color (ADR 0013, "Tema de color"): solo cambia el acento, en claro y en oscuro. Todos
+   con contraste de 5,5:1 o más con el fondo y con el gris de las listas (mínimo WCAG: 4,5:1),
+   porque el acento es texto (los ingresos) y fondo de botones con texto encima. El verde es
+   el de :root. */
+:root[data-tema="rosa"] {
+  --acento: light-dark(#b4235f, #f58bb6);
+}
+
+:root[data-tema="azul"] {
+  --acento: light-dark(#1f56c4, #7fb0ff);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -564,4 +576,34 @@ button.enlace {
 
 .nuevo-presupuesto {
   margin-block-start: 1rem;
+}
+
+/* Selector de tema: cada opción lleva su nombre en texto y una muestra de su color, que no
+   depende del tema actual. En alto contraste (Forced Colors) la muestra es información, no
+   decoración: conserva su color (Modern Web Guidance). */
+.temas .opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-end: 1rem;
+}
+
+.muestra {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  border: 1px solid var(--texto);
+  forced-color-adjust: none;
+}
+
+.muestra-verde {
+  background: light-dark(#0b6e4f, #4cc79b);
+}
+
+.muestra-rosa {
+  background: light-dark(#b4235f, #f58bb6);
+}
+
+.muestra-azul {
+  background: light-dark(#1f56c4, #7fb0ff);
 }

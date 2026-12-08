@@ -11,6 +11,10 @@ import { crearClienteApi } from "./api/cliente";
 import { App } from "./App";
 import { configurarAmplify, servicioAmplify } from "./autenticacion/amplify";
 import { ConfiguracionInvalida, leerConfiguracion } from "./configuracion";
+import { aplicarTema, leerTemaGuardado } from "./tema/tema";
+
+// El tema, antes de pintar nada: así no se ve un instante el verde al entrar (ADR 0013).
+aplicarTema(leerTemaGuardado());
 
 const raiz = document.getElementById("raiz");
 if (raiz === null) {
