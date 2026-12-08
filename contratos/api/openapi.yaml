@@ -65,6 +65,13 @@ tags:
       Límite mensual de gasto por categoría (contexto `presupuestos`, ADR 0022). Al superarlo,
       la persona recibe **un solo email** por categoría y mes. Lo gastado en el mes no está
       aquí: lo da `GET /v1/informes/resumen` (`porCategoria`).
+  - name: recurrentes
+    description: |
+      Movimientos que se repiten cada mes (contexto `recurrentes`, ADR 0023). Cada día a las
+      06:00 (hora peninsular) se crean los del día; en los meses más cortos, los de los días
+      que no existen se crean el último día. Cada recurrente crea **como mucho una**
+      transacción al mes (con `origen = RECURRENTE` y su `nombre` como `nota`), aunque se
+      cambie `diaDelMes`. Uno creado después de su día de este mes empieza el mes siguiente.
 
 paths:
   /v1/transacciones:
@@ -543,6 +550,159 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/recurrentes:
+    get:
+      tags: [recurrentes]
+      operationId: listarRecurrentes
+      summary: Lista los recurrentes del usuario, por día del mes (y por nombre a igual día).
+      responses:
+        "200":
+          description: Los recurrentes (puede ser una lista vacía). El límite de 30 es blando.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDeRecurrentes"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    post:
+      tags: [recurrentes]
+      operationId: crearRecurrente
+      summary: Crea un recurrente.
+      description: |
+        El `id` lo genera el cliente (UUID v4). Como mucho **30 recurrentes** por usuario: el
+        que pasaría de ahí da **409** con `urn:finanzas:problema:limite-alcanzado`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecurrenteNuevo"
+      responses:
+        "201":
+          description: Recurrente creado (o la respuesta guardada de una repetición).
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/LocationRecurrente"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recurrente"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/ConflictoOLimite"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/recurrentes/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdRecurrente"
+
+    get:
+      tags: [recurrentes]
+      operationId: obtenerRecurrente
+      summary: Devuelve un recurrente con su versión en `ETag`.
+      responses:
+        "200":
+          description: El recurrente.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recurrente"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    put:
+      tags: [recurrentes]
+      operationId: editarRecurrente
+      summary: Sustituye los datos de un recurrente (sustitución completa).
+      description: |
+        Cambiar `diaDelMes` no vuelve a crear el movimiento de un mes ya generado
+        (`ultimoMesGenerado`). La generación del mes también sube la versión: si coincide con
+        una edición, esta da 412 y hay que volver a leer.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatosRecurrente"
+      responses:
+        "200":
+          description: Recurrente editado, con su versión nueva en `ETag`.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recurrente"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    delete:
+      tags: [recurrentes]
+      operationId: eliminarRecurrente
+      summary: Elimina un recurrente. Las transacciones que ya creó no cambian.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Eliminado.
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
   /v1/importaciones/url-subida:
     post:
       tags: [importaciones]
@@ -817,6 +977,12 @@ components:
       schema:
         type: string
         const: "*"
+    IdRecurrente:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
     CategoriaPresupuesto:
       name: categoria
       in: path
@@ -848,6 +1014,11 @@ components:
       schema:
         type: string
         pattern: "^/v1/plantillas/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    LocationRecurrente:
+      description: Ruta del recurrente, `/v1/recurrentes/{id}`.
+      schema:
+        type: string
+        pattern: "^/v1/recurrentes/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     LocationPresupuesto:
       description: Ruta del presupuesto, `/v1/presupuestos/{categoria}`.
       schema:
@@ -891,8 +1062,8 @@ components:
             $ref: "#/components/schemas/Problema"
     ConflictoOLimite:
       description: |
-        Ya existe una plantilla con ese `id` (`conflicto`), hay otra petición en curso con la
-        misma `Idempotency-Key` (`peticion-en-curso`) o el usuario ya tiene 30 plantillas
+        Ya existe una plantilla (o un recurrente) con ese `id` (`conflicto`), hay otra petición
+        en curso con la misma `Idempotency-Key` (`peticion-en-curso`) o el usuario ya tiene 30
         (`limite-alcanzado`).
       content:
         application/problem+json:
@@ -1730,6 +1901,165 @@ components:
           maxItems: 40
           items:
             $ref: "#/components/schemas/Plantilla"
+
+    # --- Recurrentes (ADR 0023) --------------------------------------------------------
+    CamposRecurrente:
+      type: object
+      description: |
+        Campos que escribe el cliente, al crear y al editar. Mismas reglas por tipo que en las
+        transacciones. El `nombre` será la `nota` de cada transacción creada. Sin etiquetas
+        (ADR 0023). Sin `additionalProperties: false` por la misma razón que `CamposTransaccion`.
+      required: [nombre, tipo, importeCentimos, categoria, metodoPago, diaDelMes, activo]
+      properties:
+        nombre:
+          $ref: "#/components/schemas/NombrePlantillaEntrada"
+        tipo:
+          $ref: "#/components/schemas/Tipo"
+        importeCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        categoria:
+          type: string
+        metodoPago:
+          $ref: "#/components/schemas/MetodoPago"
+        naturalezaGasto:
+          oneOf:
+            - $ref: "#/components/schemas/NaturalezaGasto"
+            - type: "null"
+        diaDelMes:
+          $ref: "#/components/schemas/DiaDelMes"
+        activo:
+          type: boolean
+          description: Uno pausado (`false`) no crea movimientos hasta que se reactive.
+      allOf:
+        - if:
+            properties:
+              tipo:
+                const: GASTO
+          then:
+            required: [naturalezaGasto]
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaGasto"
+              naturalezaGasto:
+                $ref: "#/components/schemas/NaturalezaGasto"
+        - if:
+            properties:
+              tipo:
+                const: INGRESO
+          then:
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaIngreso"
+              naturalezaGasto:
+                type: "null"
+
+    DiaDelMes:
+      type: integer
+      description: |
+        Día del mes en que se crea (1 a 31). En los meses que no tienen ese día, se crea el
+        último (un 31 se crea el 30 de noviembre y el 28 o 29 de febrero).
+      minimum: 1
+      maximum: 31
+
+    DatosRecurrente:
+      description: Cuerpo del `PUT`. Sustitución completa.
+      allOf:
+        - $ref: "#/components/schemas/CamposRecurrente"
+      unevaluatedProperties: false
+
+    RecurrenteNuevo:
+      description: Cuerpo del `POST`. Los campos más el `id`, que genera el cliente.
+      allOf:
+        - $ref: "#/components/schemas/CamposRecurrente"
+      type: object
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+      unevaluatedProperties: false
+
+    Recurrente:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - tipo
+        - importeCentimos
+        - categoria
+        - metodoPago
+        - naturalezaGasto
+        - diaDelMes
+        - activo
+        - ultimoMesGenerado
+        - version
+        - creadoEn
+        - actualizadoEn
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        nombre:
+          $ref: "#/components/schemas/NombrePlantilla"
+        tipo:
+          $ref: "#/components/schemas/Tipo"
+        importeCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        categoria:
+          type: string
+        metodoPago:
+          $ref: "#/components/schemas/MetodoPago"
+        naturalezaGasto:
+          oneOf:
+            - $ref: "#/components/schemas/NaturalezaGasto"
+            - type: "null"
+        diaDelMes:
+          $ref: "#/components/schemas/DiaDelMes"
+        activo:
+          type: boolean
+        ultimoMesGenerado:
+          description: El último mes en que se creó su movimiento (`null` si aún ninguno).
+          oneOf:
+            - $ref: "#/components/schemas/Mes"
+            - type: "null"
+        version:
+          type: integer
+          minimum: 1
+        creadoEn:
+          $ref: "#/components/schemas/Instante"
+        actualizadoEn:
+          $ref: "#/components/schemas/Instante"
+      allOf:
+        - if:
+            properties:
+              tipo:
+                const: GASTO
+          then:
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaGasto"
+              naturalezaGasto:
+                $ref: "#/components/schemas/NaturalezaGasto"
+        - if:
+            properties:
+              tipo:
+                const: INGRESO
+          then:
+            properties:
+              categoria:
+                $ref: "#/components/schemas/CategoriaIngreso"
+              naturalezaGasto:
+                type: "null"
+
+    ListaDeRecurrentes:
+      type: object
+      additionalProperties: false
+      required: [recurrentes]
+      properties:
+        recurrentes:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/Recurrente"
 
     # --- Presupuestos (ADR 0022) -------------------------------------------------------
     DatosPresupuesto:
