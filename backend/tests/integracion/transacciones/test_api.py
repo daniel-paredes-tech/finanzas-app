@@ -104,12 +104,32 @@ def test_registrar_desde_una_plantilla(llamar: Llamar, errores_de_esquema: Error
     assert llamar("GET", RUTA).cuerpo == respuesta.cuerpo
 
 
+def test_confirmar_un_ticket(llamar: Llamar, errores_de_esquema: Errores) -> None:
+    # ADR 0024: el cliente compone la transacción con los datos revisados, con el id del ticket.
+    respuesta = registrar(llamar, origen="TICKET", origenId=ID)
+
+    assert respuesta.status == 201
+    assert errores_de_esquema("Transaccion", respuesta.cuerpo) == []
+    assert (respuesta.cuerpo["origen"], respuesta.cuerpo["origenId"]) == ("TICKET", ID)
+
+
+def test_confirmar_un_ticket_dos_veces_da_409(llamar: Llamar, errores_de_esquema: Errores) -> None:
+    # Desde dos dispositivos (dos claves distintas): el mismo id no se puede crear dos veces.
+    registrar(llamar, origen="TICKET", origenId=ID)
+
+    respuesta = registrar(llamar, clave=OTRA_CLAVE, origen="TICKET", origenId=ID, nota="Otra")
+
+    assert es_problema(respuesta, errores_de_esquema, 409, "conflicto")
+
+
 @pytest.mark.parametrize(
     ("cambios", "campo"),
     [
         ({"origen": "RECURRENTE", "origenId": "abc"}, "origen"),  # solo el sistema
         ({"origen": "IMPORTACION", "origenId": "abc"}, "origen"),
-        ({"origen": "TICKET", "origenId": PLANTILLA}, "origen"),  # etapa 8
+        ({"origen": "TICKET", "origenId": PLANTILLA}, "origenId"),  # no es el id (ADR 0024)
+        ({"origen": "TICKET"}, "origenId"),
+        ({"origen": "TICKET", "origenId": "t-1"}, "origenId"),
         ({"origen": "plantilla", "origenId": PLANTILLA}, "origen"),
         ({"origen": 1}, "origen"),
         ({"origen": "PLANTILLA"}, "origenId"),
