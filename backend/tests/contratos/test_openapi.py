@@ -332,15 +332,24 @@ def test_acepta_una_transaccion_registrada_desde_una_plantilla(errores_de_esquem
     assert errores_de_esquema("TransaccionNueva", gasto(id=ID, origen="MANUAL")) == []
 
 
+def test_acepta_una_transaccion_confirmada_desde_un_ticket(errores_de_esquema: Errores) -> None:
+    # ADR 0024: el id de la transacción es el del ticket. Que coincidan lo comprueba la API.
+    desde_ticket = gasto(id=ID, origen="TICKET", origenId=ID)
+
+    assert errores_de_esquema("TransaccionNueva", desde_ticket) == []
+
+
 @pytest.mark.parametrize(
     ("caso", "cuerpo"),
     [
         ("plantilla sin origenId", gasto(id=ID, origen="PLANTILLA")),
+        ("ticket sin origenId", gasto(id=ID, origen="TICKET")),
         ("manual con origenId", gasto(id=ID, origen="MANUAL", origenId=ID_PLANTILLA)),
         ("origenId sin origen", gasto(id=ID, origenId=ID_PLANTILLA)),
         ("origenId que no es UUID v4", gasto(id=ID, origen="PLANTILLA", origenId="tpl-1")),
+        ("ticket con origenId que no es UUID v4", gasto(id=ID, origen="TICKET", origenId="t-1")),
         ("origen del sistema", gasto(id=ID, origen="IMPORTACION", origenId=ID_PLANTILLA)),
-        ("ticket, aún no", gasto(id=ID, origen="TICKET", origenId=ID_PLANTILLA)),
+        ("recurrente", gasto(id=ID, origen="RECURRENTE", origenId=ID_PLANTILLA)),
     ],
 )
 def test_rechaza_un_origen_invalido_al_registrar(

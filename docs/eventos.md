@@ -11,7 +11,7 @@ Cómo se rellena la envoltura (ADR 0015):
 
 | Evento | Productor | Consumidores | Se emite cuando... |
 |---|---|---|---|
-| `TransaccionRegistrada` v1 | publicador-eventos | proyector-resumen, proyector-etiquetas, contador-usos-plantillas (etapa 6) | `INSERT` de un ítem `TX#` |
+| `TransaccionRegistrada` v1 | publicador-eventos | proyector-resumen, proyector-etiquetas, contador-usos-plantillas (etapa 6), tickets-eventos (etapa 8, solo `origen = TICKET`: pasa el ticket a `CONFIRMADO`, ADR 0024) | `INSERT` de un ítem `TX#` |
 | `TransaccionModificada` v1 (con antes y después) | publicador-eventos | proyector-resumen, proyector-etiquetas | `MODIFY` de un ítem `TX#`: edición **sin** cambio de fecha |
 | `TransaccionEliminada` v1 | publicador-eventos | proyector-resumen, proyector-etiquetas, contador-usos-plantillas (etapa 6) | `REMOVE` de un ítem `TX#` |
 | `TransaccionSolicitada` v1 | publicador-eventos | transacciones (`solicitudes-transacciones`, por una cola SQS) | Un contexto pide una transacción. Importacion: `INSERT` de un `SOLICITUDTX#` (ADR 0020); recurrentes (ADR 0023): `MODIFY` de `REC#` que cambia `ultimoMesGenerado` (la marca del ejecutor; con `id` `REC-<idRecurrente>-<YYYY-MM>`, `fechaGenerada` como fecha, el `nombre` como `nota` y sin etiquetas). `source` es el del contexto que pide y debe cuadrar con `origen`. Lleva el ID determinista y **sí lleva `nota`** (ADR 0020, E5). El consumidor la crea una sola vez (guarda `TXID#<id>` con `attribute_not_exists`, ADR 0020, E7), aunque se haya movido de fecha o borrado |
