@@ -21,8 +21,9 @@ function esTema(valor: unknown): valor is Tema {
   return TEMAS.some((t) => t.valor === valor);
 }
 
-/** El almacenamiento del navegador, o null si no hay (o si acceder a él ya falla). */
-export function almacenDelNavegador(): Storage | null {
+/** El almacenamiento del navegador, o null si no hay (o si acceder a él ya falla). No se exporta:
+ * fuera de este archivo solo se puede leer y guardar el tema (revisión de seguridad, R6). */
+function almacenDelNavegador(): Storage | null {
   try {
     return window.localStorage;
   } catch {

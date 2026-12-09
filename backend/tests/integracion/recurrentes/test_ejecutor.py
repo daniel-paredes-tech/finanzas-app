@@ -4,12 +4,17 @@ Los criterios de "terminado" de la etapa 7 con los handlers reales:
 - invocar el ejecutor dos veces el mismo día crea una sola solicitud;
 - cambiar `diaDelMes` después de generado el mes no crea otra;
 - un recurrente con día 31 pide su transacción con fecha 30 de noviembre.
+
+Las fechas son de 2025 (un "hoy" futuro se rechaza) y los recurrentes se crean por la API y
+después se les retrocede `creadoEn` a 2020: si no, se habrían creado "después" del día que se
+procesa y no contarían (revisión de seguridad de la etapa 7, R1).
 """
 
 from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from mypy_boto3_dynamodb.service_resource import Table
 from mypy_boto3_events.client import EventBridgeClient
 
 from contextos.recurrentes.entrada.ejecutor import InvocacionNoValida
@@ -33,7 +38,8 @@ def publicar(
     publicador._caso_de_uso.cache_clear()
 
 
-def crear(llamar: Llamar, dia: int) -> None:
+def crear(llamar: Llamar, dia: int, tabla: Table | None = None) -> None:
+    """Por la API; con `tabla`, además le retrocede `creadoEn` a 2020."""
     cuerpo = {
         "id": ID,
         "nombre": "Alquiler",
@@ -47,6 +53,12 @@ def crear(llamar: Llamar, dia: int) -> None:
     }
     cabeceras = {"Idempotency-Key": "5f0c6b1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"}
     assert llamar("POST", "/v1/recurrentes", cuerpo=cuerpo, cabeceras=cabeceras).status == 201
+    if tabla is not None:
+        tabla.update_item(
+            Key={"PK": f"USER#{USUARIO}", "SK": f"REC#{ID}"},
+            UpdateExpression="SET creadoEn = :antes",
+            ExpressionAttributeValues={":antes": "2020-01-01T00:00:00Z"},
+        )
 
 
 def solicitudes(leer_publicados: LeerPublicados) -> list[dict[str, Any]]:
@@ -59,11 +71,12 @@ def test_dos_veces_el_mismo_dia_pide_una_sola_transaccion(
     publicar: Callable[[], dict[str, Any]],
     leer_publicados: LeerPublicados,
     errores_de_evento: Errores,
+    tabla_datos: Table,
 ) -> None:
-    crear(llamar, 15)
+    crear(llamar, 15, tabla_datos)
 
-    primera = ejecutar({"hoy": "2026-12-15"})
-    segunda = ejecutar({"hoy": "2026-12-15"})
+    primera = ejecutar({"hoy": "2025-12-15"})
+    segunda = ejecutar({"hoy": "2025-12-15"})
 
     assert (primera["generados"], segunda["generados"]) == (1, 0)
     assert publicar() == {"batchItemFailures": []}
@@ -74,8 +87,8 @@ def test_dos_veces_el_mismo_dia_pide_una_sola_transaccion(
     assert evento["source"] == "finanzas.recurrentes"
     assert evento["detail"]["usuarioId"] == USUARIO
     assert evento["detail"]["correlationId"] == "recurrentes-invocacion-1"
-    assert evento["detail"]["solicitud"]["id"] == f"REC-{ID}-2026-12"
-    assert evento["detail"]["solicitud"]["fecha"] == "2026-12-15"
+    assert evento["detail"]["solicitud"]["id"] == f"REC-{ID}-2025-12"
+    assert evento["detail"]["solicitud"]["fecha"] == "2025-12-15"
     assert evento["detail"]["solicitud"]["nota"] == "Alquiler"
 
 
@@ -84,9 +97,10 @@ def test_cambiar_el_dia_despues_de_generado_no_pide_otra(
     ejecutar: Ejecutar,
     publicar: Callable[[], dict[str, Any]],
     leer_publicados: LeerPublicados,
+    tabla_datos: Table,
 ) -> None:
-    crear(llamar, 5)
-    ejecutar({"hoy": "2026-12-05"})
+    crear(llamar, 5, tabla_datos)
+    ejecutar({"hoy": "2025-12-05"})
     etag = llamar("GET", f"/v1/recurrentes/{ID}").cabeceras["etag"]
     assert etag == '"2"'  # la marca subió la versión
     cuerpo = llamar("GET", f"/v1/recurrentes/{ID}").cuerpo
@@ -109,11 +123,11 @@ def test_cambiar_el_dia_despues_de_generado_no_pide_otra(
         == 200
     )
 
-    assert ejecutar({"hoy": "2026-12-20"})["generados"] == 0
+    assert ejecutar({"hoy": "2025-12-20"})["generados"] == 0
     publicar()
 
     assert [e["detail"]["solicitud"]["fecha"] for e in solicitudes(leer_publicados)] == [
-        "2026-12-05"
+        "2025-12-05"
     ]
 
 
@@ -122,14 +136,15 @@ def test_el_31_pide_su_transaccion_el_30_de_noviembre(
     ejecutar: Ejecutar,
     publicar: Callable[[], dict[str, Any]],
     leer_publicados: LeerPublicados,
+    tabla_datos: Table,
 ) -> None:
-    crear(llamar, 31)
+    crear(llamar, 31, tabla_datos)
 
-    assert ejecutar({"hoy": "2026-11-30"})["generados"] == 1
+    assert ejecutar({"hoy": "2025-11-30"})["generados"] == 1
     publicar()
 
     solicitud = solicitudes(leer_publicados)[0]["detail"]["solicitud"]
-    assert (solicitud["id"], solicitud["fecha"]) == (f"REC-{ID}-2026-11", "2026-11-30")
+    assert (solicitud["id"], solicitud["fecha"]) == (f"REC-{ID}-2025-11", "2025-11-30")
 
 
 def test_sin_campos_usa_la_fecha_peninsular(ejecutar: Ejecutar) -> None:
@@ -145,14 +160,15 @@ def test_desde_el_scheduler_usa_la_hora_programada(
     ejecutar: Ejecutar,
     publicar: Callable[[], dict[str, Any]],
     leer_publicados: LeerPublicados,
+    tabla_datos: Table,
 ) -> None:
     """Programado el 15/12 a las 06:00 de Madrid (05:00 UTC): aunque el reintento llegue al
     día siguiente, se procesa el 15. Y el 31/03 a las 06:00 de Madrid son las 04:00 UTC."""
-    crear(llamar, 15)
+    crear(llamar, 15, tabla_datos)
 
-    assert ejecutar({"programadoPara": "2026-12-15T05:00:00Z"})["hoy"] == "2026-12-15"
-    assert ejecutar({"programadoPara": "2026-03-31T04:00:00Z"})["hoy"] == "2026-03-31"
-    assert ejecutar({"programadoPara": "2026-12-14T23:30:00Z"})["hoy"] == "2026-12-15"
+    assert ejecutar({"programadoPara": "2025-12-15T05:00:00Z"})["hoy"] == "2025-12-15"
+    assert ejecutar({"programadoPara": "2025-03-31T04:00:00Z"})["hoy"] == "2025-03-31"
+    assert ejecutar({"programadoPara": "2025-12-14T23:30:00Z"})["hoy"] == "2025-12-15"
     publicar()
 
     assert len(solicitudes(leer_publicados)) == 1
@@ -163,13 +179,23 @@ def test_desde_el_scheduler_usa_la_hora_programada(
     [
         {"hoy": "15/12/2026"},
         {"hoy": 20261215},
-        {"hoy": "2026-12-15", "otro": 1},
-        {"programadoPara": "2026-12-15T05:00:00"},  # sin zona
+        {"hoy": "2025-12-15", "otro": 1},
+        {"programadoPara": "2025-12-15T05:00:00"},  # sin zona
         {"programadoPara": "ayer"},
-        {"otro": "2026-12-15"},
-        ["2026-12-15"],
+        {"hoy": "2999-01-01"},  # futuro: dejaría marcado un mes que no ha llegado
+        {"otro": "2025-12-15"},
+        ["2025-12-15"],
     ],
 )
 def test_una_invocacion_manual_mal_formada_falla(ejecutar: Ejecutar, evento: Any) -> None:
     with pytest.raises(InvocacionNoValida):
         ejecutar(evento)
+
+
+def test_uno_creado_despues_del_dia_que_se_recupera_no_se_genera(
+    llamar: Llamar, ejecutar: Ejecutar
+) -> None:
+    """Recuperar a mano un día pasado no genera un recurrente creado después (hoy)."""
+    crear(llamar, 30)
+
+    assert ejecutar({"hoy": "2025-11-30"}) == {"hoy": "2025-11-30", "candidatos": 1, "generados": 0}

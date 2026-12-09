@@ -71,7 +71,13 @@ class RecurrentesEnMemoria:
         ]
 
     def marcar(
-        self, candidato: Candidato, dia_del_mes: int, mes: Mes, fecha: date, correlation_id: str
+        self,
+        candidato: Candidato,
+        dia_del_mes: int,
+        mes: Mes,
+        fecha: date,
+        correlation_id: str,
+        creado_hasta: datetime,
     ) -> bool:
         clave = (candidato.usuario_id, candidato.id)
         actual = self.items.get(clave)
@@ -79,6 +85,7 @@ class RecurrentesEnMemoria:
             actual is None
             or not actual.datos.activo
             or actual.datos.dia_del_mes != dia_del_mes
+            or actual.creado_en > creado_hasta
             or (actual.ultimo_mes_generado is not None and actual.ultimo_mes_generado >= mes)
         ):
             return False

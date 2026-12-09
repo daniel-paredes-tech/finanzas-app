@@ -4,10 +4,17 @@
     {
       "Sid": "SoloElSchedulerDeEstaCuenta",
       "Effect": "Allow",
-      "Principal": { "Service": "scheduler.amazonaws.com" },
+      "Principal": {
+        "Service": "scheduler.amazonaws.com"
+      },
       "Action": "sts:AssumeRole",
       "Condition": {
-        "StringEquals": { "aws:SourceAccount": "211107604348" }
+        "StringEquals": {
+          "aws:SourceAccount": "211107604348"
+        },
+        "ArnLike": {
+          "aws:SourceArn": "arn:aws:scheduler:eu-south-2:211107604348:schedule/finanzas-app/*"
+        }
       }
     }
   ]

@@ -1,7 +1,7 @@
 """Los puertos de recurrentes, igual en memoria y en DynamoDB (moto), y lo propio de los
 adaptadores reales: formato del ítem, índice GSI1, upcasters y paginación."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -36,6 +36,8 @@ from tests.unit.recurrentes.fabricas import (
 
 TABLA = "finanzas-datos-test"
 DICIEMBRE = Mes(2026, 12)
+# Para los casos en que la fecha de alta no importa: cualquier recurrente se creó antes.
+SIEMPRE = datetime(2099, 1, 1, tzinfo=UTC)
 
 
 class EnDynamoDB:
@@ -119,16 +121,16 @@ def test_marcar_una_sola_vez_por_mes_y_solo_hacia_delante(puertos: Any) -> None:
     puertos.crear(USUARIO, nuevo(dia_del_mes=15))
     candidato = Candidato(USUARIO, ID)
 
-    assert puertos.marcar(candidato, 15, DICIEMBRE, date(2026, 12, 15), "c-1") is True
-    assert puertos.marcar(candidato, 15, DICIEMBRE, date(2026, 12, 15), "c-2") is False
-    assert puertos.marcar(candidato, 15, Mes(2026, 11), date(2026, 11, 15), "c-3") is False
+    assert puertos.marcar(candidato, 15, DICIEMBRE, date(2026, 12, 15), "c-1", SIEMPRE) is True
+    assert puertos.marcar(candidato, 15, DICIEMBRE, date(2026, 12, 15), "c-2", SIEMPRE) is False
+    assert puertos.marcar(candidato, 15, Mes(2026, 11), date(2026, 11, 15), "c-3", SIEMPRE) is False
     marcado = puertos.obtener(USUARIO, ID)
     assert (marcado.ultimo_mes_generado, marcado.ultima_fecha_generada) == (
         DICIEMBRE,
         date(2026, 12, 15),
     )
     assert marcado.version == 2  # la marca sube la versión: el ETag cambia
-    assert puertos.marcar(candidato, 15, Mes(2027, 1), date(2027, 1, 15), "c-4") is True
+    assert puertos.marcar(candidato, 15, Mes(2027, 1), date(2027, 1, 15), "c-4", SIEMPRE) is True
 
 
 @pytest.mark.parametrize(
@@ -139,17 +141,33 @@ def test_marcar_una_sola_vez_por_mes_y_solo_hacia_delante(puertos: Any) -> None:
 def test_no_marca_si_ya_no_toca(puertos: Any, cambios: dict[str, object], dia: int) -> None:
     puertos.crear(USUARIO, Recurrente.crear(ID, datos(**({"dia_del_mes": 15} | cambios)), INICIO))
 
-    assert puertos.marcar(Candidato(USUARIO, ID), dia, DICIEMBRE, date(2026, 12, dia), "c") is False
+    assert (
+        puertos.marcar(Candidato(USUARIO, ID), dia, DICIEMBRE, date(2026, 12, dia), "c", SIEMPRE)
+        is False
+    )
+
+
+def test_no_marca_uno_creado_despues_del_instante_que_se_procesa(puertos: Any) -> None:
+    """Recuperar un día pasado no genera un recurrente que aún no existía ese día."""
+    puertos.crear(USUARIO, nuevo(dia_del_mes=15))  # creado el 09/12 a las 10:00
+    candidato = Candidato(USUARIO, ID)
+
+    antes = INICIO - timedelta(seconds=1)
+    assert puertos.marcar(candidato, 15, Mes(2026, 11), date(2026, 11, 15), "c", antes) is False
+    assert puertos.marcar(candidato, 15, DICIEMBRE, date(2026, 12, 15), "c", INICIO) is True
 
 
 def test_no_marca_uno_borrado(puertos: Any) -> None:
-    assert puertos.marcar(Candidato(USUARIO, ID), 15, DICIEMBRE, date(2026, 12, 15), "c") is False
+    assert (
+        puertos.marcar(Candidato(USUARIO, ID), 15, DICIEMBRE, date(2026, 12, 15), "c", SIEMPRE)
+        is False
+    )
 
 
 def test_una_edicion_con_el_etag_de_antes_de_la_marca_da_412(puertos: Any) -> None:
     """La marca sube la versión: una edición basada en la lectura anterior no puede pisarla."""
     puertos.crear(USUARIO, nuevo(dia_del_mes=15))
-    puertos.marcar(Candidato(USUARIO, ID), 15, DICIEMBRE, date(2026, 12, 15), "c")
+    puertos.marcar(Candidato(USUARIO, ID), 15, DICIEMBRE, date(2026, 12, 15), "c", SIEMPRE)
 
     with pytest.raises(VersionDistinta):
         puertos.guardar_edicion(USUARIO, nuevo().editar(datos(), INICIO), 1)
@@ -161,7 +179,7 @@ def test_una_edicion_con_el_etag_de_antes_de_la_marca_da_412(puertos: Any) -> No
 def test_formato_del_item(cliente_dynamodb: DynamoDBClient, tabla_datos: Table) -> None:
     puertos = EnDynamoDB(cliente_dynamodb)
     puertos.crear(USUARIO, nuevo(dia_del_mes=5))
-    puertos.marcar(Candidato(USUARIO, ID), 5, DICIEMBRE, date(2026, 12, 5), "c-1")
+    puertos.marcar(Candidato(USUARIO, ID), 5, DICIEMBRE, date(2026, 12, 5), "c-1", SIEMPRE)
 
     item = tabla_datos.get_item(Key={"PK": f"USER#{USUARIO}", "SK": f"REC#{ID}"})["Item"]
 
@@ -194,7 +212,7 @@ def test_formato_del_item(cliente_dynamodb: DynamoDBClient, tabla_datos: Table) 
 def test_editar_conserva_la_marca_en_el_item(cliente_dynamodb: DynamoDBClient) -> None:
     puertos = EnDynamoDB(cliente_dynamodb)
     puertos.crear(USUARIO, nuevo(dia_del_mes=5))
-    puertos.marcar(Candidato(USUARIO, ID), 5, DICIEMBRE, date(2026, 12, 5), "c-1")
+    puertos.marcar(Candidato(USUARIO, ID), 5, DICIEMBRE, date(2026, 12, 5), "c-1", SIEMPRE)
     marcado = puertos.obtener(USUARIO, ID)
 
     puertos.guardar_edicion(USUARIO, marcado.editar(datos(dia_del_mes=20), INICIO), 2)

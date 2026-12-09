@@ -64,6 +64,7 @@ def test_formato_de_la_marca(cliente_dynamodb: DynamoDBClient, tabla_datos: Tabl
         "tipoEntidad": "MarcaDeAviso",
         "schemaVersion": 1,
         "creadoEn": "2026-12-08T10:00:00Z",
+        "actualizadoEn": "2026-12-08T10:00:00Z",
         # TTL: el 01/02/2027 (UTC), cuando diciembre ya no se puede avisar.
         "expiraEn": int(datetime(2027, 2, 1, tzinfo=UTC).timestamp()),
     }

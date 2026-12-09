@@ -43,6 +43,8 @@ class RepositorioEnMemoria:
     def crear(self, usuario_id: str, presupuesto: Presupuesto) -> None:
         clave = (usuario_id, presupuesto.categoria)
         if clave in self.items:
+            if self.items[clave] == presupuesto:
+                return  # reintento de una escritura ya aplicada, como el adaptador real
             raise PresupuestoYaExiste()
         self.items[clave] = presupuesto
 

@@ -6,6 +6,7 @@
 #   - superar un presupuesto envía **un único aviso**: aunque el resumen se recalcule con más
 #     gastos, aunque se reenvíe el mismo evento (put-events, dos veces) y aunque se borre y se
 #     vuelva a crear el presupuesto en el mismo mes;
+#   - cada suscripción confirmada del tema tiene su filtro con un solo usuarioId (ADR 0022);
 #   - la cola de fallidos sigue vacía.
 #
 #   API_URL=https://<api-id>.execute-api.eu-south-2.amazonaws.com \
@@ -142,7 +143,24 @@ esperar_evaluaciones 6 90 || true
 comprobar "marcas de aviso al final" 1 "$(marcas)"
 comprobar "ejecuciones que enviaron un aviso (logs)" 1 "$(avisos_en_logs)"
 
-echo "5. La cola de fallidos sigue vacía"
+echo "5. Cada suscripción del tema solo recibe los avisos de una persona"
+# Es el único control que impide que alguien reciba los avisos de otra (ADR 0022, D1): toda
+# suscripción confirmada debe tener una filter policy con exactamente un usuarioId y alcance
+# MessageAttributes. Las pendientes de confirmar no reciben nada (y no tienen ARN que leer).
+TEMA="arn:aws:sns:eu-south-2:211107604348:finanzas-avisos"
+pendientes=0
+for suscripcion in $(aws sns list-subscriptions-by-topic --topic-arn "$TEMA" --profile finanzas --query 'Subscriptions[].SubscriptionArn' --output text); do
+  if [ "$suscripcion" = "PendingConfirmation" ]; then pendientes=$((pendientes + 1)); continue; fi
+  aws sns get-subscription-attributes --subscription-arn "$suscripcion" --profile finanzas \
+    --query 'Attributes.[FilterPolicy,FilterPolicyScope]' --output text > "$T/filtro.txt"
+  filtro="$(cut -f1 "$T/filtro.txt")"
+  alcance="$(cut -f2 "$T/filtro.txt")"
+  valores="$(jq -r 'if (.usuarioId | type) == "array" and (keys == ["usuarioId"]) then (.usuarioId | length) else "mal" end' <<< "$filtro" 2>/dev/null || echo mal)"
+  comprobar "filtro de la suscripción ${suscripcion##*:}" "1 MessageAttributes" "$valores $alcance"
+done
+echo "        ($pendientes pendientes de confirmar)"
+
+echo "6. La cola de fallidos sigue vacía"
 URL_COLA="$(aws sqs get-queue-url --queue-name "$COLA" --profile finanzas --query QueueUrl --output text)"
 comprobar "$COLA" 0 "$(aws sqs get-queue-attributes --queue-url "$URL_COLA" --attribute-names ApproximateNumberOfMessages --profile finanzas --query 'Attributes.ApproximateNumberOfMessages' --output text)"
 

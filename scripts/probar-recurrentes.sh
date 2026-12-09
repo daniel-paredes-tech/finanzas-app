@@ -12,10 +12,12 @@
 #   COGNITO_USER_POOL_ID=<id-del-pool> COGNITO_CLIENTE_PRUEBAS_ID=<id-de-finanzas-pruebas> \
 #   scripts/probar-recurrentes.sh
 #
-# CUIDADO: el ejecutor procesa los recurrentes de TODAS las personas del día que se le pase. Por
-# eso, antes de invocarlo con {"hoy": "2026-11-30"}, el script comprueba en el índice GSI1 que
-# los únicos recurrentes de los días 30 y 31 son los de prueba-a; si hay otros, se detiene sin
-# invocar nada (si no, crearía movimientos de noviembre a personas reales).
+# CUIDADO: el ejecutor procesa los recurrentes de TODAS las personas del día que se le pase. Dos
+# defensas para no crear movimientos de noviembre a personas reales:
+#   - el ejecutor solo genera recurrentes creados no después de ese día (`creadoEn`, revisión de
+#     seguridad de la etapa 7, R1). Por eso el script retrocede la `creadoEn` de los de prueba-a
+#     (datos ficticios, directamente en DynamoDB, como al limpiar);
+#   - antes de invocarlo, comprueba en GSI1 que los únicos de los días 30 y 31 son de prueba-a.
 #
 # Solo datos ficticios de prueba-a@example.com. Al terminar vacía su partición (también las
 # guardas TXID#, que la API no deja borrar). Termina con error si falla algo.
@@ -25,6 +27,8 @@ source "$(dirname "$0")/lib/pruebas-e2e.sh"
 
 TABLA="finanzas-datos"
 EJECUTOR="finanzas-ejecutor-recurrentes"
+# Si se cambia HOY a un día que no sea el último del mes, cambian los días que procesa el
+# ejecutor (dias_a_procesar): hay que cambiar también los de solo_de_prueba_a (seguridad, R7).
 HOY="2026-11-30"
 REC_31="$(nuevo_uuid)"   # alquiler, día 31: se crea el 30 de noviembre
 REC_30="$(nuevo_uuid)"   # nómina, día 30
@@ -98,6 +102,13 @@ sin_token_en "GET /v1/recurrentes" "POST /v1/recurrentes" "GET /v1/recurrentes/$
 id_token_rechazado_en /v1/recurrentes
 
 echo "2. El ejecutor, dos veces el mismo día ($HOY)"
+# Los recurrentes de prueba-a "existían" ya ese día: se retrocede su creadoEn (solo ficticios).
+for rec in "$REC_31" "$REC_30"; do
+  aws dynamodb update-item --table-name "$TABLA" --profile finanzas \
+    --key "$(jq -n --arg pk "USER#$SUB_A" --arg sk "REC#$rec" '{PK:{S:$pk},SK:{S:$sk}}')" \
+    --update-expression "SET creadoEn = :antes" --condition-expression "attribute_exists(PK)" \
+    --expression-attribute-values '{":antes":{"S":"2020-01-01T00:00:00Z"}}'
+done
 if ! solo_de_prueba_a 30 || ! solo_de_prueba_a 31; then
   comprobar "los días 30 y 31 solo tienen recurrentes de prueba-a" si no
   echo "  (no se invoca el ejecutor: crearía movimientos de noviembre a otras personas)"

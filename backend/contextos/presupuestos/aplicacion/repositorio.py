@@ -13,7 +13,8 @@ from contextos.presupuestos.dominio.presupuesto import Presupuesto
 class RepositorioDePresupuestos(Protocol):
     def crear(self, usuario_id: str, presupuesto: Presupuesto) -> None:
         """Guarda un presupuesto nuevo. `PresupuestoYaExiste` si ya hay uno de esa categoría
-        (siempre, también si es idéntico: la API lo responde con 412, ADR 0022)."""
+        (la API lo responde con 412, ADR 0022). Si lo guardado es exactamente este (un reintento
+        de una escritura que ya se aplicó), no es un error."""
         ...
 
     def obtener(self, usuario_id: str, categoria: CategoriaGasto) -> Presupuesto | None: ...

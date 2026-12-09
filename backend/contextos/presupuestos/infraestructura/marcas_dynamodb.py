@@ -2,7 +2,7 @@
 
 Un ítem por usuario, categoría y mes:
     PK = USER#<usuario>, SK = AVISOPRES#<categoria>#<YYYY-MM>
-    tipoEntidad = MarcaDeAviso, schemaVersion = 1, creadoEn, expiraEn
+    tipoEntidad = MarcaDeAviso, schemaVersion = 1, creadoEn, actualizadoEn, expiraEn
 
 - `marcar`: `PutItem` con `attribute_not_exists(PK)`. De dos entregas del mismo evento, solo
   una marca (CLAUDE.md 3.5).
@@ -51,6 +51,7 @@ class MarcasDeAvisoDynamoDB:
         self._reloj = reloj
 
     def marcar(self, usuario_id: str, categoria: CategoriaGasto, mes: Mes) -> bool:
+        ahora = self._reloj().strftime("%Y-%m-%dT%H:%M:%SZ")
         try:
             self._cliente.put_item(
                 TableName=self._tabla,
@@ -59,7 +60,8 @@ class MarcasDeAvisoDynamoDB:
                     "SK": {"S": sk(categoria, mes)},
                     "tipoEntidad": {"S": TIPO_ENTIDAD},
                     "schemaVersion": {"N": str(VERSION_ESQUEMA)},
-                    "creadoEn": {"S": self._reloj().strftime("%Y-%m-%dT%H:%M:%SZ")},
+                    "creadoEn": {"S": ahora},
+                    "actualizadoEn": {"S": ahora},  # nunca cambia: igual que creadoEn
                     "expiraEn": {"N": str(expira_en(mes))},
                 },
                 ConditionExpression="attribute_not_exists(PK)",

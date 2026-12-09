@@ -49,13 +49,16 @@ def test_crear_y_obtener(repositorio: RepositorioDePresupuestos) -> None:
     assert repositorio.obtener(OTRO_USUARIO, OCIO) is None
 
 
-def test_crear_sobre_uno_existente_siempre_falla(repositorio: RepositorioDePresupuestos) -> None:
+def test_crear_sobre_uno_existente_falla_salvo_el_reintento_identico(
+    repositorio: RepositorioDePresupuestos,
+) -> None:
     repositorio.crear(USUARIO, nuevo())
 
-    with pytest.raises(PresupuestoYaExiste):
-        repositorio.crear(USUARIO, nuevo())  # aunque sea idéntico
+    repositorio.crear(USUARIO, nuevo())  # idéntico: un reintento de la misma escritura
     with pytest.raises(PresupuestoYaExiste):
         repositorio.crear(USUARIO, nuevo(limite=1))
+    with pytest.raises(PresupuestoYaExiste):  # el mismo límite, pero otra creación
+        repositorio.crear(USUARIO, Presupuesto.crear(OCIO, 20000, INICIO + timedelta(seconds=1)))
 
 
 def test_guardar_edicion(repositorio: RepositorioDePresupuestos) -> None:

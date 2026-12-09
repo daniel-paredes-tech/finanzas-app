@@ -6,7 +6,7 @@ La marca es lo que crea la transacción: de su escritura sale (outbox por Stream
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 
 from compartido.mes import Mes
@@ -32,11 +32,14 @@ class RepositorioDeGeneracion(Protocol):
         mes: Mes,
         fecha: date,
         correlation_id: str,
+        creado_hasta: datetime,
     ) -> bool:
         """Marca `mes` como generado, con `fecha` y la versión siguiente. True si ha marcado.
 
         Solo marca si el recurrente sigue existiendo, está activo, su `diaDelMes` sigue siendo
-        `dia_del_mes` (el índice pudo ir atrasado) y su último mes generado es anterior a `mes`
-        (o no tiene). Si no, False: no es un error.
+        `dia_del_mes` (el índice pudo ir atrasado), su último mes generado es anterior a `mes`
+        (o no tiene) y **se creó no después de `creado_hasta`**: así una ejecución de un día
+        pasado no genera un recurrente que aún no existía ese día (revisión de seguridad de la
+        etapa 7, R1). Si no, False: no es un error.
         """
         ...

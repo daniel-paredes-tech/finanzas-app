@@ -5,7 +5,7 @@
 - un recurrente con día 31 se crea el 30 de noviembre.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from compartido.mes import Mes
 from contextos.recurrentes.aplicacion.crear_recurrente import CrearRecurrente
@@ -36,8 +36,14 @@ def preparar(*recurrentes: tuple[str, str, int]) -> RecurrentesEnMemoria:
     return repositorio
 
 
-def generar(repositorio: RecurrentesEnMemoria, hoy: date) -> ResultadoDelDia:
-    return GenerarRecurrentesDelDia(repositorio).ejecutar(hoy, "c-1")
+# Para los casos en que la fecha de alta no importa: cualquier recurrente se creó antes.
+SIEMPRE = datetime(2099, 1, 1, tzinfo=UTC)
+
+
+def generar(
+    repositorio: RecurrentesEnMemoria, hoy: date, creado_hasta: datetime = SIEMPRE
+) -> ResultadoDelDia:
+    return GenerarRecurrentesDelDia(repositorio).ejecutar(hoy, "c-1", creado_hasta)
 
 
 def marca(repositorio: RecurrentesEnMemoria, usuario: str = USUARIO, id_: str = ID) -> Recurrente:
@@ -120,3 +126,14 @@ def test_un_mes_anterior_no_rebaja_la_marca() -> None:
 
     assert generar(repositorio, date(2026, 11, 15)) == ResultadoDelDia(1, 0)
     assert marca(repositorio).ultimo_mes_generado == Mes(2026, 12)
+
+
+def test_uno_creado_despues_del_dia_que_se_procesa_no_se_genera() -> None:
+    """Revisión de seguridad de la etapa 7, R1: recuperar el 30/11 el 3/12 no genera noviembre
+    a un recurrente creado el 1/12 (los de prueba se crean el 09/12 a las 10:00)."""
+    repositorio = preparar((USUARIO, ID, 30))
+
+    resultado = generar(repositorio, date(2026, 11, 30), datetime(2026, 11, 30, 5, tzinfo=UTC))
+
+    assert resultado == ResultadoDelDia(1, 0)
+    assert marca(repositorio).ultimo_mes_generado is None

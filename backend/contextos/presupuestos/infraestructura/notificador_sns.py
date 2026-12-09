@@ -2,8 +2,9 @@
 
 Un solo tema para todas las personas. Cada suscripción de email lleva una *filter policy*
 sobre el atributo `usuarioId`, así que el mensaje solo llega a la dirección de esa persona.
-**Una suscripción sin filtro recibiría los avisos de todos**: la prueba de extremo a extremo
-comprueba que todas lo tienen.
+**Una suscripción sin filtro recibiría los avisos de todos**: `scripts/probar-presupuestos.sh`
+comprueba que cada suscripción confirmada tiene un filtro con exactamente un `usuarioId` y alcance
+`MessageAttributes` (revisión de seguridad de la etapa 7, B1).
 """
 
 from __future__ import annotations

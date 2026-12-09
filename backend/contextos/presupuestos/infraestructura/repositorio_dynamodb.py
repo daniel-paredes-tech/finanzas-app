@@ -1,9 +1,9 @@
 """Adaptador: el repositorio de presupuestos sobre la tabla `finanzas-datos`.
 
 La misma técnica que el de plantillas (ver su docstring):
-- crear: `attribute_not_exists(PK)`. A diferencia de plantillas, crear sobre uno existente es
-  **siempre** `PresupuestoYaExiste`, aunque sea idéntico: la API lo responde con 412 (ADR 0022)
-  y el cliente lee el presupuesto para seguir.
+- crear: `attribute_not_exists(PK)`. Crear sobre uno existente es `PresupuestoYaExiste` (la API
+  responde 412, ADR 0022), salvo que lo guardado sea exactamente este ítem: un reintento interno
+  de boto3 de una escritura que ya se aplicó (lleva el mismo `creadoEn`).
 - editar: `PutItem` del ítem completo con `version = :esperada`.
 - eliminar: `DeleteItem` con `version = :esperada`.
 - 404 frente a 412 con una sola escritura: `ReturnValuesOnConditionCheckFailure=ALL_OLD`.
@@ -58,14 +58,24 @@ class RepositorioDePresupuestosDynamoDB:
     # --- Escrituras ----------------------------------------------------------------------
 
     def crear(self, usuario_id: str, presupuesto: Presupuesto) -> None:
+        item = a_item(usuario_id, presupuesto, self._cadena)
         try:
             self._cliente.put_item(
                 TableName=self._tabla,
-                Item=self._serializar(a_item(usuario_id, presupuesto, self._cadena)),
+                Item=self._serializar(item),
                 ConditionExpression="attribute_not_exists(PK)",
+                ReturnValuesOnConditionCheckFailure="ALL_OLD",
             )
         except ClientError as error:
-            if _codigo(error) in (_CONDICION_FALLIDA, _CONFLICTO_DE_TRANSACCION):
+            if _codigo(error) == _CONDICION_FALLIDA:
+                anterior = error.response.get("Item")
+                # Un reintento interno de boto3 de un PutItem que ya se aplicó encuentra
+                # exactamente este ítem (creadoEn incluido): era nuestra escritura, no un 412
+                # (revisión de arquitectura de la etapa 7, R1).
+                if isinstance(anterior, dict) and self._deserializar(anterior) == item:
+                    return
+                raise PresupuestoYaExiste() from error
+            if _codigo(error) == _CONFLICTO_DE_TRANSACCION:
                 raise PresupuestoYaExiste() from error
             raise
 
