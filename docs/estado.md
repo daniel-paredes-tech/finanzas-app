@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 8, Tickets con IA (**pendiente de empezar** con `/empezar-etapa`; antes, decidir la concurrencia de Lambda, ver "Pendiente")
-- **Última etapa cerrada:** 7, Presupuestos y recurrentes (09/12/2026, rama `etapa/07-presupuestos-recurrentes`; PR pendiente de crear y fusionar por el usuario)
+- **Etapa actual:** 8, Tickets con IA (**en curso** desde el 09/12/2026, rama `etapa/08-tickets-ia`; plan en "Etapa 8: plan aprobado")
+- **Última etapa cerrada:** 7, Presupuestos y recurrentes (09/12/2026, PR #8 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 25 rutas (transacciones, plantillas, informes, importaciones, presupuestos y recurrentes, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
@@ -229,6 +229,22 @@
 - (Etapa 7) **Una fecha que alguien puede elegir es una entrada que validar:** la invocación manual del ejecutor necesitaba "no posterior a hoy" y "solo recurrentes que ya existían ese día". Un GSI es de lectura eventual: las condiciones se repiten sobre el ítem real.
 - (Etapa 7) zsh: `$A:rule` aplica el modificador `:r`; con llaves, `${A}:rule`. El guardián da falsos positivos con paréntesis entre comillas (`cron(...)`) y con `$((...))` o `$(...)` anidadas: `--cli-input-json` lo evita.
 
+## Etapa 8: plan aprobado (09/12/2026)
+- **Decisiones del usuario:**
+  - **D1:** sin concurrencia reservada (la cuenta tiene 10 y no se puede reservar). Coste acotado con S3 → SQS → Lambda con `MaximumConcurrency = 2` y el cupo diario. **(Lo edita el usuario)** CLAUDE.md, sección 4 "Coste": cambiar "concurrencia reservada 2" por esta protección.
+  - **D2:** el ticket se confirma desde el frontend con `POST /v1/transacciones` (`origen = TICKET`, `origenId` = id del ticket); tickets consume `TransaccionRegistrada` y pasa a `CONFIRMADO` de forma condicional. `POST /v1/tickets/{id}/confirmar` desaparece y se añade `POST /v1/tickets/{id}/descartar` (`If-Match`).
+  - **D3:** probar `eu.anthropic.claude-haiku-5-5` y `eu.amazon.nova-2-lite-v1:0` con un ticket inventado y elegir (preferencia Haiku si el plan gratuito lo permite).
+  - Cupo: 10 fotos por persona y día.
+- **Pasos:**
+  1. [ ] Comprobaciones: perfiles de inferencia y regiones de destino, registro de invocaciones **desactivado**, cuota de tokens, invocación de prueba de los dos modelos (con confirmación).
+  2. [ ] Contratos: rutas de tickets en `openapi.yaml`, `TICKET` admitido en `POST /v1/transacciones`, esquema de la salida de la IA.
+  3. [ ] Contexto `tickets` (hexagonal) con tests: entidad y transiciones, `DatosExtraidos`, cupo; casos de uso `PedirUrlDeSubida`, `ProcesarFoto`, `ListarTickets`, `ObtenerTicket`, `DescartarTicket`, `MarcarConfirmado`; adaptadores Bedrock (Converse con herramienta forzada y validación), DynamoDB y URL prefirmada POST (tamaño y tipo). `mypy_boto3_bedrock_runtime` en `banned-api`; `key_prefix` propio.
+  4. [ ] AWS (con confirmación): bucket de tickets (ciclo de vida 30 días, CORS, TLS), colas `finanzas-tickets-subidos` y fallidos, Lambdas `finanzas-tickets-api`, `finanzas-procesador-tickets` y `finanzas-tickets-eventos` con roles, logs, rutas, regla de EventBridge y mapeos. Actualizar `apagar-app.sh` / `encender-app.sh`.
+  5. [ ] Frontend: foto con compresión (sin EXIF), lista de pendientes, revisión y confirmación, consentimiento.
+  6. [ ] Privacidad en `docs/producto.md`.
+  7. [ ] E2E `scripts/probar-api-tickets.sh` (idempotencia, 429, 412, aislamiento A/B, archivo grande) y prueba real desde el móvil.
+- **ADRs:** 0024 (contexto tickets), 0025 (extracción con IA); actualizar 0003, 0005 y 0019.
+
 ## Pendiente
 - **De la etapa 4 (abiertos):**
   - **Editar un movimiento** desde la lista (fuera de la etapa por decisión del usuario).
@@ -246,7 +262,7 @@
   - **(Lo edita el usuario)** CLAUDE.md: `backend/plataforma/` en la estructura (sección 5) y la excepción de importación en la 3.2 (solo `plataforma/` y `migraciones/` importan `contextos.<x>.publicacion`, ADR 0015).
 - **Antes de la primera migración que reescriba datos:** ~~comprobar la cuenta esperada y pedir `[s/N]` (R1)~~ hecho en la etapa 5 (C4); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); ~~que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse~~ (hecho en C4).
 - ~~**Antes de la etapa 6 (importación):**~~ resuelto con la guarda `TXID#` (ADR 0020, E7). IDs deterministas reutilizados tras un borrado: informes ocultaría la transacción recreada durante 30 días (ADR 0017, "Limitación conocida"). Decidir una clave de orden que no se reinicie.
-- **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`). **Etapa 6:** la importación de 500 filas frenó hasta 7 invocaciones asíncronas (reintentadas sin pérdidas) y la limpieza masiva de la prueba, cientos: con más concurrencia desaparecería el riesgo de 503 en la API durante una importación.
+- **Concurrencia de Lambda** (para la etapa 8, **decidido: D1**, `MaximumConcurrency` en lugar de reservar; lo demás sigue abierto): la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`). **Etapa 6:** la importación de 500 filas frenó hasta 7 invocaciones asíncronas (reintentadas sin pérdidas) y la limpieza masiva de la prueba, cientos: con más concurrencia desaparecería el riesgo de 503 en la API durante una importación.
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
 - **Etapa 9 (revisión de seguridad de la etapa 7, R4):** `borrar-usuario.sh` debe dar de baja la suscripción de la persona al tema `finanzas-avisos` (su email vive ahí, no en DynamoDB).
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
