@@ -9,7 +9,9 @@
 #     frena (ADR 0019, "Lo verificado con un experimento");
 #   - la importación (ADR 0020, E10): la notificación de S3 al procesador (un CSV subido ya no
 #     se procesa) y el mapeo de la cola de solicitudes (no se crean más transacciones; los
-#     mensajes esperan en la cola, que los guarda 4 días).
+#     mensajes esperan en la cola, que los guarda 4 días);
+#   - los recurrentes (ADR 0023): la programación diaria del ejecutor queda DISABLED (los días
+#     que pase apagada no se generan; se pueden recuperar invocándolo con {"hoy": "YYYY-MM-DD"}).
 # Qué NO apaga, a propósito:
 #   - el mapeo de Streams del publicador: sin API no hay escrituras nuevas, y pararlo podría
 #     hacer perder eventos (el stream solo los guarda 24 h);
@@ -22,6 +24,7 @@ set -euo pipefail
 API_ID="z95mnpns7e"   # finanzas-api (docs/registro-recursos.md)
 BUCKET_IMPORTACIONES="finanzas-importaciones-48109cfd"
 FUNCION_SOLICITUDES="finanzas-solicitudes-transacciones"
+PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
 
 esperada="${CUENTA_AWS_ESPERADA:?Define CUENTA_AWS_ESPERADA con el ID de la cuenta del proyecto}"
 if ! cuenta="$(aws sts get-caller-identity --profile finanzas --query Account --output text 2>/dev/null)"; then
@@ -38,6 +41,7 @@ mapeo="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICIT
 echo "Se va a APAGAR la app en la cuenta $cuenta:"
 echo "  - desactivar el endpoint de la API $API_ID (la web dejará de funcionar)"
 echo "  - quitar la notificación de S3 de $BUCKET_IMPORTACIONES y parar la cola de solicitudes"
+echo "  - pausar la programación diaria de los recurrentes"
 printf "¿Seguir? [s/N] "
 read -r respuesta
 [ "$respuesta" = "s" ] || { echo "Cancelado: no se ha cambiado nada."; exit 1; }
@@ -46,6 +50,11 @@ aws apigatewayv2 update-api --api-id "$API_ID" --disable-execute-api-endpoint --
 # Una configuración vacía quita todas las notificaciones; encender-app.sh la restaura desde infra/.
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --notification-configuration '{}' --profile finanzas
 aws lambda update-event-source-mapping --uuid "$mapeo" --no-enabled --profile finanzas >/dev/null
+# update-schedule exige la definición completa: la de infra/, con State DISABLED.
+temporal="$(mktemp)"
+jq '.State = "DISABLED"' "$PROGRAMACION" > "$temporal"
+aws scheduler update-schedule --cli-input-json "file://$temporal" --profile finanzas >/dev/null
+rm -f "$temporal"
 
 estado="$(aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query DisableExecuteApiEndpoint --output text)"
 [ "$estado" = "True" ] || { echo "FALLO: el endpoint sigue activo ($estado). Revísalo a mano." >&2; exit 1; }
@@ -54,5 +63,7 @@ notificaciones="$(aws s3api get-bucket-notification-configuration --bucket "$BUC
 estado_mapeo="$(aws lambda get-event-source-mapping --uuid "$mapeo" --profile finanzas --query State --output text)"
 { [ "$estado_mapeo" = "Disabling" ] || [ "$estado_mapeo" = "Disabled" ]; } \
   || { echo "FALLO: el mapeo de la cola de solicitudes no se está parando ($estado_mapeo). Revísalo a mano." >&2; exit 1; }
-echo "Endpoint desactivado, notificación de S3 quitada y cola de solicitudes parada (tarda unos segundos)."
+estado_programacion="$(aws scheduler get-schedule --name finanzas-ejecutor-recurrentes --group-name finanzas-app --profile finanzas --query State --output text)"
+[ "$estado_programacion" = "DISABLED" ] || { echo "FALLO: la programación de recurrentes sigue $estado_programacion. Revísalo a mano." >&2; exit 1; }
+echo "Endpoint desactivado, notificación de S3 quitada, cola de solicitudes parada (tarda unos segundos) y recurrentes en pausa."
 echo "Para volver a encender: scripts/encender-app.sh"

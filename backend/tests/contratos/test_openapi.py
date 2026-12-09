@@ -171,11 +171,29 @@ def test_los_post_exigen_idempotency_key(openapi: dict[str, Any]) -> None:
             assert "422" in operacion["responses"], ruta
 
 
+# PUT que también crean (ADR 0022): If-Match **o** If-None-Match: *, así que ninguna de las dos
+# es obligatoria por sí sola. Que falten las dos sigue siendo un 428.
+PUT_QUE_CREAN = {"/v1/presupuestos/{categoria}"}
+
+
 def test_put_y_delete_exigen_if_match_y_documentan_412_y_428(openapi: dict[str, Any]) -> None:
     for ruta, metodo, operacion in operaciones(openapi):
         if metodo in ("put", "delete"):
-            assert "If-Match" in nombres_de_parametros(openapi, operacion), ruta
             assert {"412", "428"} <= set(operacion["responses"]), ruta
+            if metodo == "put" and ruta in PUT_QUE_CREAN:
+                continue
+            assert "If-Match" in nombres_de_parametros(openapi, operacion), ruta
+
+
+def test_los_put_que_crean_documentan_if_match_e_if_none_match(openapi: dict[str, Any]) -> None:
+    for ruta in PUT_QUE_CREAN:
+        operacion = openapi["paths"][ruta]["put"]
+        parametros = {
+            openapi["components"]["parameters"][p["$ref"].split("/")[-1]]["name"]
+            for p in operacion["parameters"]
+        }
+        assert {"If-Match", "If-None-Match"} <= parametros, ruta
+        assert {"200", "201", "404"} <= set(operacion["responses"]), ruta
 
 
 def test_los_errores_de_la_lambda_son_problem_json(openapi: dict[str, Any]) -> None:

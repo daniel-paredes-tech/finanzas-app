@@ -6,6 +6,7 @@ import { type SubmitEvent, useEffect, useState } from "react";
 
 import { mensajeDeError } from "./mensajes";
 import type { ConfiguracionTotp, ServicioAuth } from "./servicio";
+import { SelectorTema } from "../tema/SelectorTema";
 
 type Estado =
   | { fase: "cargando" }
@@ -73,6 +74,8 @@ export function PantallaCuenta({ servicio, email }: Props) {
     <section aria-labelledby="titulo-cuenta">
       <h2 id="titulo-cuenta">Mi cuenta</h2>
       <p>{email}</p>
+      <h3>Apariencia</h3>
+      <SelectorTema />
       <h3>Verificación en dos pasos</h3>
       {estado.fase === "cargando" && <p>Comprobando…</p>}
       {estado.fase === "activado" && (

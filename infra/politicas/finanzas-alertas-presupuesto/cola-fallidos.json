@@ -1,0 +1,15 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SoloLaReglaDeAlertasDejaSusFallidos",
+      "Effect": "Allow",
+      "Principal": { "Service": "events.amazonaws.com" },
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:eu-south-2:211107604348:finanzas-alertas-presupuesto-fallidos",
+      "Condition": {
+        "ArnEquals": { "aws:SourceArn": "arn:aws:events:eu-south-2:211107604348:rule/finanzas-eventos/finanzas-alertas-presupuesto" }
+      }
+    }
+  ]
+}

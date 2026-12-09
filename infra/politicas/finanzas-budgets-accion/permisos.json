@@ -19,7 +19,11 @@
         "arn:aws:iam::211107604348:role/finanzas-importacion-api",
         "arn:aws:iam::211107604348:role/finanzas-procesador-importacion",
         "arn:aws:iam::211107604348:role/finanzas-proyector-huellas-importacion",
-        "arn:aws:iam::211107604348:role/finanzas-solicitudes-transacciones"
+        "arn:aws:iam::211107604348:role/finanzas-solicitudes-transacciones",
+        "arn:aws:iam::211107604348:role/finanzas-presupuestos-api",
+        "arn:aws:iam::211107604348:role/finanzas-alertas-presupuesto",
+        "arn:aws:iam::211107604348:role/finanzas-recurrentes-api",
+        "arn:aws:iam::211107604348:role/finanzas-ejecutor-recurrentes"
       ],
       "Condition": {
         "ArnEquals": {

@@ -29,39 +29,8 @@ MES_ANT="$(date -v-1m +%Y-%m 2>/dev/null || date -d "-1 month" +%Y-%m)"
 ANIO="${MES_ANT%-*}"
 MES="${MES_ANT#*-}"
 SUB_A=""
-PYTHON="$(cd "$(dirname "$0")/.." && pwd)/backend/.venv/bin/python"
 
-# Borra toda la partición de A (solo es la usuaria ficticia), hasta que quede vacía.
-vaciar_particion() {
-  AWS_PROFILE=finanzas "$PYTHON" - "$SUB_A" <<'PY'
-import sys, time
-import boto3
-tabla = boto3.resource("dynamodb", region_name="eu-south-2").Table("finanzas-datos")
-pk = f"USER#{sys.argv[1]}"
-for ronda in range(6):
-    claves, inicio = [], None
-    while True:
-        args = {"KeyConditionExpression": "PK = :pk", "ExpressionAttributeValues": {":pk": pk},
-                "ProjectionExpression": "PK, SK", "ConsistentRead": True}
-        if inicio: args["ExclusiveStartKey"] = inicio
-        r = tabla.query(**args)
-        claves += r["Items"]
-        inicio = r.get("LastEvaluatedKey")
-        if not inicio: break
-    if not claves and ronda > 0:
-        print(f"  (limpieza: partición vacía tras {ronda} rondas)")
-        break
-    with tabla.batch_writer() as lote:
-        for n, clave in enumerate(claves):
-            lote.delete_item(Key=clave)
-            if n % 20 == 19: time.sleep(1)  # por debajo del techo de 25 escrituras/s
-    time.sleep(25)  # que lleguen los eventos de los borrados (lápidas, resúmenes)
-else:
-    print("  (limpieza: AVISO, quedan ítems tras 6 rondas)")
-PY
-}
-
-limpiar_datos() { [ -n "$SUB_A" ] && vaciar_particion; }
+limpiar_datos() { [ -n "$SUB_A" ] && vaciar_particion "$SUB_A"; }
 trap limpiar EXIT
 
 # El cupo de importaciones (3 al día) de A, como reiniciar_cupo con el de la API.

@@ -23,7 +23,7 @@ export function mensajeDeErrorDeApi(error: unknown): string {
     case "no-encontrada":
       return "Ya no existe (quizá se borró en otro dispositivo).";
     case "limite-alcanzado":
-      return "Has llegado al máximo de 30 plantillas. Borra alguna para crear otra.";
+      return "Has llegado al máximo de 30. Borra alguno para crear otro.";
     case "clave-de-idempotencia-reutilizada":
       return "Ya se había registrado (con otros datos). Revisa la lista antes de volver a intentarlo.";
     case "conflicto":

@@ -5,6 +5,19 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+// Sumideros de XSS y almacenamiento persistente prohibidos en todo el código.
+const PROPIEDADES_PROHIBIDAS = [
+  { object: "document", property: "write", message: "Prohibido (sumidero de XSS)." },
+  { property: "insertAdjacentHTML", message: "Prohibido (sumidero de XSS)." },
+  // ADR 0013: también por cualquier objeto global, no solo escrito a secas (seguridad, R3).
+  ...["window", "globalThis", "self"].map((objeto) => ({
+    object: objeto,
+    property: "localStorage",
+    message: "Prohibido (ADR 0013): usa sessionStorage.",
+  })),
+];
+const EVAL_PROHIBIDO = { name: "eval", message: "Prohibido." };
+
 export default tseslint.config(
   { ignores: ["dist", "node_modules", "src/api/esquema.d.ts"] },
   js.configs.recommended,
@@ -31,22 +44,30 @@ export default tseslint.config(
           message: "Prohibido: usa textContent o deja que React pinte el texto.",
         },
       ],
-      "no-restricted-properties": [
-        "error",
-        { object: "document", property: "write", message: "Prohibido (sumidero de XSS)." },
-        { property: "insertAdjacentHTML", message: "Prohibido (sumidero de XSS)." },
-        // ADR 0013: también por cualquier objeto global, no solo escrito a secas (seguridad, R3).
-        ...["window", "globalThis", "self"].map((objeto) => ({
-          object: objeto,
-          property: "localStorage",
-          message: "Prohibido (ADR 0013): usa sessionStorage.",
-        })),
-      ],
+      "no-restricted-properties": ["error", ...PROPIEDADES_PROHIBIDAS],
       // ADR 0013: los tokens van en sessionStorage. Nada en localStorage, que dura para siempre.
       "no-restricted-globals": [
         "error",
         { name: "localStorage", message: "Prohibido (ADR 0013): usa sessionStorage." },
-        { name: "eval", message: "Prohibido." },
+        EVAL_PROHIBIDO,
+      ],
+    },
+  },
+  {
+    // ADR 0013, enmienda del tema de color: la única excepción. Este archivo puede usar
+    // window.localStorage, y solo él, para guardar el color elegido (una de tres palabras,
+    // validada al leer). Los tokens siguen en sessionStorage y el resto del código, sin
+    // localStorage. Sigue prohibido escribirlo a secas o por globalThis o self.
+    files: ["src/tema/tema.ts"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        ...PROPIEDADES_PROHIBIDAS.filter((r) => !(r.object === "window" && r.property === "localStorage")),
+      ],
+      "no-restricted-globals": [
+        "error",
+        { name: "localStorage", message: "Prohibido (ADR 0013): usa window.localStorage solo aquí." },
+        EVAL_PROHIBIDO,
       ],
     },
   },

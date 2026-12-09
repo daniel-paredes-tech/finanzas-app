@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Deshace scripts/apagar-app.sh (ADR 0019 y 0020): vuelve a activar el endpoint de la API, la
-# notificación de S3 de la importación (desde infra/s3/importaciones/notificacion.json) y el
-# mapeo de la cola de solicitudes.
+# Deshace scripts/apagar-app.sh (ADR 0019, 0020 y 0023): vuelve a activar el endpoint de la API,
+# la notificación de S3 de la importación (desde infra/s3/importaciones/notificacion.json), el
+# mapeo de la cola de solicitudes y la programación de los recurrentes (desde
+# infra/scheduler/ejecutor-recurrentes.json).
 #
 #   scripts/encender-app.sh      pide confirmación [s/N]
 #
@@ -15,6 +16,7 @@ API_ID="z95mnpns7e"   # finanzas-api (docs/registro-recursos.md)
 BUCKET_IMPORTACIONES="finanzas-importaciones-48109cfd"
 FUNCION_SOLICITUDES="finanzas-solicitudes-transacciones"
 NOTIFICACION="$(cd "$(dirname "$0")/.." && pwd)/infra/s3/importaciones/notificacion.json"
+PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
 
 esperada="${CUENTA_AWS_ESPERADA:?Define CUENTA_AWS_ESPERADA con el ID de la cuenta del proyecto}"
 if ! cuenta="$(aws sts get-caller-identity --profile finanzas --query Account --output text 2>/dev/null)"; then
@@ -31,6 +33,7 @@ mapeo="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICIT
 echo "Se va a ENCENDER la app en la cuenta $cuenta:"
 echo "  - activar el endpoint de la API $API_ID"
 echo "  - restaurar la notificación de S3 de $BUCKET_IMPORTACIONES y la cola de solicitudes"
+echo "  - reactivar la programación diaria de los recurrentes"
 printf "¿Seguir? [s/N] "
 read -r respuesta
 [ "$respuesta" = "s" ] || { echo "Cancelado: no se ha cambiado nada."; exit 1; }
@@ -38,6 +41,7 @@ read -r respuesta
 aws apigatewayv2 update-api --api-id "$API_ID" --no-disable-execute-api-endpoint --profile finanzas >/dev/null
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --notification-configuration "file://$NOTIFICACION" --profile finanzas
 aws lambda update-event-source-mapping --uuid "$mapeo" --enabled --profile finanzas >/dev/null
+aws scheduler update-schedule --cli-input-json "file://$PROGRAMACION" --profile finanzas >/dev/null
 
 estado="$(aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query DisableExecuteApiEndpoint --output text)"
 [ "$estado" = "False" ] || { echo "FALLO: el endpoint sigue desactivado ($estado). Revísalo a mano." >&2; exit 1; }
@@ -46,4 +50,7 @@ notificaciones="$(aws s3api get-bucket-notification-configuration --bucket "$BUC
 estado_mapeo="$(aws lambda get-event-source-mapping --uuid "$mapeo" --profile finanzas --query State --output text)"
 { [ "$estado_mapeo" = "Enabling" ] || [ "$estado_mapeo" = "Enabled" ]; } \
   || { echo "FALLO: el mapeo de la cola de solicitudes no se está activando ($estado_mapeo). Revísalo a mano." >&2; exit 1; }
-echo "Endpoint, notificación de S3 y cola de solicitudes activados (tarda unos segundos)."
+estado_programacion="$(aws scheduler get-schedule --name finanzas-ejecutor-recurrentes --group-name finanzas-app --profile finanzas --query State --output text)"
+[ "$estado_programacion" = "ENABLED" ] || { echo "FALLO: la programación de recurrentes sigue $estado_programacion. Revísalo a mano." >&2; exit 1; }
+echo "Endpoint, notificación de S3, cola de solicitudes y recurrentes activados (tarda unos segundos)."
+echo "Los días que la app estuvo apagada no se generaron recurrentes: invoca el ejecutor con {\"hoy\": \"YYYY-MM-DD\"} para cada uno."

@@ -55,7 +55,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 500,
-          "description": "El concepto del extracto (importacion). Datos de la persona: nunca en logs."
+          "description": "El concepto del extracto (importacion) o el nombre del recurrente (recurrentes, ADR 0023). Datos de la persona: nunca en logs."
         }
       },
       "allOf": [

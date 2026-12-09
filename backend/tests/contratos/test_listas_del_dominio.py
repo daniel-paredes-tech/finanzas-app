@@ -16,6 +16,13 @@ from contextos.plantillas.dominio.naturaleza_gasto import (
     NaturalezaGasto as NaturalezaGastoPlantillas,
 )
 from contextos.plantillas.dominio.tipo import Tipo as TipoPlantillas
+from contextos.presupuestos.dominio.categoria_gasto import CategoriaGasto as CategoriaPresupuestos
+from contextos.recurrentes.dominio import categoria as categoria_recurrentes
+from contextos.recurrentes.dominio.metodo_pago import MetodoPago as MetodoPagoRecurrentes
+from contextos.recurrentes.dominio.naturaleza_gasto import (
+    NaturalezaGasto as NaturalezaGastoRecurrentes,
+)
+from contextos.recurrentes.dominio.tipo import Tipo as TipoRecurrentes
 from contextos.transacciones.dominio.categoria import categorias_de
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.naturaleza_gasto import NaturalezaGasto
@@ -38,6 +45,12 @@ def enum_del_contrato(openapi: dict[str, Any], esquema: str) -> set[str]:
         ("Tipo", TipoPlantillas),
         ("MetodoPago", MetodoPagoPlantillas),
         ("NaturalezaGasto", NaturalezaGastoPlantillas),
+        # La copia de presupuestos (ADR 0022): solo las categorías de gasto.
+        ("CategoriaGasto", CategoriaPresupuestos),
+        # Las copias de recurrentes (ADR 0023).
+        ("Tipo", TipoRecurrentes),
+        ("MetodoPago", MetodoPagoRecurrentes),
+        ("NaturalezaGasto", NaturalezaGastoRecurrentes),
     ],
 )
 def test_enums_iguales(openapi: dict[str, Any], esquema: str, lista: type[StrEnum]) -> None:
@@ -67,3 +80,13 @@ def test_tipos_de_problema_iguales(openapi: dict[str, Any]) -> None:
     tipos = openapi["components"]["schemas"]["Problema"]["properties"]["type"]["enum"]
 
     assert set(tipos) == {tipo.urn for tipo in TipoDeProblema}
+
+
+def test_categorias_por_tipo_de_recurrentes_iguales(openapi: dict[str, Any]) -> None:
+    for tipo, esquema in (
+        (TipoRecurrentes.GASTO, "CategoriaGasto"),
+        (TipoRecurrentes.INGRESO, "CategoriaIngreso"),
+    ):
+        assert enum_del_contrato(openapi, esquema) == {
+            c.value for c in categoria_recurrentes.categorias_de(tipo)
+        }

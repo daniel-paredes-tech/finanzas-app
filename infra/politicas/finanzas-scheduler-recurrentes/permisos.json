@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SoloInvocarElEjecutor",
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": "arn:aws:lambda:eu-south-2:211107604348:function:finanzas-ejecutor-recurrentes"
+    },
+    {
+      "Sid": "FallidosASuCola",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:eu-south-2:211107604348:finanzas-ejecutor-recurrentes-fallidos"
+    }
+  ]
+}

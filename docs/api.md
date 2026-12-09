@@ -15,8 +15,10 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | GET | `/v1/informes/proyeccion?hoy=` | Proyección a fin de mes y cuánto puedo gastar hoy. `hoy` es la fecha local del dispositivo, a ±1 día de la UTC (ADR 0021) |
 | GET | `/v1/informes/comparativa?mes=` | Frente al mes anterior y a la media de 3 meses (ADR 0021) |
 | GET | `/v1/informes/etiquetas/{etiqueta}` | |
-| GET / PUT | `/v1/presupuestos` | |
-| GET / POST | `/v1/recurrentes` · DELETE `/v1/recurrentes/{id}` | |
+| GET | `/v1/presupuestos` | Los presupuestos del usuario, por categoría (ADR 0022) |
+| GET / PUT / DELETE | `/v1/presupuestos/{categoria}` | Solo categorías de gasto. `PUT` crea con `If-None-Match: *` (412 si ya existe) o cambia con `If-Match`; sin ninguna, 428; con las dos, 400. `DELETE` con `If-Match` |
+| GET / POST | `/v1/recurrentes` | `POST` con `Idempotency-Key`; el `id` lo genera el cliente. Como mucho 30 (409 `limite-alcanzado`). Listado por `diaDelMes` y nombre (ADR 0023) |
+| GET / PUT / DELETE | `/v1/recurrentes/{id}` | `PUT` y `DELETE` con `If-Match`. La generación del mes sube la versión: una edición con el `ETag` de antes da 412 |
 | POST | `/v1/tickets/url-subida` | Límite diario de fotos (ítem `RECEIPTQUOTA#`); al superarlo, 429 |
 | GET | `/v1/tickets?estado=PENDIENTE` | |
 | POST | `/v1/tickets/{id}/confirmar` | `Idempotency-Key` |

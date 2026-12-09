@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-- **Etapa actual:** 7, Presupuestos y recurrentes (**pendiente de empezar** con `/empezar-etapa`)
-- **Última etapa cerrada:** 6, Proyección, comparativa e importación (07/12/2026, rama `etapa/06-importacion`; PR pendiente de crear y fusionar por el usuario)
-- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 16 rutas (transacciones, plantillas, informes e importaciones, ADR 0011) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Etapa actual:** 8, Tickets con IA (**pendiente de empezar** con `/empezar-etapa`; antes, decidir la concurrencia de Lambda, ver "Pendiente")
+- **Última etapa cerrada:** 7, Presupuestos y recurrentes (09/12/2026, rama `etapa/07-presupuestos-recurrentes`; PR pendiente de crear y fusionar por el usuario)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 25 rutas (transacciones, plantillas, informes, importaciones, presupuestos y recurrentes, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -129,6 +129,15 @@
 - **Tests:** backend 931 unitarios, 515 de integración y 276 de contrato; frontend 201. Las 7 E2E (`probar-cupo`, `-api-transacciones`, `-api-plantillas`, `-eventos`, `-proyeccion`, `-usos`, `-importacion`) con 0 fallos y la tabla a 0.
 - **Decisiones del usuario:** D1 a D6 (ver ADRs 0019 a 0021); el resumen de cierre lleva ~100 palabras más sobre cómo se haría la protección con más presupuesto.
 
+## Etapa 7: qué quedó hecho
+- **A. Presupuestos (ADR 0022):** contexto `presupuestos`. API por categoría (`PUT` crea con `If-None-Match: *` y cambia con `If-Match`), consumidor de `ResumenMensualRecalculado` que **marca antes de enviar** (`AVISOPRES#<categoria>#<YYYY-MM>`, no `ultimoAvisoMes` en el presupuesto) y deshace la marca si SNS falla. Email por un tema SNS `finanzas-avisos` con una *filter policy* por `usuarioId`; suscripción del propietario confirmada. Solo se avisa del mes en curso o posteriores.
+- **B. Recurrentes (ADR 0023):** contexto `recurrentes`. API con idempotencia y `If-Match`; ejecutor diario con **EventBridge Scheduler** (06:00 Europe/Madrid, entrada con la hora programada); marca condicional `ultimoMesGenerado < :mes`, `diaDelMes = :dia`, `creadoEn <= :hasta` que sube `version`; traductor del outbox que solo emite si cambia la marca; meses cortos (el 31, el 30/11). Fecha peninsular sin `zoneinfo` (`compartido/hora_peninsular.py`).
+- **C. Frontend:** pantallas Presupuestos (`<meter>` con cifras en texto) y Recurrentes; **extra:** tema de color verde, rosa o azul en el dispositivo, con la única excepción a `localStorage` (enmienda del ADR 0013).
+- **D.** Alarma de colas de fallidos no creada (10 gratuitas). Concurrencia de Lambda: Service Quotas no acepta menos de 1.000; se deja así por ahora (decisión del usuario).
+- **Revisores:** arquitectura (B1: el ejecutor sin `OnFailure` perdía el día si fallaba) y seguridad (B1: la comprobación de los filtros de SNS no existía; R1: una ejecución manual podía generar recurrentes que aún no existían ese día). Corregidos y **probados en AWS** (un evento malo asíncrono acabó en la cola de fallidos tras 3 intentos). Recomendaciones aplicadas o documentadas.
+- **Tests:** backend 1.098 unitarios, 645 de integración y 324 de contrato; frontend 244. E2E `probar-presupuestos` y `probar-recurrentes` con 0 fallos; un único email recibido por el usuario. Recursos: 13 etiquetados, 5 roles, 9 rutas y la programación, todos en el registro.
+- **Decisiones del usuario:** D1 a D7 (ADR 0022 y 0023), tema de color en el dispositivo y excepción acotada a `localStorage`, concurrencia sin pedir por ahora.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -213,6 +222,13 @@
 - (Etapa 6) **Revisar con ojos ajenos** volvió a encontrar fallos de diseño (A-B1, S-B1) que 1400 tests en verde no veían: los tests prueban lo que se ha pensado; la revisión, lo que no.
 - (Etapa 6) `printf` con locale español escribe `7,0` y rompe comparaciones numéricas (`LC_NUMERIC=C`). El guardián analiza también los heredocs: para scripts con `aws`, la herramienta de edición.
 
+- (Etapa 7) **EventBridge Scheduler frente a una regla cron:** admite zona horaria (aplica el cambio de hora) y solo admite etiquetas en los **grupos** de programaciones. Invoca Lambda de forma **asíncrona**: sus reintentos y su DLQ cubren la **entrega**; los fallos de la **función** necesitan un destino `OnFailure` de Lambda. Con `<aws.scheduler.scheduled-time>` el ejecutor sabe qué día tocaba aunque el reintento llegue tarde.
+- (Etapa 7) **Efectos externos que no se pueden deshacer (un email):** marcar con una escritura condicional **antes** y deshacer la marca si el envío falla. Siempre queda un hueco pequeño en algún sentido (perder uno o, con SNS estándar, mandar dos): hay que elegir cuál y escribirlo.
+- (Etapa 7) **SNS con varias personas:** un tema y una *filter policy* por suscripción; una suscripción sin filtro lo recibe todo, así que se comprueba en la E2E. El asunto del email debe ser ASCII. No admite dos suscripciones del mismo email en un tema. Un cambio de filtro tarda hasta 15 minutos.
+- (Etapa 7) **Service Quotas** solo acepta pedir **por encima** del valor por defecto (1.000 en concurrencia de Lambda), aunque la cuenta nueva tenga 10.
+- (Etapa 7) **Una fecha que alguien puede elegir es una entrada que validar:** la invocación manual del ejecutor necesitaba "no posterior a hoy" y "solo recurrentes que ya existían ese día". Un GSI es de lectura eventual: las condiciones se repiten sobre el ítem real.
+- (Etapa 7) zsh: `$A:rule` aplica el modificador `:r`; con llaves, `${A}:rule`. El guardián da falsos positivos con paréntesis entre comillas (`cron(...)`) y con `$((...))` o `$(...)` anidadas: `--cli-input-json` lo evita.
+
 ## Pendiente
 - **De la etapa 4 (abiertos):**
   - **Editar un movimiento** desde la lista (fuera de la etapa por decisión del usuario).
@@ -232,8 +248,12 @@
 - ~~**Antes de la etapa 6 (importación):**~~ resuelto con la guarda `TXID#` (ADR 0020, E7). IDs deterministas reutilizados tras un borrado: informes ocultaría la transacción recreada durante 30 días (ADR 0017, "Limitación conocida"). Decidir una clave de orden que no se reinicie.
 - **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`). **Etapa 6:** la importación de 500 filas frenó hasta 7 invocaciones asíncronas (reintentadas sin pérdidas) y la limpieza masiva de la prueba, cientos: con más concurrencia desaparecería el riesgo de 503 en la API durante una importación.
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
+- **Etapa 9 (revisión de seguridad de la etapa 7, R4):** `borrar-usuario.sh` debe dar de baja la suscripción de la persona al tema `finanzas-avisos` (su email vive ahí, no en DynamoDB).
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
 - **Revisión de la etapa 3 (cuando convenga):** `"authorizerError":"$context.authorizer.error"` en el formato de los logs de acceso (sin claims); regla TID251 que impida importar `compartido.identidad` desde `dominio/` y `aplicacion/`; **(lo edita el usuario)** añadir `identidad`, `mes`, `etag` y `enteros` a la lista de `compartido/` de CLAUDE.md, sección 5.
+- **Recurrentes (ADR 0023), para más adelante:** etiquetas en los recurrentes (copiar la normalización de etiquetas o moverla a `compartido/`); "recurrentes pendientes" en la proyección de informes (D4: hacen falta eventos de recurrentes y una copia en informes); la limitación de cambiar `diaDelMes` a un día ya pasado de un mes sin generar (se recupera con `{"hoy": ...}`).
+- **Guardián (lo edita el usuario):** también da falso positivo con `"cron(...)"` y `at(...)` entre comillas (se esquivó con `--cli-input-json`) y con `$((...))` (etapa 7).
+- **(Lo edita el usuario) CLAUDE.md 3.5, "Avisos y emails":** cambiar el ejemplo `ultimoAvisoMes` por `AVISOPRES#<categoria>#<YYYY-MM>` (ADR 0022, punto 2).
 - **Harness (lo edita el usuario):**
   - Añadir a `PROHIBIDOS` en el guardián: `delete-user-policy`, `put-user-policy`, `detach-user-policy`, `create-access-key`, el paso del plan gratuito a pago (verificar el nombre del comando) y `CreateProvisionedModelThroughput` de Bedrock.
   - Valorar que `aws logs filter-log-events` y `aws logs tail` pidan confirmación.
@@ -259,7 +279,7 @@
   - **Segunda revisión (07/12/2026), sin bloqueantes. Aplicado:** la guarda toma la hora de la transacción (Arch R4), la fila del ADR 0020 (Arch R5), el caso límite documentado en E6 (Arch R3), los docstrings precisados y el lector de `IMPORT#` sin valores en los errores (Sec R1 y R3). Para más adelante:
     - **Arch R1 y R2:** condiciones de `schemaVersion` en las escrituras parciales (`empezar_proceso`, `terminar`: `AND schemaVersion = :actual`) y en las escrituras a ciegas de huellas y marcas de uso (`schemaVersion <= :actual`), para que un código viejo no mezcle ni rebaje un ítem más nuevo. Hoy solo hay v1: hacerlo antes de la primera v2.
     - **Sec R1 (con Arch R4):** una reserva con plazo (`procesandoDesde`) para que un evento duplicado del mismo archivo no procese en paralelo y una importación atascada pueda reintentarse.
-  - **Rol del procesador sin `s3:ListBucket` (segunda revisión de seguridad, R2):** en AWS, un CSV que falta da 403 en vez de 404, así que en vez de "rechazada" se reintenta y acaba en `finanzas-importacion-fallidos`. Propuesta: `s3:ListBucket` solo sobre `arn:aws:s3:::finanzas-importaciones-48109cfd`. Cambio de IAM: espera la decisión del usuario.
+  - ~~**Rol del procesador sin `s3:ListBucket`**~~ (segunda revisión de seguridad, R2): aplicado el 08/12/2026 con la aprobación del usuario, solo sobre el bucket de importaciones. Commit en la rama de la etapa 7.
   - **Factura:** a partir del 08/12/2026, comprobar si se cobraron los 401 del experimento del 07/12 (peticiones de HTTP API facturadas frente a `Count`). Cierra el bloque A.
   - **Probar de nuevo** `apagar-app.sh` / `encender-app.sh` (lo ejecuta el usuario): ahora también la notificación de S3 y el mapeo de la cola, con sus comprobaciones.
   - **Sec R8:** inyección de fórmulas en CSV: **no aplica**, la app solo lee CSV y nunca genera uno. Revisarlo si algún día exporta.
