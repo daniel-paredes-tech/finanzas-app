@@ -157,3 +157,33 @@ aws service-quotas get-aws-default-service-quota --service-code lambda --quota-c
 # Petición a 100 rechazada (no crea nada): "You must provide a quota value greater than the
 # default quota value of 1000.0". Pendiente de decisión del usuario (docs/estado.md).
 aws service-quotas request-service-quota-increase --service-code lambda --quota-code L-B99A9384 --desired-value 100 --profile finanzas
+
+# ---------------------------------------------------------------------------
+# E Correcciones de la revisión al cerrar la etapa (09/12/2026)
+# ---------------------------------------------------------------------------
+# Políticas validadas (0 hallazgos): el ejecutor puede dejar sus fallos en su cola y la condición
+# usa creadoEn; la confianza del rol del Scheduler exige además aws:SourceArn.
+aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://infra/politicas/finanzas-ejecutor-recurrentes/permisos.json --profile finanzas --query 'length(findings)'
+aws accessanalyzer validate-policy --policy-type RESOURCE_POLICY --validate-policy-resource-type AWS::IAM::AssumeRolePolicyDocument --policy-document file://infra/politicas/finanzas-scheduler-recurrentes/confianza.json --profile finanzas --query 'length(findings)'
+aws iam put-role-policy --role-name finanzas-ejecutor-recurrentes --policy-name finanzas-ejecutor-recurrentes --policy-document file://infra/politicas/finanzas-ejecutor-recurrentes/permisos.json --profile finanzas
+aws iam update-assume-role-policy --role-name finanzas-scheduler-recurrentes --policy-document file://infra/politicas/finanzas-scheduler-recurrentes/confianza.json --profile finanzas
+# Arquitectura B1: los fallos de la función, a la cola (el Scheduler solo cubre la entrega).
+aws lambda put-function-event-invoke-config --function-name finanzas-ejecutor-recurrentes --maximum-retry-attempts 2 --maximum-event-age-in-seconds 21600 --destination-config '{"OnFailure":{"Destination":"arn:aws:sqs:eu-south-2:211107604348:finanzas-ejecutor-recurrentes-fallidos"}}' --profile finanzas
+# Código nuevo de las 4 Lambdas.
+scripts/empaquetar-lambda.sh recurrentes
+scripts/empaquetar-lambda.sh presupuestos
+aws lambda update-function-code --function-name finanzas-recurrentes-api --zip-file fileb://dist/recurrentes.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-ejecutor-recurrentes --zip-file fileb://dist/recurrentes.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-presupuestos-api --zip-file fileb://dist/presupuestos.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-alertas-presupuesto --zip-file fileb://dist/presupuestos.zip --profile finanzas
+# Prueba del OnFailure: una invocación asíncrona con un evento malo ({"hoy":"no-es-una-fecha"}) falla,
+# Lambda la reintenta 2 veces y acaba en la cola de fallidos.
+aws lambda invoke --function-name finanzas-ejecutor-recurrentes --invocation-type Event --payload fileb://<TEMPORAL>/malo.json --profile finanzas <TEMPORAL>/malo-respuesta.json
+# → a los ~3 min, el evento estaba en finanzas-ejecutor-recurrentes-fallidos: RetriesExhausted,
+#   3 intentos, InvocacionNoValida. Antes de esta corrección se habría perdido. Leído y borrado
+#   (era el único mensaje, el de la prueba); la cola queda vacía.
+aws sqs receive-message --queue-url https://sqs.eu-south-2.amazonaws.com/211107604348/finanzas-ejecutor-recurrentes-fallidos --max-number-of-messages 10 --profile finanzas
+aws sqs delete-message --cli-input-json "file://<TEMPORAL>/borrar.json" --profile finanzas
+# E2E de nuevo: probar-presupuestos.sh con 0 fallos (con la comprobación nueva de los filtros:
+# 1 suscripción, 1 usuarioId, MessageAttributes) y probar-recurrentes.sh con 0 fallos salvo esa
+# cola, que tenía el mensaje de la prueba anterior.

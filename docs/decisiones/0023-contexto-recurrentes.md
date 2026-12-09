@@ -18,9 +18,12 @@
 ### 2. Disparador: EventBridge Scheduler a las 06:00 de Madrid (D5)
 - `cron(0 6 * * ? *)` con `ScheduleExpressionTimezone = Europe/Madrid`: el Scheduler aplica el cambio de hora. Una regla de EventBridge con cron solo entiende UTC.
 - La entrada es `{"programadoPara": "<aws.scheduler.scheduled-time>"}`: el ejecutor usa la **hora programada**, no la de la ejecución, así que un reintento que llegue pasada la medianoche procesa el día que tocaba.
-- 185 reintentos en 24 h y cola de fallidos `finanzas-ejecutor-recurrentes-fallidos`. El rol del Scheduler solo puede invocar el ejecutor y escribir en esa cola, y su confianza exige `aws:SourceAccount`.
+- **Dos niveles de reintento** (el Scheduler invoca de forma **asíncrona**; revisión de arquitectura de la etapa 7, B1):
+  - los del Scheduler (185 en 24 h) y su DLQ cubren solo los fallos de **entrega** (permisos, throttling);
+  - los fallos **de la función** los reintenta Lambda (2 veces) y, al agotarse, el destino `OnFailure` (`put-function-event-invoke-config`) deja el evento en la misma cola, `finanzas-ejecutor-recurrentes-fallidos`. Sin ese destino, un error del ejecutor perdía el día sin rastro.
+- El rol del Scheduler solo puede invocar el ejecutor y escribir en esa cola, y su confianza exige `aws:SourceAccount` y `aws:SourceArn` (las programaciones del grupo `finanzas-app`, revisión de seguridad R3).
 - Grupo de programaciones `finanzas-app`: el Scheduler solo admite etiquetas en los grupos.
-- La invocación manual `{"hoy": "YYYY-MM-DD"}` sirve para pruebas y para recuperar días perdidos (por ejemplo, con la app apagada). Solo pueden invocar la Lambda el Scheduler y el administrador.
+- La invocación manual `{"hoy": "YYYY-MM-DD"}` sirve para pruebas y para recuperar días perdidos (por ejemplo, con la app apagada). Solo pueden invocar la Lambda el Scheduler y el administrador. **Nunca posterior a hoy**: una fecha futura dejaría marcado un mes que aún no ha llegado y bloquearía la generación hasta entonces.
 
 ### 3. Fecha peninsular sin `zoneinfo`
 "Hoy" es la fecha de la España peninsular (`compartido/hora_peninsular.py`, la regla de la UE escrita a mano). El runtime no garantiza la base de datos de zonas y las Lambdas no empaquetan dependencias (ADR 0010). Todas las personas de la app viven en la península.
@@ -34,6 +37,7 @@
 que escribe `ultimoMesGenerado`, `fechaGenerada`, `correlationId`, `actualizadoEn` y **sube `version`**.
 - `< :mes` en vez del `<> :mes` del ADR 0005: la marca solo avanza. Una invocación manual con un mes anterior no genera un mes viejo.
 - `diaDelMes = :dia`: `GSI1` es de lectura eventual; si la persona acaba de cambiar el día, el índice puede ir atrasado, y la condición sobre el ítem real lo corrige.
+- `creadoEn <= :hasta` (revisión de seguridad de la etapa 7, R1): un recurrente creado después del instante que se procesa no cuenta. `:hasta` es la hora programada (Scheduler), el final de ese día en UTC (manual) o ahora (sin campos). Sin esta condición, recuperar a mano el 30/11 el día 3/12 creaba un movimiento de noviembre a un recurrente dado de alta el 1/12. La prueba E2E retrocede la `creadoEn` de los recurrentes ficticios para poder probar fechas pasadas.
 - **Subir `version`**: el `ETag` cambia, así que una edición basada en una lectura anterior a la marca da 412 en vez de pisarla. La edición (`PutItem` completo) conserva la marca que leyó. Coste: si alguien edita justo a las 06:00, vuelve a leer.
 - `fechaGenerada` se guarda con la marca, para que el traductor no recalcule la fecha (con el `diaDelMes` de ese momento).
 
@@ -49,6 +53,7 @@ que escribe `ultimoMesGenerado`, `fechaGenerada`, `correlationId`, `actualizadoE
 ## Consecuencias y limitaciones conocidas
 - **Cambiar `diaDelMes` a un día ya pasado de un mes aún no generado** (por ejemplo, el día 10 pasar uno del 20 al 5) hace que ese mes no se cree: el ejecutor ya no pasará por ningún día que coincida. Se puede recuperar a mano con `{"hoy": ...}`.
 - **Uno creado después de su día de este mes empieza el mes siguiente**, también si se crea el mismo día después de las 06:00.
+- **Uno pausado durante su día y reactivado después, ese mismo mes, no se genera hasta el mes siguiente** (revisión de arquitectura R7). Se recupera a mano con `{"hoy": ...}`.
 - Con la app apagada (`apagar-app.sh` pone la programación en `DISABLED`), esos días no se generan; `encender-app.sh` lo recuerda.
 - La proyección de informes sigue contando 0 de "recurrentes pendientes" (D4, en "Pendiente").
 - La cola de fallidos del Scheduler no tiene alarma (ya hay 10, las gratuitas).

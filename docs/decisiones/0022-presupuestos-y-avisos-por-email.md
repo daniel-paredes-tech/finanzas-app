@@ -28,11 +28,13 @@ Si el resumen es de un mes anterior al actual (en hora peninsular), no se lee na
 ### 4. Marcar, enviar y, si el envío falla, desmarcar (D7)
 Por cada presupuesto superado: `PutItem` de la marca con `attribute_not_exists(PK)`. Si ya estaba, nada más. Si es nueva, se publica en SNS. Si la publicación falla, se borra la marca y se relanza el error: Lambda reintenta y el aviso sale en el reintento. Los avisos ya enviados conservan su marca.
 - **Hueco aceptado:** si la Lambda muere justo entre marcar y publicar, ese aviso se pierde (como mucho uno). Es preferible a enviar dos.
+- **Hueco aceptado en el otro sentido** (revisión de arquitectura de la etapa 7, R2): `Publish` de SNS no es idempotente en un tema estándar. Si SNS publica pero su respuesta se pierde (un *timeout*), botocore o el reintento de Lambda (tras desmarcar) vuelven a publicar: dos emails. Es muy poco probable y no tiene arreglo completo sin un tema FIFO (que no admite email).
 - **Evento atrasado:** un resumen viejo que dijera "superado" cuando el actual ya no lo está podría avisar de más. Es muy improbable (tendría que llegar después del más nuevo) y el coste es un email; no se compara `resumen.version`.
 
 ### 5. Email por SNS: un tema y una *filter policy* por persona (D1)
 - Tema `finanzas-avisos`, cifrado con `alias/aws/sns` (clave gestionada por AWS, sin KMS propio). Cada mensaje lleva el atributo `usuarioId` (el `sub`) y cada suscripción de email, la *filter policy* `{"usuarioId": ["<sub>"]}`.
-- **Riesgo:** una suscripción **sin** filtro recibiría los avisos de todos. Mitigación: se crean solo con el filtro (`docs/comandos/etapa-7.sh`), y comprobar que todas lo tienen es parte de la revisión de seguridad.
+- **Riesgo:** una suscripción **sin** filtro recibiría los avisos de todos. Mitigación: se crean solo con el filtro (`docs/comandos/etapa-7.sh`) y `scripts/probar-presupuestos.sh` **comprueba** que cada suscripción confirmada tiene un filtro con exactamente un `usuarioId` y alcance `MessageAttributes` (revisión de seguridad de la etapa 7, B1).
+- **Para la próxima prueba del email** (revisión de seguridad R5): en vez de ampliar el filtro de la suscripción real del propietario (un error al editarlo, como dejarlo vacío, le haría recibir los avisos de todos), usar una suscripción aparte con otra dirección (por ejemplo, un alias `+prueba`) filtrada solo al `sub` de `prueba-a`.
 - El email lleva la categoría, el mes, el límite y lo gastado; ni transacciones ni notas. El asunto va sin tildes: SNS lo exige en ASCII. Las direcciones no se escriben en `docs/` (`<EMAIL>`).
 - La persona confirma la suscripción con el enlace que le manda AWS; hasta entonces no recibe nada.
 
