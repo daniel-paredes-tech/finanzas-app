@@ -64,13 +64,13 @@ def test_solo_usa_palabras_clave_que_entiende_bedrock(esquema: dict[str, Any]) -
     [
         {
             "legible": True,
-            "fecha": "2026-12-05",
-            "importeTotal": "15.79",
+            "fechaImpresa": "05/12/2026",
+            "totalImpreso": "15,79",
             "comercio": "Supermercado Ejemplo",
             "categoria": "ALIMENTACION",
             "metodoPago": "TARJETA",
         },
-        {"legible": True, "importeTotal": "15.79"},
+        {"legible": True, "totalImpreso": "15,79"},
         {"legible": False},
     ],
 )
@@ -81,8 +81,9 @@ def test_acepta_respuestas_validas(esquema: dict[str, Any], respuesta: dict[str,
 @pytest.mark.parametrize(
     ("caso", "respuesta"),
     [
-        ("sin legible", {"importeTotal": "15.79"}),
-        ("importe como número", {"legible": True, "importeTotal": 15.79}),
+        ("sin legible", {"totalImpreso": "15,79"}),
+        ("importe como número", {"legible": True, "totalImpreso": 15.79}),
+        ("campo de la versión anterior", {"legible": True, "fecha": "2026-12-05"}),
         ("categoría inventada", {"legible": True, "categoria": "SUPERMERCADO"}),
         ("categoría de ingreso", {"legible": True, "categoria": "NOMINA"}),
         ("método que no sale en un ticket", {"legible": True, "metodoPago": "BIZUM"}),

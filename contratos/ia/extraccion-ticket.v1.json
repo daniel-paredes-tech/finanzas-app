@@ -2,22 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://finanzas-app/contratos/ia/extraccion-ticket.v1.json",
   "title": "Extracción de un ticket con IA, v1 (ADR 0025)",
-  "description": "Lo que debe devolver el modelo al leer la foto de un ticket. El adaptador Bedrock lo envía como esquema de la herramienta forzada y vuelve a validar la respuesta contra él: el modelo puede no respetarlo. Solo palabras clave que entiende Bedrock (type, properties, required, enum, description); los límites finos (fecha real, importe máximo) los comprueba el dominio.",
+  "description": "Lo que debe devolver el modelo al leer la foto de un ticket. El adaptador Bedrock lo envía como esquema de la herramienta forzada y vuelve a validar la respuesta contra él: el modelo puede no respetarlo. La IA extrae y el código interpreta: fecha e importe se piden tal como están impresos y los convierte el dominio (en la prueba del 10/12/2026 el modelo leyó 05/12/2026 como 12 de mayo y devolvió el importe con coma). Solo palabras clave que entiende Bedrock (type, properties, required, enum, description).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["legible"],
+  "required": [
+    "legible"
+  ],
   "properties": {
     "legible": {
       "type": "boolean",
       "description": "false si la imagen no es un ticket de compra o no se puede leer. Entonces no se rellena nada más."
     },
-    "fecha": {
+    "fechaImpresa": {
       "type": "string",
-      "description": "Fecha del ticket en formato YYYY-MM-DD. Omitir si no se lee con seguridad."
+      "description": "La fecha de compra copiada EXACTAMENTE como aparece impresa, carácter a carácter, sin convertirla ni reordenarla (p. ej. 05/12/2026). Omitir si no se lee con seguridad."
     },
-    "importeTotal": {
+    "totalImpreso": {
       "type": "string",
-      "description": "Importe TOTAL pagado, en euros, con punto decimal y sin símbolo, p. ej. 12.34. Omitir si no se lee con seguridad."
+      "description": "El importe TOTAL pagado copiado EXACTAMENTE como aparece impreso, sin símbolo de moneda y sin cambiar comas ni puntos (p. ej. 15,79). Omitir si no se lee con seguridad."
     },
     "comercio": {
       "type": "string",
@@ -44,7 +46,10 @@
     "metodoPago": {
       "type": "string",
       "description": "TARJETA si el ticket indica pago con tarjeta, EFECTIVO si indica efectivo. Omitir si no lo dice.",
-      "enum": ["EFECTIVO", "TARJETA"]
+      "enum": [
+        "EFECTIVO",
+        "TARJETA"
+      ]
     }
   }
 }
