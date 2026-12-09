@@ -13,6 +13,9 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
+from contextos.tickets.infraestructura.esquema_de_extraccion import ESQUEMA
+from contextos.tickets.infraestructura.lectura_desde_ia import errores_de_lectura
+
 RUTA = Path(__file__).resolve().parents[3] / "contratos" / "ia" / "extraccion-ticket.v1.json"
 
 # Lo que puede llevar el objeto raíz y cada propiedad. Los límites finos (fecha real, importe
@@ -93,3 +96,38 @@ def test_acepta_respuestas_validas(esquema: dict[str, Any], respuesta: dict[str,
 )
 def test_rechaza_respuestas_invalidas(esquema: dict[str, Any], caso: str, respuesta: Any) -> None:
     assert errores(esquema, respuesta), caso
+
+
+# --- El adaptador de Bedrock (ADR 0025) ----------------------------------------------------
+
+
+def test_la_copia_del_adaptador_es_identica(esquema: dict[str, Any]) -> None:
+    assert esquema == ESQUEMA
+
+
+EJEMPLOS: list[Any] = [
+    {"legible": True, "fechaImpresa": "05/12/2026", "totalImpreso": "15,79"},
+    {"legible": False},
+    {"legible": True, "categoria": "ALIMENTACION", "metodoPago": "EFECTIVO"},
+    {"legible": True, "comercio": "Tienda"},
+    {},
+    {"totalImpreso": "15,79"},
+    {"legible": 1},
+    {"legible": "true"},
+    {"legible": True, "totalImpreso": 15.79},
+    {"legible": True, "categoria": "NOMINA"},
+    {"legible": True, "metodoPago": "BIZUM"},
+    {"legible": True, "nif": "B00000000"},
+    {"legible": True, "comercio": None},
+    ["legible"],
+    "legible",
+    None,
+]
+
+
+@pytest.mark.parametrize("ejemplo", EJEMPLOS)
+def test_el_validador_del_adaptador_coincide_con_jsonschema(
+    esquema: dict[str, Any], ejemplo: Any
+) -> None:
+    # El adaptador no puede usar jsonschema (ADR 0010): su validador debe decidir lo mismo.
+    assert (errores_de_lectura(ejemplo, esquema) == []) == (errores(esquema, ejemplo) == [])
