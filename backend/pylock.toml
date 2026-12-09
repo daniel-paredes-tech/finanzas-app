@@ -245,14 +245,14 @@ sha256 = "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
 
 [[packages]]
 name = "lazy-object-proxy"
-version = "1.13.0"
+version = "1.13.1"
 
 [[packages.wheels]]
-name = "lazy_object_proxy-1.13.0-cp313-cp313-macosx_11_0_arm64.whl"
-url = "https://files.pythonhosted.org/packages/f5/20/b0258e552870cc67de8f4da00fe6608a1f1438db24252be9011d238d4fd8/lazy_object_proxy-1.13.0-cp313-cp313-macosx_11_0_arm64.whl"
+name = "lazy_object_proxy-1.13.1-cp313-cp313-macosx_11_0_arm64.whl"
+url = "https://files.pythonhosted.org/packages/3a/f7/ad3af6162f0578d7869cbaaa98616c9c37561c2f3e7245d7707cb079ee24/lazy_object_proxy-1.13.1-cp313-cp313-macosx_11_0_arm64.whl"
 
 [packages.wheels.hashes]
-sha256 = "7edc00d4792dba391667fcc5459b023b55190b9743735e7c1281855851c3d91b"
+sha256 = "b0e1d2ebf6464d41b8eb1cd4d79211513c1c2a7f6dfa2164b4e4bc95dbae8a35"
 
 [[packages]]
 name = "librt"
@@ -297,6 +297,17 @@ url = "https://files.pythonhosted.org/packages/6a/65/cd19bc06b67d2df4828220245fd
 
 [packages.wheels.hashes]
 sha256 = "3f1613bfe6726169a5680ec3dad5fe1f6d96285c12aded51ad432eadedd39d45"
+
+[[packages]]
+name = "mypy-boto3-bedrock-runtime"
+version = "1.42.82"
+
+[[packages.wheels]]
+name = "mypy_boto3_bedrock_runtime-1.42.82-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/76/61/7d76a3713232ed5f7f319fa2345da07d45a31e39f44d113e525d96a0ba44/mypy_boto3_bedrock_runtime-1.42.82-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "a8beda7040f38fb41b738b2ae66c71bf38c638eaecadd20599caf114a84bf639"
 
 [[packages]]
 name = "mypy-boto3-dynamodb"
@@ -718,11 +729,11 @@ sha256 = "269321b17467a10997cc6e14793bf1816e6ce488f9711c74b72552466d206739"
 
 [[packages]]
 name = "xmltodict"
-version = "1.1.0"
+version = "1.1.1"
 
 [[packages.wheels]]
-name = "xmltodict-1.1.0-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/17/82/9fb5016046558655b34d9fcf099056b0b57efba1b34a44a1837490f458fb/xmltodict-1.1.0-py3-none-any.whl"
+name = "xmltodict-1.1.1-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/47/9d/7ebe9cb05267a65a8217f724aea0e50071a084402e6e0f76f51434d94c2e/xmltodict-1.1.1-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "895a5e7f380d1500dc7c5169e91dd751e04ca2a1d8d4b816d94e6fb2c2700ccd"
+sha256 = "6bf5d7f787c3faa3d6925421162bc403bc8bc8294a915cbf710b23f3b7beed96"
