@@ -170,3 +170,11 @@ aws cloudfront update-response-headers-policy --id 71f2626b-236c-4ed1-8e63-ecca3
 scripts/deploy-frontend.sh
 # Comprobación: la CSP servida incluye el bucket y el JS servido trae la pantalla de tickets.
 curl -sI https://d2p2v3xreq3qqe.cloudfront.net/
+
+# ---------------------------------------------------------------------------
+# Paso 7 Prueba de extremo a extremo, 10/12/2026: 0 fallos (dos llamadas reales a Bedrock)
+# ---------------------------------------------------------------------------
+API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POOL_ID=eu-south-2_EVKzVxutg COGNITO_CLIENTE_PRUEBAS_ID=3a1c7839i5pnvgeejjh5qk07mk scripts/probar-tickets.sh
+# Comprobación de la limpieza: bucket sin objetos y usuarios de prueba desactivados.
+aws s3api list-objects-v2 --bucket finanzas-tickets-340cec2e --query 'KeyCount' --output text --profile finanzas
+aws cognito-idp admin-get-user --user-pool-id eu-south-2_EVKzVxutg --username prueba-a@example.com --query Enabled --output text --profile finanzas
