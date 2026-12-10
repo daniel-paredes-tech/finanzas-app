@@ -14,8 +14,9 @@ type Proyeccion = components["schemas"]["Proyeccion"];
 type Importacion = components["schemas"]["Importacion"];
 type Presupuesto = components["schemas"]["Presupuesto"];
 type Recurrente = components["schemas"]["Recurrente"];
+type Ticket = components["schemas"]["Ticket"];
 
-/** La "S3" falsa a la que se suben los CSV (ADR 0020). */
+/** La "S3" falsa a la que se suben los CSV y las fotos de tickets (ADR 0020 y 0024). */
 export const URL_DE_SUBIDA = "https://subida.ejemplo/";
 type FilaDeComparativa = components["schemas"]["FilaDeComparativa"];
 
@@ -61,6 +62,21 @@ export class ApiFalsa {
   informeTrasSubir: Partial<Importacion> = { estado: "COMPLETADA", filasTotales: 1, nuevas: 1 };
   /** Cuántas consultas responde "PROCESANDO" antes de dar el informe (para probar la espera). */
   consultasHastaTerminar = 0;
+  /** Los tickets por id (ADR 0024) y lo que "leerá la IA" de los que se suban. */
+  tickets = new Map<string, Ticket>();
+  lecturaTrasSubir: Pick<Ticket, "estado" | "datosExtraidos"> = {
+    estado: "PENDIENTE",
+    datosExtraidos: {
+      fecha: "2026-12-05",
+      importeCentimos: 1579,
+      categoria: "ALIMENTACION",
+      metodoPago: "TARJETA",
+      comercio: "SUPERMERCADO EJEMPLO S.L.",
+    },
+  };
+  /** Cuántas consultas responde "PROCESANDO" un ticket subido antes de leerlo. */
+  consultasHastaLeer = 0;
+  private ticketsSubidos = new Set<string>();
   /** Las subidas a la "S3" falsa: los campos del formulario y el archivo. */
   subidas: { campos: Record<string, string>; archivo: string }[] = [];
   peticiones: PeticionRegistrada[] = [];
@@ -128,6 +144,7 @@ export class ApiFalsa {
     if (partes[1] === "importaciones") return this.importacionesRuta(p, partes[2], texto);
     if (partes[1] === "presupuestos") return this.presupuestosRuta(p, partes[2]);
     if (partes[1] === "recurrentes") return this.recurrentesRuta(p, partes[2], texto);
+    if (partes[1] === "tickets") return this.ticketsRuta(p, partes[2], texto);
     return problema(404, "no-encontrada");
   }
 
@@ -195,6 +212,49 @@ export class ApiFalsa {
     return problema(404, "no-encontrada");
   }
 
+  /** Como la API (ADR 0024): url-subida con idempotencia y cupo de 10, lista, GET y DELETE. */
+  private ticketsRuta(p: PeticionRegistrada, recurso: string | undefined, texto: string): Response {
+    if (p.metodo === "POST" && recurso === "url-subida") {
+      return this.conIdempotencia(p, texto, () => {
+        const { id } = p.cuerpo as { id: string };
+        if (this.tickets.has(id)) return problema(409, "conflicto");
+        if (this.tickets.size >= 10) return problema(429, "cupo-agotado");
+        this.tickets.set(id, { id, estado: "PROCESANDO", creadoEn: AHORA, version: 1, datosExtraidos: null });
+        return {
+          id,
+          url: URL_DE_SUBIDA,
+          campos: { key: `usuario/${id}.jpg`, "Content-Type": "image/jpeg", policy: "e30=" },
+          caducaEn: "2026-12-07T10:05:00Z",
+          tamanoMaximoBytes: 2097152,
+        };
+      });
+    }
+    if (p.metodo === "GET" && recurso === undefined) {
+      const abiertos = [...this.tickets.values()].filter((t) => t.estado !== "CONFIRMADO").reverse();
+      return json(200, { tickets: abiertos, truncado: false });
+    }
+    const ticket = recurso === undefined ? undefined : this.tickets.get(recurso);
+    if (!ticket) return problema(404, "no-encontrada");
+    if (p.metodo === "GET") {
+      if (ticket.estado === "PROCESANDO" && this.ticketsSubidos.has(ticket.id)) {
+        if (this.consultasHastaLeer > 0) {
+          this.consultasHastaLeer -= 1;
+        } else {
+          this.tickets.set(ticket.id, { ...ticket, ...this.lecturaTrasSubir, version: ticket.version + 1 });
+        }
+      }
+      return json(200, this.tickets.get(ticket.id));
+    }
+    if (p.metodo === "DELETE") {
+      const ifMatch = p.cabeceras.get("if-match");
+      if (ifMatch === null) return problema(428, "falta-if-match");
+      if (ifMatch !== `"${String(ticket.version)}"`) return problema(412, "version-distinta");
+      this.tickets.delete(ticket.id);
+      return new Response(null, { status: 204 });
+    }
+    return problema(404, "no-encontrada");
+  }
+
   /**
    * La "S3" falsa: guarda la subida y deja la importación procesándose. Lee el FormData tal cual
    * (no con Request.formData()): en las pruebas, jsdom crea el File y el lector de formularios de
@@ -211,6 +271,10 @@ export class ApiFalsa {
     const fichero = formulario.get("file");
     if (fichero instanceof Blob) archivo = await leerBlob(fichero);
     this.subidas.push({ campos, archivo });
+    if ((campos.key ?? "").endsWith(".jpg")) {
+      this.ticketsSubidos.add((campos.key ?? "").replace(/^usuario\/|\.jpg$/g, ""));
+      return new Response(null, { status: 204 });
+    }
     const id = (campos.key ?? "").replace(/^usuario\/|\.csv$/g, "");
     const importacion = this.importaciones.get(id);
     if (importacion) this.importaciones.set(id, { ...importacion, estado: "PROCESANDO" });
