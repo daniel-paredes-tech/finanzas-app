@@ -7,12 +7,13 @@ from typing import Any
 
 import pytest
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
+from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 from mypy_boto3_dynamodb.client import DynamoDBClient
 
 from compartido.mes import Mes
 from compartido.upcasters import CadenaDeUpcasters
-from contextos.transacciones.dominio.errores import VersionDistinta
+from contextos.transacciones.dominio.errores import TransaccionYaExiste, VersionDistinta
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.origen import Origen
 from contextos.transacciones.dominio.transaccion import Transaccion
@@ -201,6 +202,68 @@ def test_mover_con_otra_transaccion_en_curso_es_version_distinta(
         pytest.raises(VersionDistinta),
     ):
         repositorio.guardar_edicion(USUARIO, DIA, movida, 1)
+
+
+def _desde_ticket() -> Transaccion:
+    return Transaccion.registrar(ID, datos(), INICIO, origen=Origen.TICKET, origen_id=ID)
+
+
+@pytest.mark.parametrize(
+    "motivo", ["ThrottlingError", "ValidationError", "ProvisionedThroughputExceeded"]
+)
+def test_un_ticket_cancelado_por_otro_motivo_no_es_ya_existe(
+    cliente_dynamodb: DynamoDBClient, motivo: str
+) -> None:
+    # Segunda revisión de arquitectura de la etapa 8: un 409 haría creer al formulario que se ha
+    # guardado (y gastaría la clave). Una cancelación que no es por la condición se propaga (5xx).
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+
+    with (
+        stub_con_error(
+            cliente_dynamodb,
+            "transact_write_items",
+            "TransactionCanceledException",
+            CancellationReasons=[{"Code": motivo}, {"Code": "None"}],
+        ),
+        pytest.raises(ClientError),
+    ):
+        repositorio.crear(USUARIO, _desde_ticket())
+
+
+def test_un_ticket_con_otra_escritura_en_curso_es_ya_existe(
+    cliente_dynamodb: DynamoDBClient,
+) -> None:
+    # Como en el PutItem de las demás: otra petición está creando ese mismo id a la vez.
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+
+    with (
+        stub_con_error(
+            cliente_dynamodb,
+            "transact_write_items",
+            "TransactionCanceledException",
+            CancellationReasons=[{"Code": "TransactionConflict"}, {"Code": "None"}],
+        ),
+        pytest.raises(TransaccionYaExiste),
+    ):
+        repositorio.crear(USUARIO, _desde_ticket())
+
+
+def test_un_ticket_deja_su_guarda_y_una_plantilla_no(cliente_dynamodb: DynamoDBClient) -> None:
+    repositorio = RepositorioDeTransaccionesDynamoDB(cliente_dynamodb, TABLA)
+    plantilla = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
+    otro = "7a2b3c4d-5e6f-4a7b-9c8d-1e2f3a4b5c6d"
+    repositorio.crear(USUARIO, _desde_ticket())
+    repositorio.crear(
+        USUARIO,
+        Transaccion.registrar(otro, datos(), INICIO, origen=Origen.PLANTILLA, origen_id=plantilla),
+    )
+
+    def guarda(id_: str) -> object:
+        clave = {"PK": {"S": f"USER#{USUARIO}"}, "SK": {"S": f"TXID#{id_}"}}
+        return cliente_dynamodb.get_item(TableName=TABLA, Key=clave).get("Item")
+
+    assert guarda(ID) is not None
+    assert guarda(otro) is None
 
 
 @pytest.mark.parametrize("operacion", ["put_item", "delete_item"])

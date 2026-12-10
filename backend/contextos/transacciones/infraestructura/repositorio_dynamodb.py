@@ -44,6 +44,7 @@ from contextos.transacciones.dominio.errores import (
     TransaccionYaExiste,
     VersionDistinta,
 )
+from contextos.transacciones.dominio.origen import Origen
 from contextos.transacciones.dominio.transaccion import Transaccion
 from contextos.transacciones.infraestructura.item_transaccion import (
     CADENA,
@@ -94,6 +95,9 @@ class RepositorioDeTransaccionesDynamoDB:
     # --- Escrituras ----------------------------------------------------------------------
 
     def crear(self, usuario_id: str, transaccion: Transaccion) -> None:
+        if transaccion.origen is Origen.TICKET:
+            self._crear_con_guarda(usuario_id, transaccion)
+            return
         item = self._a_item(usuario_id, transaccion)
         try:
             self._cliente.put_item(
@@ -145,6 +149,55 @@ class RepositorioDeTransaccionesDynamoDB:
             if _codigo(error) == _CONFLICTO_DE_TRANSACCION:
                 raise VersionDistinta() from error
             raise
+
+    def _crear_con_guarda(self, usuario_id: str, transaccion: Transaccion) -> None:
+        """La transacción de un ticket (ADR 0024): el TX# y su guarda TXID#, juntos.
+
+        Su id es el del ticket, y la fecha está en la SK: sin la guarda, confirmar el mismo ticket
+        con otra fecha (o tras mover o borrar el movimiento) crearía otro TX# con el mismo id
+        (revisión de arquitectura de la etapa 8, B1). Si choca la condición, se lee el TX#: si es
+        exactamente el que se quería escribir, era un reintento interno de boto3 y no es un error.
+        """
+        item = self._a_item(usuario_id, transaccion)
+        try:
+            self._cliente.transact_write_items(
+                TransactItems=[
+                    {
+                        "Put": {
+                            "TableName": self._tabla,
+                            "Item": self._serializar(item),
+                            "ConditionExpression": "attribute_not_exists(PK)",
+                        }
+                    },
+                    {
+                        "Put": {
+                            "TableName": self._tabla,
+                            "Item": self._serializar(_guarda_de_id(usuario_id, transaccion)),
+                            "ConditionExpression": "attribute_not_exists(PK)",
+                        }
+                    },
+                ]
+            )
+        except ClientError as error:
+            if _codigo(error) != _TRANSACCION_CANCELADA:
+                raise
+            motivos = [m.get("Code") for m in error.response.get("CancellationReasons", [])]
+            # Otra escritura del mismo ítem a la vez: como en el PutItem de los demás orígenes.
+            if "TransactionConflict" in motivos:
+                raise TransaccionYaExiste() from error
+            # Cualquier otro motivo (límite de capacidad, validación...) no ha guardado nada: se
+            # propaga (5xx). Un 409 haría creer al cliente que ya estaba guardada (segunda
+            # revisión de arquitectura de la etapa 8).
+            if "ConditionalCheckFailed" not in motivos:
+                raise
+            guardado = self._cliente.get_item(
+                TableName=self._tabla,
+                Key={"PK": {"S": item["PK"]}, "SK": {"S": item["SK"]}},
+                ConsistentRead=True,
+            ).get("Item")
+            if self._es_el_mismo(guardado, item):
+                return  # reintento de una escritura que ya se aplicó
+            raise TransaccionYaExiste() from error
 
     def crear_solicitada(self, usuario_id: str, transaccion: Transaccion) -> ResultadoDeSolicitud:
         """Put del TX# y Put de la guarda TXID#, los dos con `attribute_not_exists`, juntos.

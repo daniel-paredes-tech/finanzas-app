@@ -31,6 +31,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from contextos.tickets.aplicacion.clave_de_foto import leer_clave
 from contextos.tickets.aplicacion.procesar_foto import ProcesarFoto
 from contextos.tickets.entrada.dependencias import procesar_foto_desde_entorno
+from contextos.tickets.entrada.errores_en_logs import resumen_del_error
 
 logger = Logger(service="procesador-tickets")
 tracer = Tracer(service="procesador-tickets")
@@ -81,8 +82,11 @@ def _procesar_mensaje(registro: dict[str, Any], id_mensaje: str) -> bool:
         logger.set_correlation_id(id_ticket)
         try:
             leida = _caso_de_uso().ejecutar(usuario, id_ticket)
-        except Exception:
-            logger.exception("Error al procesar la foto", idMensaje=id_mensaje)
+        except Exception as error:
+            logger.error(
+                "Error al procesar la foto",
+                extra={"idMensaje": id_mensaje, **resumen_del_error(error)},
+            )
             return False
         if leida:
             metrics.add_metric(name="TicketsProcesados", unit=MetricUnit.Count, value=1)

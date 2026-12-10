@@ -1,7 +1,9 @@
 """Handlers de `finanzas-procesador-tickets` (SQS con notificaciones de S3) y de
 `finanzas-tickets-eventos` (EventBridge), con moto y un extractor falso en lugar de Bedrock."""
 
+import io
 import json
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -208,3 +210,34 @@ def test_un_evento_que_no_cumple_el_contrato_falla(confirmar: None, cambio: dict
 def test_un_origen_id_que_no_es_un_ticket_falla(confirmar: None) -> None:
     with pytest.raises(EventoNoValido):
         confirmaciones.handler(evento_registrada(origen_id="REC-x-2026-12"), ContextoFalso())
+
+
+@pytest.fixture
+def logs() -> Iterator[io.StringIO]:
+    """Lo que escribe el Logger de Powertools del procesador (capsys no sirve: escribe en el
+    stdout de cuando se importó el handler), como en tests/integracion/plantillas."""
+    salida = io.StringIO()
+    manejador = logging.StreamHandler(salida)
+    manejador.setFormatter(procesador.logger.registered_formatter)
+    procesador.logger.addHandler(manejador)
+    yield salida
+    logging.getLogger(procesador.logger.name).removeHandler(manejador)
+
+
+def test_un_error_no_escribe_la_clave_de_la_foto_en_los_logs(
+    repo: RepositorioDeTicketsDynamoDB,
+    cliente_s3: S3Client,
+    extractor: ExtractorFalso,
+    logs: io.StringIO,
+) -> None:
+    # Revisión de seguridad de la etapa 8, R1: un error de AWS puede llevar la clave (con el
+    # sub) en su mensaje. Se registra solo el tipo y el código.
+    con_foto(repo, cliente_s3)
+    extractor.error = RuntimeError(f"fallo leyendo s3://bucket/{CLAVE}")
+
+    procesar(mensaje())
+
+    salida = logs.getvalue()
+    assert "Error al procesar la foto" in salida  # el log existe
+    assert "RuntimeError" in salida
+    assert USUARIO not in salida

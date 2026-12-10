@@ -83,7 +83,7 @@ def origen_de_cuerpo(cuerpo: Mapping[str, Any]) -> tuple[Origen, str | None]:
         return origen, None
     if not isinstance(origen_id, str) or not es_uuid_v4(origen_id):
         raise PeticionInvalida(
-            ("origenId", "Es obligatorio y debe ser el UUID v4 de la plantilla.")
+            ("origenId", "Es obligatorio y debe ser el UUID v4 de la plantilla o del ticket.")
         )
     return origen, origen_id
 

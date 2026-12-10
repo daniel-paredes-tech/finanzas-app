@@ -49,6 +49,7 @@ from contextos.tickets.dominio.errores import (
 )
 from contextos.tickets.entrada import peticion
 from contextos.tickets.entrada.dependencias import PREFIJO_IDEMPOTENCIA, Dependencias
+from contextos.tickets.entrada.errores_en_logs import resumen_del_error
 from contextos.tickets.entrada.respuestas import lista_a_json, ticket_a_json, url_a_json
 from plataforma.cupo.entrada.cupo_http import instalar_cupo
 
@@ -126,8 +127,8 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
             {"Retry-After": str(error.reintentar_en_segundos)},
         )
 
-    def error_interno(_: Exception) -> Response[Any]:
-        logger.exception("Error no previsto")
+    def error_interno(error: Exception) -> Response[Any]:
+        logger.error("Error no previsto", extra=resumen_del_error(error))
         return _problema(Problema(TipoDeProblema.ERROR_INTERNO))
 
     app.exception_handler(PeticionInvalida)(peticion_invalida)

@@ -122,6 +122,21 @@ def test_confirmar_un_ticket_dos_veces_da_409(llamar: Llamar, errores_de_esquema
     assert es_problema(respuesta, errores_de_esquema, 409, "conflicto")
 
 
+def test_confirmar_un_ticket_otra_vez_con_otra_fecha_da_409(
+    llamar: Llamar, errores_de_esquema: Errores
+) -> None:
+    # Revisión de arquitectura de la etapa 8, B1: la fecha corregida en el otro dispositivo
+    # no puede dar una segunda transacción con el mismo id (la guarda TXID#).
+    registrar(llamar, origen="TICKET", origenId=ID)
+
+    otra_fecha = registrar(
+        llamar, clave=OTRA_CLAVE, origen="TICKET", origenId=ID, fecha="2026-12-01"
+    )
+
+    assert es_problema(otra_fecha, errores_de_esquema, 409, "conflicto")
+    assert llamar("GET", f"/v1/transacciones/2026-12-01/{ID}").status == 404
+
+
 @pytest.mark.parametrize(
     ("cambios", "campo"),
     [

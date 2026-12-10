@@ -176,6 +176,10 @@ pedir lista GET /v1/tickets
 comprobar "ya no está en la lista de abiertos" false "$(jq --arg id "$ID_TICKET" '[.tickets[].id] | index($id) != null' "$T/lista.b")"
 pedir confirmar_otra POST /v1/transacciones -H "Idempotency-Key: $(nuevo_uuid)" --data @"$T/confirmar.json"
 comprobar "confirmar otra vez desde otro dispositivo" "409 urn:finanzas:problema:conflicto" "$(estado confirmar_otra) $(jq -r .type "$T/confirmar_otra.b")"
+# Revisión de arquitectura del cierre, B1: con la fecha corregida en el otro dispositivo (otra SK),
+# la guarda TXID# también lo para. Sin ella, habría dos transacciones con el mismo id.
+pedir confirmar_otra_fecha POST /v1/transacciones -H "Idempotency-Key: $(nuevo_uuid)" --data "$(jq -c --arg f "$HOY_UTC" '.fecha = $f' "$T/confirmar.json")"
+comprobar "confirmar otra vez con otra fecha" "409 urn:finanzas:problema:conflicto" "$(estado confirmar_otra_fecha) $(jq -r .type "$T/confirmar_otra_fecha.b")"
 pedir_url url_tx "$(nuevo_uuid)" "$(nuevo_uuid)" # (gasta otra foto: el paso 10 lo cuenta)
 comprobar "un ticket con un id que no es el suyo no se puede confirmar" 400 "$( \
   pedir mal_id POST /v1/transacciones -H "Idempotency-Key: $(nuevo_uuid)" \

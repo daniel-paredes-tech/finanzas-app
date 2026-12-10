@@ -41,6 +41,8 @@ Con este esquema, la prueba real y la de extremo a extremo leyeron bien el ticke
 - A Bedrock solo le llegan **la imagen y unas instrucciones fijas**: ni el `sub`, ni la clave de S3, ni el id del ticket. Nada de la respuesta se registra en los logs (comprobado en la prueba de extremo a extremo).
 - La política del procesador solo permite `bedrock:InvokeModel` sobre el perfil `eu.amazon.nova-2-lite-v1:0` y sobre el modelo en sus 6 regiones de destino **con la condición `bedrock:InferenceProfileArn` = el perfil `eu.`**. El simulador de IAM lo confirma: el perfil `global.`, otro modelo o el modelo sin el perfil dan `implicitDeny`. La regla del ADR 0003 queda garantizada por IAM, no solo por configuración.
 - El registro de invocaciones debe seguir **desactivado** (`docs/producto.md`, "Privacidad").
+- El procesador tiene `s3:ListBucket` sobre el bucket: sin él, leer una foto que ya no existe da 403 en lugar de 404 y se reintentaría hasta la cola de fallidos. A cambio puede listar las claves, que llevan el `sub` de cada persona; IAM no permite acotarlo más sin perder el 404 (revisión de seguridad de la etapa 8, R5).
+- Los errores se registran con su tipo y su código, nunca con su mensaje: el de un error de S3 puede llevar la clave de la foto (`entrada/errores_en_logs.py`, revisión de seguridad R1).
 
 ## Alternativas descartadas
 - **Claude Haiku 5.5**: cuota 0 en la cuenta y Marketplace. Probablemente lee mejor los tickets difíciles; se puede cambiar sin tocar el código.
@@ -50,7 +52,7 @@ Con este esquema, la prueba real y la de extremo a extremo leyeron bien el ticke
 - **`jsonschema` en la Lambda**: obligaría a empaquetar dependencias (ADR 0010) para validar un objeto de seis campos.
 
 ## Consecuencias
-- Coste: menos de una décima de céntimo por foto (unos 1.600 tokens), con 2 a la vez como máximo y 10 por persona y día.
+- Coste: menos de una décima de céntimo por foto (unos 1.600 tokens), con 2 a la vez como máximo y 10 por persona y día. **Coste residual aceptado** (revisiones del cierre, seguridad R7 y arquitectura R7): dos entregas del mismo mensaje, o varias subidas a la misma URL en sus 5 minutos, pueden llamar dos veces a Bedrock a la vez (solo una escritura gana); y un `read_timeout` seguido de reintento puede cobrar dos veces una lectura. Como mucho unas 2 lecturas por foto.
 - Si cambia el modelo, se cambian `ID_MODELO`, los ARNs de la política del procesador (leídos de nuevo con `get-inference-profile`) y, si hace falta, las instrucciones. El dominio y los tests no cambian.
 - Si el esquema de la IA cambia de forma incompatible, se crea `extraccion-ticket.v2.json` y su copia.
 - Si las regiones de destino del perfil `eu.` cambian, la política se queda corta (el procesador daría `AccessDenied` y los mensajes acabarían en fallidos): se vuelve a leer `get-inference-profile` antes de cada cambio.

@@ -244,9 +244,28 @@
   6. [x] Privacidad en `docs/producto.md` (sección "Tickets": dato personal, sin EXIF, solo la imagen a Bedrock, cualquiera de las 6 regiones UE del perfil, registro de invocaciones desactivado, 30 días, excepción de la cola de fallidos, borrado en la etapa 9).
   7. [x] (10/12/2026) E2E `scripts/probar-tickets.sh`: **0 fallos** en 11 pasos (401 en las 4 rutas e ID token; misma `Idempotency-Key` sin gastar cupo; Bedrock leyó el ticket inventado en 4 a 6 s con la fecha día/mes y 1.579 céntimos; S3 rechaza 2,2 MB con `EntityTooLarge`; aislamiento A/B; `If-Match` antiguo 412 y sin él 428; confirmar → `CONFIRMADO` por evento en 4 s y otra vez 409; `origenId` distinto del id 400; descartar borra el ticket y la foto; 11.ª foto 429 con `Retry-After`; cola de fallidos vacía; logs sin `sub`, total ni comercio). Limpieza comprobada (bucket vacío, usuarios desactivados). Prueba real desde el móvil con un ticket de verdad: **correcta** (el usuario, 10/12/2026). Plan original: E2E `scripts/probar-api-tickets.sh` (idempotencia, 429, 412, aislamiento A/B, archivo grande) y prueba real desde el móvil.
 - **ADRs:** escritos 0024 (contexto tickets) y 0025 (extracción con IA); actualizados 0003 (modelo y destinos), 0005 (tickets se confirman por evento) y 0019 (cupo de fotos y los 18 roles de Budgets).
-- **Siguiente:** commit de la prueba E2E y los ADRs, y `/cerrar-etapa` (lo lanza el usuario).
+- **Cierre en curso (`/cerrar-etapa`, 10/12/2026), puntos 1 a 6 en verde:**
+  - Revisores: seguridad sin bloqueantes; arquitectura con **B1** (confirmar un ticket con otra fecha duplicaba la transacción: faltaba la guarda `TXID#`), **corregido, desplegado y confirmado como resuelto** en una segunda revisión y en la E2E (paso nuevo "otra fecha → 409", 0 fallos). Aplicadas Seg R1 (errores sin la clave de la foto en los logs), Seg R6 y Arch R8; el resto, en "Pendiente".
+  - **Hecho en local y SIN desplegar:** la mejora de la segunda revisión (en `_crear_con_guarda`, una cancelación que no es por la condición se propaga como 5xx en vez de 409). Zip listo: `dist/transacciones.zip` (`6mJ1OnBiwNVXHYGXmlvUtRfgjd7Rs/gfe4zaagDiGF8=`). **Mañana:** desplegarlo en `finanzas-transacciones-api` y `finanzas-solicitudes-transacciones` (con confirmación) y comprobarlo.
+  - **Sin commitear:** la corrección de B1 y sus tests, los logs sin clave, los ADR 0024/0025 retocados, `modelo-datos.md`, `registro-recursos.md`, `probar-tickets.sh` y este archivo.
+  - **Después:** punto 7 de `/cerrar-etapa` (estado de etapa cerrada, commits y pull request propuestos, resumen en `~/Documents/resumen_etapa8.txt`) y punto 8 (resumen para entrevistas).
 
 ## Pendiente
+- **Revisión del cierre de la etapa 8 (recomendaciones no bloqueantes, para más adelante):**
+  - **Seg R2:** borrar la foto en cuanto la IA la ha leído (nadie la vuelve a usar); hoy se queda 30 días. Actualizar `producto.md` y el ADR 0024 si se hace.
+  - **Seg R3:** `compartido/texto.py` no bloquea los caracteres de control C1 (`\x80-\x9f`, salvo `\x85`) en textos de una línea. Afecta al comercio leído por la IA y a nombres y notas. Ampliar el rango y añadir un test.
+  - **Seg R4:** `leer_clave` y el consumidor de eventos de tickets: exigir que el usuario tenga forma de UUID, como `identidad.py`.
+  - **Arch R1:** `crear_con_cupo` da 409 `conflicto` si el `TransactionConflict` es del cupo (dos fotos distintas a la vez): distinguir la posición y reintentar.
+  - **Arch R2:** firmar la URL antes de crear el ticket (si la firma fallara, el reintento daría 409 sin URL).
+  - **Arch R3:** el contador `RECEIPTQUOTA#` (como `IMPORTCUPO#`) no lleva `schemaVersion` ni fechas: añadirlos o documentar la excepción de los contadores en `modelo-datos.md`.
+  - **Arch R4:** `item_ticket.desde_item` no comprueba que `id` coincida con la SK; test "sin `schemaVersion`".
+  - **Arch R5:** métrica `LecturasImposibles` por motivo: un `ID_MODELO` mal escrito deja todos los tickets `FALLIDO` sin aviso.
+  - **Arch R6:** guardar el `correlationId` de la petición en `RECEIPT#` y usarlo en el procesador; unificar si se registra el id del ticket.
+  - **Arch R9:** filtrar de la lista los tickets ya caducados (`expira_en <= ahora`).
+  - **Arch R10:** tests de `29/02` (bisiesto y no) y del límite de un año con un 29 de febrero de por medio.
+  - **Arch R11 / ADR 0024:** un ticket en `PROCESANDO` sin salida (foto que no llegó o mensaje en fallidos): un plazo (`procesandoDesde`) tras el que la web deje descartarlo.
+  - **Segunda revisión de arquitectura (B1 resuelto):** test de que `PLANTILLA` no deja guarda (aplicado, junto con el de `TICKET`); la transacción de la prueba real desde el móvil del 10/12/2026 se creó antes de la corrección y **no tiene guarda `TXID#`** (su ticket ya está `CONFIRMADO`: riesgo nulo; si se quiere, escribir su guarda a mano).
+  - **(Lo edita el usuario)** CLAUDE.md, sección 4 "Coste": "concurrencia reservada 2" → `MaximumConcurrency = 2` en el mapeo de la cola (ADR 0025).
 - **De la etapa 4 (abiertos):**
   - **Editar un movimiento** desde la lista (fuera de la etapa por decisión del usuario).
   - **MFA:** la pantalla de activación y el reto TOTP existen y tienen tests, pero no se han probado contra Cognito: el propietario no quiere activarlo aún. Probarlo cuando alguien lo active.
