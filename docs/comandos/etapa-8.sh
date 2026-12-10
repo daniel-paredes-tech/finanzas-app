@@ -159,3 +159,14 @@ aws budgets update-budget-action --account-id 211107604348 --budget-name finanza
 aws budgets describe-budget-action --account-id 211107604348 --budget-name finanzas-presupuesto-mensual --action-id 8ef11919-e472-45cf-b308-6960641734da --query "Action.Definition.IamActionDefinition.Roles" --output text --profile finanzas
 # scripts/apagar-app.sh y scripts/encender-app.sh paran y reactivan también el mapeo de la cola
 # de fotos (b928500d-...). La notificación del bucket de tickets se queda (ver el script).
+
+# ---------------------------------------------------------------------------
+# Paso 5 La web: CSP con el bucket de tickets y despliegue, 10/12/2026
+# ---------------------------------------------------------------------------
+# El archivo coincidía con lo desplegado (get-response-headers-policy-config, salvo XSSProtection
+# vacío que añade AWS). --if-match: el ETag leído (bloqueo optimista de CloudFront).
+aws cloudfront get-response-headers-policy --id 71f2626b-236c-4ed1-8e63-ecca3f37871b --profile finanzas --query ETag --output text
+aws cloudfront update-response-headers-policy --id 71f2626b-236c-4ed1-8e63-ecca3f37871b --if-match "<ETAG>" --response-headers-policy-config file://infra/cloudfront/cabeceras-seguridad.json --profile finanzas
+scripts/deploy-frontend.sh
+# Comprobación: la CSP servida incluye el bucket y el JS servido trae la pantalla de tickets.
+curl -sI https://d2p2v3xreq3qqe.cloudfront.net/
