@@ -2,15 +2,19 @@
 
 Aplicación web **serverless** de finanzas personales en AWS: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets, y resumen mensual con IA.
 
-Proyecto de aprendizaje y portfolio: se monta paso a paso con la **AWS CLI**, registrando cada recurso, y al final se codifica en **Terraform** con bloques `import`.
+Proyecto de aprendizaje y portfolio: se monta paso a paso con la **AWS CLI**, registrando cada recurso ([`docs/registro-recursos.md`](docs/registro-recursos.md)) y cada comando ([`docs/comandos/`](docs/comandos/)). Terraform se descartó al final (ADR 0028).
 
 ## Arquitectura en una línea
 
 React (CloudFront + S3) → API Gateway HTTP API (JWT de Cognito) → Lambdas en Python por contexto (arquitectura hexagonal) → DynamoDB → Streams → EventBridge → proyecciones. Detalle en [`docs/arquitectura.md`](docs/arquitectura.md) y decisiones en [`docs/decisiones/`](docs/decisiones/).
 
+## Uso
+
+La app está en uso. Cómo invitar a alguien, borrar sus datos, qué hacer si salta una alarma y cómo recuperar datos: [`docs/uso.md`](docs/uso.md).
+
 ## Requisitos
 
-- macOS con Homebrew: `brew install awscli python@3.13 jq` y `brew tap hashicorp/tap && brew install hashicorp/tap/terraform`.
+- macOS con Homebrew: `brew install awscli python@3.13 jq node`.
 - Una cuenta de AWS con un usuario IAM (no root) y el perfil de CLI `finanzas`: `aws login --profile finanzas`.
 
 ## Desarrollo
@@ -30,10 +34,10 @@ make             # lista todas las tareas
 | `backend/` | Lambdas en Python: `compartido/`, `contextos/<contexto>/{dominio,aplicacion,infraestructura,entrada}`, `migraciones/`, `tests/` |
 | `contratos/` | `api/openapi.yaml` y JSON Schema de los eventos |
 | `frontend/` | React + Vite + TypeScript |
-| `infra/` | Terraform (última etapa) |
+| `infra/` | JSON de políticas IAM, alarmas, reglas, programaciones y configuración que usan los comandos de la CLI |
 | `scripts/` | Empaquetado, migraciones, despliegue del frontend, borrado de un usuario |
 | `docs/` | Producto, arquitectura, modelo de datos, eventos, API, etapas, ADRs y registro de recursos |
 
 ## Estado
 
-Se construye por etapas ([`docs/etapas.md`](docs/etapas.md)); el punto actual está en [`docs/estado.md`](docs/estado.md).
+Se construyó en 10 etapas ([`docs/etapas.md`](docs/etapas.md); la 10, Terraform, se descartó) y dos bloques de mantenimiento. El estado final está en [`docs/estado.md`](docs/estado.md).

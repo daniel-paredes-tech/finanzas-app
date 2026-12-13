@@ -20,7 +20,7 @@ La arquitectura (ADR 0001, `docs/arquitectura.md`) usa DynamoDB y un outbox medi
    - **Protección contra borrado** activada en las dos tablas.
    - Cifrado con la **clave propiedad de AWS**, la opción por defecto.
    - Clase de tabla `STANDARD`.
-   - **Sin PITR** (copias continuas).
+   - **Sin PITR** (copias continuas). *Modificado por el ADR 0029: activado en `finanzas-datos` (35 días) al empezar a usar la app con datos reales.*
 
 ## Alternativas descartadas
 - **Una tabla por contexto**: la propiedad de los ítems quedaría reforzada por IAM, porque cada rol tendría acceso solo a su tabla. A cambio habría un stream y un mapeo del publicador por tabla, y borrar a un usuario obligaría a recorrer todas las tablas. Con tabla única, un `Query` por `PK = USER#<sub>` encuentra todo lo suyo.

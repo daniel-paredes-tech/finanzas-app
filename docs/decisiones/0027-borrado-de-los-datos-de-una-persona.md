@@ -44,7 +44,7 @@ Es la **excepción a la propiedad de ítems**, como las migraciones (ADR 0006): 
 
 ## Consecuencias y limitaciones conocidas
 - **El access token ya emitido sigue valiendo hasta que caduca** (60 minutos en el cliente de la web, `finanzas-web`; 15 en el de pruebas): el authorizer JWT de API Gateway lo valida sin preguntar a Cognito. Se vio en la prueba E2E: un `GET` con el token de antes del borrado dio 200 (con la partición ya vacía). Si la persona estuviera usando la app en ese momento, podría escribir algo después de la verificación final: conviene borrar cuando no la usa, y la simulación de 1 h después lo muestra. Se descartó bajar la validez del token de la web (revisión de seguridad, R3): empeora la experiencia de todos para un caso que la repetición de la simulación ya cubre.
-- **No se borran** (`docs/producto.md`, "Privacidad"): los registros de `finanzas-idempotencia` (la clave es un hash; caducan en 24 h más el retraso del TTL) y los mensajes de las colas de fallidos (4 días). El script avisa de ambos.
+- **No se borran** (`docs/producto.md`, "Privacidad"): los registros de `finanzas-idempotencia` (la clave es un hash; caducan en 24 h más el retraso del TTL) y los mensajes de las colas de fallidos (4 días). El script avisa de ambos. Desde el mantenimiento 02, también las **copias PITR** de `finanzas-datos` (35 días, ADR 0029): de una restauración nunca se copian ítems de una persona borrada.
 - Las pruebas de extremo a extremo que crean datos de `prueba-a` siguen limpiando con `vaciar_particion` y `limpiar_informes`; esta herramienta es para personas.
 
 ## Implementación (etapa 9, 13/12/2026)
