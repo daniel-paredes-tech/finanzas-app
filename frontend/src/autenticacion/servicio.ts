@@ -42,4 +42,13 @@ export interface ServicioAuth {
   pedirCodigoDeRecuperacion(email: string): Promise<void>;
   /** Fija la contraseña nueva con el código recibido por email. */
   recuperarContrasena(email: string, codigo: string, contrasena: string): Promise<void>;
+  /**
+   * Registro con el código de invitación (ADR 0030). El código viaja como `validationData`: lo
+   * comprueba el trigger de Cognito y no se guarda en la cuenta. Después Cognito manda un
+   * código de 6 cifras al email.
+   */
+  registrar(email: string, contrasena: string, codigoInvitacion: string): Promise<void>;
+  /** Confirma el email con el código de 6 cifras. Después ya se puede entrar. */
+  confirmarRegistro(email: string, codigo: string): Promise<void>;
+  reenviarCodigoDeRegistro(email: string): Promise<void>;
 }
