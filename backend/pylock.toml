@@ -376,6 +376,17 @@ url = "https://files.pythonhosted.org/packages/00/fb/216fe53352b7f4abfafe25bb38a
 sha256 = "a1f4ddf8f84112931a4814f0b5ff63e3ec026a07fbbc68e60bf15fa697dc214e"
 
 [[packages]]
+name = "mypy-boto3-ssm"
+version = "1.42.54"
+
+[[packages.wheels]]
+name = "mypy_boto3_ssm-1.42.54-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/ef/54/58fa9dba05049adbfd5ecbd755a2e730c118d682367d885e8b35e9b9f0cf/mypy_boto3_ssm-1.42.54-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "dfd70aa5f60be70437b53482fa6e183bafe922598a50fc6c51f6ad3bd70d8c04"
+
+[[packages]]
 name = "mypy-extensions"
 version = "1.2.0"
 

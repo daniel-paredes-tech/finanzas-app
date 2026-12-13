@@ -5,13 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => ({
   confirmResetPassword: vi.fn(),
   confirmSignIn: vi.fn(),
+  confirmSignUp: vi.fn(),
   fetchAuthSession: vi.fn(),
   fetchMFAPreference: vi.fn(),
   getCurrentUser: vi.fn(),
+  resendSignUpCode: vi.fn(),
   resetPassword: vi.fn(),
   setUpTOTP: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
+  signUp: vi.fn(),
   updateMFAPreference: vi.fn(),
   verifyTOTPSetup: vi.fn(),
 }));
@@ -118,5 +121,43 @@ describe("servicioAmplify", () => {
 
     await expect(servicioAmplify.mfaActivado()).resolves.toBe(true);
     await expect(servicioAmplify.mfaActivado()).resolves.toBe(false);
+  });
+});
+
+describe("registro con código de invitación (ADR 0030)", () => {
+  function error(nombre: string, mensaje: string): Error {
+    const e = new Error(mensaje);
+    e.name = nombre;
+    return e;
+  }
+
+  it("el código de invitación va en validationData, no en los atributos de la cuenta", async () => {
+    await servicioAmplify.registrar(" yo@example.com ", "Clave2026x", " pino-azul ");
+
+    expect(auth.signUp).toHaveBeenCalledWith({
+      username: "yo@example.com",
+      password: "Clave2026x",
+      options: { userAttributes: { email: "yo@example.com" }, validationData: { codigoInvitacion: "pino-azul" } },
+    });
+  });
+
+  it("si falla el trigger tras confirmar, la cuenta ya está confirmada: no es un error", async () => {
+    auth.confirmSignUp.mockRejectedValue(
+      error("UserLambdaValidationException", "PostConfirmation failed with error SuscripcionFallida."),
+    );
+
+    await expect(servicioAmplify.confirmarRegistro("yo@example.com", "123456")).resolves.toBeUndefined();
+  });
+
+  it("cualquier otro error al confirmar sí sale", async () => {
+    auth.confirmSignUp.mockRejectedValue(error("CodeMismatchException", "Invalid code"));
+
+    await expect(servicioAmplify.confirmarRegistro("yo@example.com", "1")).rejects.toThrow("Invalid code");
+  });
+
+  it("reenvía el código con el email sin espacios", async () => {
+    await servicioAmplify.reenviarCodigoDeRegistro(" yo@example.com ");
+
+    expect(auth.resendSignUpCode).toHaveBeenCalledWith({ username: "yo@example.com" });
   });
 });

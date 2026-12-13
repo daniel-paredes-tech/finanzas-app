@@ -14,13 +14,28 @@ const MENSAJES: Record<string, string> = {
   TooManyRequestsException: "Demasiados intentos. Espera unos minutos.",
   TooManyFailedAttemptsException: "Demasiados intentos. Espera unos minutos.",
   PasswordResetRequiredException: "Tienes que restablecer la contraseña. Habla con quien te dio acceso.",
-  UserNotConfirmedException: "La cuenta no está activa. Habla con quien te dio acceso.",
+  UserNotConfirmedException:
+    "Falta confirmar tu email. Ve a «Crear una cuenta» y pulsa «Ya tengo el código del email».",
   NetworkError: "No hay conexión. Comprueba la red y vuelve a intentarlo.",
+  // Registro (ADR 0030).
+  UsernameExistsException: "Ya hay una cuenta con ese email. Entra o recupera la contraseña.",
+  InvalidParameterException: "Revisa el email: no parece válido.",
 };
+
+// Los únicos mensajes del trigger de registro que se enseñan tal cual: son los nuestros
+// (backend/plataforma/alta/dominio/errores.py). Cualquier otro, el genérico.
+export const MENSAJES_DEL_REGISTRO = [
+  "El código de invitación no es válido.",
+  "Ahora mismo no quedan plazas. Habla con quien te invitó.",
+  "El registro no está disponible. Habla con quien te invitó.",
+];
 
 export const MENSAJE_GENERICO = "No se ha podido completar. Vuelve a intentarlo.";
 
 export function mensajeDeError(error: unknown): string {
   const nombre = error instanceof Error ? error.name : "";
+  if (error instanceof Error && nombre === "UserLambdaValidationException") {
+    return MENSAJES_DEL_REGISTRO.find((m) => error.message.includes(m)) ?? MENSAJE_GENERICO;
+  }
   return MENSAJES[nombre] ?? MENSAJE_GENERICO;
 }

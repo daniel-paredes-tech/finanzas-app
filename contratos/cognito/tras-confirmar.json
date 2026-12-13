@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "triggerSource": "PostConfirmation_ConfirmSignUp",
+  "region": "eu-south-2",
+  "userPoolId": "eu-south-2_EVKzVxutg",
+  "userName": "8a1b2c3d-0000-7000-8000-000000000001",
+  "callerContext": {
+    "awsSdkVersion": "aws-sdk-unknown-unknown",
+    "clientId": "36jurarn0e47hgdkc05t0igvbm"
+  },
+  "request": {
+    "userAttributes": {
+      "sub": "8a1b2c3d-0000-7000-8000-000000000001",
+      "email": "persona@example.com",
+      "email_verified": "true",
+      "cognito:user_status": "CONFIRMED"
+    }
+  },
+  "response": {}
+}

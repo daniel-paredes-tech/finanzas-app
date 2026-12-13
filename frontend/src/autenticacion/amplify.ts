@@ -8,13 +8,16 @@ import { Amplify } from "aws-amplify";
 import {
   confirmResetPassword,
   confirmSignIn,
+  confirmSignUp,
   fetchAuthSession,
   fetchMFAPreference,
   getCurrentUser,
+  resendSignUpCode,
   resetPassword,
   setUpTOTP,
   signIn,
   signOut,
+  signUp,
   updateMFAPreference,
   verifyTOTPSetup,
 } from "aws-amplify/auth";
@@ -104,4 +107,38 @@ export const servicioAmplify: ServicioAuth = {
   async recuperarContrasena(email, codigo, contrasena) {
     await confirmResetPassword({ username: email.trim(), confirmationCode: codigo.trim(), newPassword: contrasena });
   },
+
+  async registrar(email, contrasena, codigoInvitacion) {
+    await signUp({
+      username: email.trim(),
+      password: contrasena,
+      options: {
+        userAttributes: { email: email.trim() },
+        validationData: { codigoInvitacion: codigoInvitacion.trim() },
+      },
+    });
+  },
+
+  async confirmarRegistro(email, codigo) {
+    try {
+      await confirmSignUp({ username: email.trim(), confirmationCode: codigo.trim() });
+    } catch (error) {
+      // El trigger "tras confirmar" (suscribir a los avisos) corre con la cuenta ya confirmada:
+      // si falla, la cuenta existe y se puede entrar. Lo arregla el administrador (ADR 0030).
+      if (esFalloTrasConfirmar(error)) return;
+      throw error;
+    }
+  },
+
+  async reenviarCodigoDeRegistro(email) {
+    await resendSignUpCode({ username: email.trim() });
+  },
 };
+
+export function esFalloTrasConfirmar(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.name === "UserLambdaValidationException" &&
+    error.message.includes("PostConfirmation failed")
+  );
+}

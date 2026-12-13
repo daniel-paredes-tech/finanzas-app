@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import uuid
+from typing import TypeGuard
 
 # Forma canónica: minúsculas, con guiones, versión 4 y variante RFC 9562 (8, 9, a o b).
 _UUID_V4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
@@ -47,7 +48,7 @@ SUB = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _SUB = re.compile(SUB)
 
 
-def es_sub(texto: object) -> bool:
+def es_sub(texto: object) -> TypeGuard[str]:
     """True si es un `sub` de Cognito. Los lectores de eventos y de claves de S3 lo exigen antes
     de construir `USER#<sub>` o `<sub>/` (mantenimiento 01; revisión de seguridad de las etapas 6,
     R3, y 8, R4): un valor raro no llega a la tabla ni a un prefijo de S3."""

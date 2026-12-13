@@ -1,0 +1,63 @@
+{
+  "UserPoolId": "eu-south-2_EVKzVxutg",
+  "Policies": {
+    "PasswordPolicy": {
+      "MinimumLength": 8,
+      "RequireUppercase": true,
+      "RequireLowercase": true,
+      "RequireNumbers": true,
+      "RequireSymbols": false,
+      "TemporaryPasswordValidityDays": 3
+    },
+    "SignInPolicy": {
+      "AllowedFirstAuthFactors": [
+        "PASSWORD"
+      ]
+    }
+  },
+  "DeletionProtection": "ACTIVE",
+  "LambdaConfig": {
+    "PreSignUp": "arn:aws:lambda:eu-south-2:211107604348:function:finanzas-pre-registro",
+    "PostConfirmation": "arn:aws:lambda:eu-south-2:211107604348:function:finanzas-tras-confirmar"
+  },
+  "AutoVerifiedAttributes": [
+    "email"
+  ],
+  "VerificationMessageTemplate": {
+    "DefaultEmailOption": "CONFIRM_WITH_CODE",
+    "EmailSubject": "Tu código para finanzas-app",
+    "EmailMessage": "Hola. Tu código para confirmar tu email en finanzas-app es {####}. Si no te has registrado, ignora este mensaje."
+  },
+  "UserAttributeUpdateSettings": {
+    "AttributesRequireVerificationBeforeUpdate": [
+      "email"
+    ]
+  },
+  "MfaConfiguration": "OPTIONAL",
+  "EmailConfiguration": {
+    "EmailSendingAccount": "COGNITO_DEFAULT"
+  },
+  "UserPoolTags": {
+    "Contexto": "plataforma",
+    "Etapa": "3",
+    "GestionadoPor": "cli",
+    "Proyecto": "finanzas-app"
+  },
+  "AdminCreateUserConfig": {
+    "AllowAdminCreateUserOnly": false,
+    "UnusedAccountValidityDays": 3,
+    "InviteMessageTemplate": {
+      "EmailMessage": "Hola. Tu usuario es {username} y tu contraseña temporal es {####}. Caduca en 3 días. Entra en https://d2p2v3xreq3qqe.cloudfront.net y elige una contraseña nueva la primera vez.",
+      "EmailSubject": "Tu acceso a finanzas-app"
+    }
+  },
+  "AccountRecoverySetting": {
+    "RecoveryMechanisms": [
+      {
+        "Priority": 1,
+        "Name": "verified_email"
+      }
+    ]
+  },
+  "UserPoolTier": "LITE"
+}

@@ -1,6 +1,7 @@
 // Inicio de sesión con email y contraseña (SRP), con los dos retos que puede pedir Cognito:
 // la contraseña nueva de la primera entrada y el código de la app de autenticación si la
-// cuenta tiene el MFA activado (ADR 0011). Y el enlace a "He olvidado mi contraseña".
+// cuenta tiene el MFA activado (ADR 0011). Y los enlaces a "He olvidado mi contraseña" y a
+// "Crear una cuenta" con el código de invitación (ADR 0030).
 //
 // Formularios (Modern Web Guidance): autocomplete para el gestor de contraseñas, teclado
 // numérico y one-time-code para el código, y el botón desactivado solo mientras se envía.
@@ -9,10 +10,11 @@ import { type SubmitEvent, useState } from "react";
 
 import { CampoContrasena } from "./CampoContrasena";
 import { MENSAJE_GENERICO, mensajeDeError } from "./mensajes";
+import { PantallaRegistro } from "./PantallaRegistro";
 import { RecuperarContrasena } from "./RecuperarContrasena";
 import type { PasoDeEntrada, ServicioAuth } from "./servicio";
 
-type Fase = "credenciales" | "nueva-contrasena" | "codigo-totp" | "recuperar";
+type Fase = "credenciales" | "nueva-contrasena" | "codigo-totp" | "recuperar" | "registro";
 
 interface Props {
   servicio: ServicioAuth;
@@ -94,7 +96,31 @@ export function PantallaEntrada({ servicio, alEntrar }: Props) {
           >
             ¿Has olvidado tu contraseña?
           </button>
+          <button
+            type="button"
+            className="enlace"
+            onClick={() => {
+              setError(null);
+              setAviso(null);
+              setFase("registro");
+            }}
+          >
+            ¿No tienes cuenta? Crear una con tu código de invitación
+          </button>
         </form>
+      )}
+
+      {fase === "registro" && (
+        <PantallaRegistro
+          servicio={servicio}
+          alTerminar={() => {
+            setAviso("Cuenta creada. Ya puedes entrar con tu email y tu contraseña.");
+            setFase("credenciales");
+          }}
+          alVolver={() => {
+            setFase("credenciales");
+          }}
+        />
       )}
 
       {fase === "recuperar" && (

@@ -19,6 +19,9 @@ FUNCION_FOTOS="finanzas-procesador-tickets"
 NOTIFICACION="$(cd "$(dirname "$0")/.." && pwd)/infra/s3/importaciones/notificacion.json"
 PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
 PROGRAMACION_RESUMEN="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/generador-resumen-ia.json"
+# Registro con código de invitación (ADR 0030): se quita el prefijo que puso apagar-app.sh.
+PARAMETRO_CODIGO="/finanzas/alta/hash-codigo"
+PREFIJO_APAGADO="apagado:"
 
 esperada="${CUENTA_AWS_ESPERADA:?Define CUENTA_AWS_ESPERADA con el ID de la cuenta del proyecto}"
 if ! cuenta="$(aws sts get-caller-identity --profile finanzas --query Account --output text 2>/dev/null)"; then
@@ -41,6 +44,7 @@ echo "  - activar el endpoint de la API $API_ID"
 echo "  - restaurar la notificación de S3 de $BUCKET_IMPORTACIONES y la cola de solicitudes"
 echo "  - reactivar la cola de fotos de tickets"
 echo "  - reactivar la programación diaria de los recurrentes y la mensual del resumen con IA"
+echo "  - abrir el registro con el código de invitación de antes"
 printf "¿Seguir? [s/N] "
 read -r respuesta
 [ "$respuesta" = "s" ] || { echo "Cancelado: no se ha cambiado nada."; exit 1; }
@@ -51,6 +55,10 @@ aws lambda update-event-source-mapping --uuid "$mapeo" --enabled --profile finan
 aws lambda update-event-source-mapping --uuid "$mapeo_fotos" --enabled --profile finanzas >/dev/null
 aws scheduler update-schedule --cli-input-json "file://$PROGRAMACION" --profile finanzas >/dev/null
 aws scheduler update-schedule --cli-input-json "file://$PROGRAMACION_RESUMEN" --profile finanzas >/dev/null
+hash_codigo="$(aws ssm get-parameter --name "$PARAMETRO_CODIGO" --profile finanzas --query Parameter.Value --output text 2>/dev/null || true)"
+if [ "${hash_codigo#"$PREFIJO_APAGADO"}" != "$hash_codigo" ]; then
+  aws ssm put-parameter --name "$PARAMETRO_CODIGO" --value "${hash_codigo#"$PREFIJO_APAGADO"}" --type String --overwrite --profile finanzas >/dev/null
+fi
 
 estado="$(aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query DisableExecuteApiEndpoint --output text)"
 [ "$estado" = "False" ] || { echo "FALLO: el endpoint sigue desactivado ($estado). Revísalo a mano." >&2; exit 1; }
@@ -66,6 +74,9 @@ estado_programacion="$(aws scheduler get-schedule --name finanzas-ejecutor-recur
 [ "$estado_programacion" = "ENABLED" ] || { echo "FALLO: la programación de recurrentes sigue $estado_programacion. Revísalo a mano." >&2; exit 1; }
 estado_resumen="$(aws scheduler get-schedule --name finanzas-generador-resumen-ia --group-name finanzas-app --profile finanzas --query State --output text)"
 [ "$estado_resumen" = "ENABLED" ] || { echo "FALLO: la programación del resumen con IA sigue $estado_resumen. Revísalo a mano." >&2; exit 1; }
-echo "Endpoint, notificación de S3, colas de solicitudes y de fotos, recurrentes y resumen con IA activados (tarda unos segundos)."
+hash_codigo="$(aws ssm get-parameter --name "$PARAMETRO_CODIGO" --profile finanzas --query Parameter.Value --output text 2>/dev/null || true)"
+[ "${hash_codigo#"$PREFIJO_APAGADO"}" = "$hash_codigo" ] \
+  || { echo "FALLO: el registro sigue cerrado. Revísalo a mano." >&2; exit 1; }
+echo "Endpoint, notificación de S3, colas de solicitudes y de fotos, recurrentes, resumen con IA y registro activados (tarda unos segundos)."
 echo "Los días que la app estuvo apagada no se generaron recurrentes: invoca el ejecutor con {\"hoy\": \"YYYY-MM-DD\"} para cada uno."
 echo "Si pasó un día 1, el resumen con IA de ese mes no salió: invoca el generador con {\"mes\": \"YYYY-MM\"}."

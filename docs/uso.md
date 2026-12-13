@@ -9,6 +9,31 @@ emails ni datos de nadie escritos: se pasan como argumento.
 
 ## Invitar a alguien
 
+### Lo normal: el enlace y el código (ADR 0030)
+
+Pásale **el enlace de la web y el código de invitación**, el mismo para todas las personas. Ella
+pulsa "¿No tienes cuenta? Crear una con tu código de invitación", lee la nota de privacidad,
+escribe su email, una contraseña y el código, y confirma su email con el código de 6 cifras que
+le llega. Después le llega el email de AWS para confirmar los avisos ("Confirm subscription").
+
+- **Tope:** como mucho **8 cuentas** en total (también las sin confirmar). Para cambiarlo, la
+  variable `MAX_PERSONAS` de `finanzas-pre-registro` (ver `docs/comandos/mantenimiento-03.sh`,
+  paso 11: `update-function-configuration` sustituye todas las variables).
+- **Cambiar el código** (si se ha filtrado, o cuando quieras): `scripts/codigo-invitacion.sh`.
+  Lo muestra una sola vez; el anterior deja de valer en un minuto como mucho.
+- **Cuentas que nunca se confirmaron** (ocupan plaza y no caducan solas; mira de vez en cuando): búscalas y bórralas con
+  `borrar-usuario.sh` (su `sub`):
+
+  ```zsh
+  aws cognito-idp list-users --user-pool-id eu-south-2_EVKzVxutg --filter 'cognito:user_status = "UNCONFIRMED"' --profile finanzas --query 'Users[].Attributes[?Name==`sub`].Value' --output text
+  ```
+
+- Si a alguien no le llegan los avisos, mira si su suscripción sigue pendiente; si la Lambda no
+  pudo crearla (salta `finanzas-lambda-errores`), `scripts/invitar-persona.sh` con su email la
+  crea sin tocar su cuenta.
+
+### Alternativa: invitarla tú
+
 ```zsh
 scripts/invitar-persona.sh
 ```
@@ -17,7 +42,7 @@ Pregunta el email (así no queda en el historial de la terminal) y pide confirma
 errata, un desconocido recibiría una cuenta. Si se corta a medias, se vuelve a ejecutar: si la
 cuenta ya existe, solo crea la suscripción.
 
-1. Cognito le envía un email con una **contraseña temporal** (caduca en 7 días). Al entrar por
+1. Cognito le envía un email con una **contraseña temporal** (caduca en 3 días). Al entrar por
    primera vez elige la suya.
 2. AWS le envía otro email para **confirmar los avisos** (presupuestos y resumen mensual). Si no
    lo confirma, la app funciona igual, pero no recibe emails.

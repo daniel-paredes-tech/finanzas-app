@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "triggerSource": "PreSignUp_SignUp",
+  "region": "eu-south-2",
+  "userPoolId": "eu-south-2_EVKzVxutg",
+  "userName": "8a1b2c3d-0000-7000-8000-000000000001",
+  "callerContext": {
+    "awsSdkVersion": "aws-sdk-unknown-unknown",
+    "clientId": "36jurarn0e47hgdkc05t0igvbm"
+  },
+  "request": {
+    "userAttributes": { "email": "persona@example.com" },
+    "validationData": { "codigoInvitacion": "pino-azul-rio-42" }
+  },
+  "response": {
+    "autoConfirmUser": false,
+    "autoVerifyEmail": false,
+    "autoVerifyPhone": false
+  }
+}

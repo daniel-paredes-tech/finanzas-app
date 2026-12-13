@@ -22,5 +22,8 @@ export function crearServicioAuthFalso(): ServicioAuthFalso {
     activarTotp: vi.fn<ServicioAuth["activarTotp"]>().mockResolvedValue(undefined),
     pedirCodigoDeRecuperacion: vi.fn<ServicioAuth["pedirCodigoDeRecuperacion"]>().mockResolvedValue(undefined),
     recuperarContrasena: vi.fn<ServicioAuth["recuperarContrasena"]>().mockResolvedValue(undefined),
+    registrar: vi.fn<ServicioAuth["registrar"]>().mockResolvedValue(undefined),
+    confirmarRegistro: vi.fn<ServicioAuth["confirmarRegistro"]>().mockResolvedValue(undefined),
+    reenviarCodigoDeRegistro: vi.fn<ServicioAuth["reenviarCodigoDeRegistro"]>().mockResolvedValue(undefined),
   };
 }

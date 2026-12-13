@@ -28,7 +28,9 @@
         "arn:aws:iam::211107604348:role/finanzas-procesador-tickets",
         "arn:aws:iam::211107604348:role/finanzas-tickets-eventos",
         "arn:aws:iam::211107604348:role/finanzas-copia-resumen-ia",
-        "arn:aws:iam::211107604348:role/finanzas-generador-resumen-ia"
+        "arn:aws:iam::211107604348:role/finanzas-generador-resumen-ia",
+        "arn:aws:iam::211107604348:role/finanzas-pre-registro",
+        "arn:aws:iam::211107604348:role/finanzas-tras-confirmar"
       ],
       "Condition": {
         "ArnEquals": {

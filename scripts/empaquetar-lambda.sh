@@ -2,7 +2,7 @@
 # Empaqueta el código de un contexto en un zip para Lambda (ADR 0010).
 #
 #   scripts/empaquetar-lambda.sh transacciones   → dist/transacciones.zip
-#   scripts/empaquetar-lambda.sh plataforma      → dist/plataforma.zip (publicador de eventos)
+#   scripts/empaquetar-lambda.sh plataforma      → dist/plataforma.zip (publicador y alta)
 #
 # El zip de un contexto lleva solo compartido/, el contexto y plataforma/cupo/ (el cupo diario
 # de las APIs, ADR 0019): sin dependencias (boto3 lo trae el runtime y Powertools, la capa
@@ -34,7 +34,8 @@ if [ "$contexto" = plataforma ]; then
   for carpeta in "$backend"/contextos/*/publicacion; do
     [ -d "$carpeta" ] && contextos+=("$(basename "$(dirname "$carpeta")")")
   done
-  entrada="plataforma.publicador.entrada"
+  # El publicador (ADR 0015) y los triggers de Cognito del alta (ADR 0030).
+  entrada="plataforma.publicador.entrada plataforma.alta.entrada"
 else
   [ -d "$backend/contextos/$contexto" ] || { echo "No existe el contexto '$contexto'." >&2; exit 1; }
   contextos=("$contexto")
@@ -88,9 +89,10 @@ unzip -q "$destino" -d "$temporal/prueba"
 import sys
 sys.path.insert(0, '$temporal/prueba')
 import pkgutil, importlib
-paquete = importlib.import_module('$entrada')
-for modulo in pkgutil.iter_modules(paquete.__path__):
-    importlib.import_module(f'$entrada.{modulo.name}')
+for nombre in '$entrada'.split():
+    paquete = importlib.import_module(nombre)
+    for modulo in pkgutil.iter_modules(paquete.__path__):
+        importlib.import_module(f'{nombre}.{modulo.name}')
 "
 
 echo "$destino"
