@@ -24,6 +24,7 @@ PROCESANDO ──leido──► PENDIENTE ──confirmar──► CONFIRMADO
 - `POST /v1/tickets/url-subida` crea el ticket en `PROCESANDO` y devuelve una **presigned POST** que fija la clave exacta (`<sub>/<id>.jpg`), el tipo (`image/jpeg`) y el tamaño (`content-length-range` de 1 a 2 MB). Una presigned PUT no puede limitar el tamaño. La URL vale 5 minutos.
 - El navegador **comprime la foto** antes de subirla (1.600 px por el lado largo, JPEG 0,8) y, al volver a codificarla desde un canvas, **quita los metadatos EXIF** (ubicación GPS incluida).
 - Bucket privado `finanzas-tickets-340cec2e`: sin acceso público, SSE-S3, solo TLS, CORS solo `POST` desde la web, y ciclo de vida de **30 días**.
+  - **Cambio (mantenimiento 01, 13/12/2026; revisión de seguridad de la etapa 8, R2):** el procesador **borra la foto en cuanto la ha leído**, después de la transición a `PENDIENTE` o `FALLIDO` (o si ganó el cambio de la persona). Nadie la vuelve a usar (no hay vista previa). Si algo falla antes de la transición, la foto se queda para el reintento; los 30 días del ciclo de vida son la red de seguridad.
 - La notificación del bucket va a una **cola SQS**, no a la Lambda directamente: así el mapeo de la cola limita la concurrencia del procesador (ADR 0025, D1).
 
 ### 3. Confirmar: el cliente registra y el ticket se confirma por evento (D2)
@@ -59,3 +60,8 @@ PROCESANDO ──leido──► PENDIENTE ──confirmar──► CONFIRMADO
 ## Implementación (etapa 8, 10/12/2026)
 - Contrato: `contratos/api/openapi.yaml` (4 rutas, `TICKET` en `OrigenEntrada`). Código: `backend/contextos/tickets/` y `frontend/src/tickets/`.
 - Prueba de extremo a extremo `scripts/probar-tickets.sh`: 0 fallos (idempotencia, 412, 428, aislamiento A/B, S3 rechaza 2,2 MB, confirmación por evento en 4 s, 409 al confirmar otra vez, 429 con `Retry-After`, logs sin datos personales). Prueba real desde el móvil con un ticket de verdad: correcta.
+
+## Mantenimiento 01 (13/12/2026)
+- **Plazo de procesado (B2; revisión de arquitectura de la etapa 8, R11).** Un ticket que sigue `PROCESANDO` 30 minutos después de crearse (5 de la URL + 3 entregas de 6 de la cola + margen) se **muestra** `FALLIDO` con `motivo: PLAZO_AGOTADO` (`Ticket.estado_visible`, en el dominio; lo aplica la representación de la API). No se escribe nada: si la lectura termina después, el ticket pasa a `PENDIENTE` como siempre. Descartado: un proceso programado que los pase a `FALLIDO` (otra Lambda, schedule y rol) y escribir la transición en un `GET` (efectos secundarios y carreras con el procesador).
+- **En la web**, a los 20 s (la IA tarda unos segundos) un ticket que sigue `PROCESANDO` ofrece "Rellenar a mano" y "Descartar": confirmar desde `PROCESANDO` ya estaba permitido.
+- **La foto se borra en cuanto se ha leído** (B1), y también si el procesador la encuentra con el ticket ya leído o rellenado a mano.
