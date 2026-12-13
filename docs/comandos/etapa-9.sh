@@ -123,4 +123,14 @@ API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POO
 # 0 fallos. 24 ítems al simular, 34 borrados en 2 rondas (10 los escribieron los proyectores
 # tras la primera), 0 objetos, cuenta borrada, 0 ítems pasados 30 s, prueba-a sin cambios.
 # Informativo: el access token de antes del borrado sigue dando 200 hasta que caduca.
-API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POOL_ID=eu-south-2_EVKzVxutg COGNITO_CLIENTE_PRUEBAS_ID=3a1c7839i5pnvgeejjh5qk07mk scripts/probar-borrado.sh
+API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POOL_ID=eu-south-2_EVKzVxutg COGNITO_CLIENTE_PRUEBAS_ID=3a1c7839i5pnvgeejjh5qk07mk CUENTA_AWS_ESPERADA=<id-de-la-cuenta> scripts/probar-borrado.sh
+
+# ---------------------------------------------------------------------------
+# B5 Correcciones de la revisión del cierre, 13/12/2026
+# ---------------------------------------------------------------------------
+# Código nuevo de las dos Lambdas (zip el1Ra3X/pj2+VwpsxFEMrXfU9Sc+e3iFnu6tUyajwUc=). Sin E2E después (decisión del usuario).
+scripts/empaquetar-lambda.sh resumen_ia
+aws lambda update-function-code --function-name finanzas-copia-resumen-ia --zip-file fileb://dist/resumen_ia.zip --profile finanzas
+aws lambda update-function-code --function-name finanzas-generador-resumen-ia --zip-file fileb://dist/resumen_ia.zip --profile finanzas
+# La programación pasa la hora programada (revisión de arquitectura, R2).
+aws scheduler update-schedule --cli-input-json file://infra/scheduler/generador-resumen-ia.json --profile finanzas

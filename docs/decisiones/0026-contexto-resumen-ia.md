@@ -27,7 +27,7 @@ La copia lleva `GSI1PK = RESUMENIAMES#<YYYY-MM>` y `GSI1SK = USER#<sub>`. El gen
 2. **¿Ya enviado?** Lectura consistente de la marca: si existe, no se llama ni a la IA (no se paga por un email que no sale).
 3. Se compone el resumen y **la IA redacta** el comentario.
 4. **Marca** `RESUMENIA#<YYYY-MM>` con `attribute_not_exists(PK)`. Si otra ejecución marcó antes, no se envía.
-5. **Envío** por SNS. Si falla, se **quita la marca** (compensación, como el ADR 0022) y la persona cuenta como fallida.
+5. **Envío** por SNS. Si falla, se **quita la marca** (compensación, como el ADR 0022) y la persona cuenta como fallida. Si **no se sabe** si salió (SNS no respondió a tiempo o la conexión se cortó tras enviar: `EnvioIncierto`), la marca **se queda**: quitarla podría mandar dos emails. Por lo mismo, el cliente de SNS va **sin reintentos de botocore**, que reintentaría un timeout de lectura (revisión de arquitectura, R1).
 
 Un fallo con una persona no para a las demás. Al final, si hubo fallos, la invocación falla (`FallosAlEnviar`): Lambda la reintenta (2 veces, invocación asíncrona) y las marcas impiden repetir los emails ya enviados. El hueco que queda es pequeño: si la Lambda muere entre marcar y enviar, ese email se pierde; es preferible a mandar dos.
 
@@ -36,10 +36,12 @@ Un fallo con una persona no para a las demás. Al final, si hubo fallos, la invo
 - **La tabla del email la escribe el código**; la IA solo aporta 2 o 3 frases. Una cifra inventada por el modelo nunca llega a la persona, y el email dice que el comentario es de una IA.
 - Puerto `RedactorDeResumen` y adaptador Bedrock: Nova 2 Lite por el perfil `eu.` (la misma política IAM que el procesador de tickets, ADR 0025), Converse con instrucciones fijas en `system`, un único mensaje con el JSON de `datos_para_la_ia` (importes ya en euros con formato español) y la herramienta forzada `redactar_resumen` (esquema en `contratos/ia/redaccion-resumen.v1.json`, copia vigilada por un test). `temperature` 0,3.
 - **El puerto no recibe el usuario**: por su forma, no hay manera de que el `sub` llegue al modelo. Un test fija la lista exacta de campos que recibe.
-- La respuesta se revalida con `Comentario`: hasta 1.200 caracteres, texto plano, sin caracteres de control ni de cambio de dirección, **sin enlaces, direcciones de email ni HTML** (un email con un enlace escrito por una IA se parecería a un *phishing*).
+- La respuesta se revalida con `Comentario`: hasta 1.200 caracteres, texto plano, sin caracteres de control ni de cambio de dirección, **sin enlaces (también un dominio suelto como `ejemplo.es`), direcciones de email, HTML ni teléfonos** (9 o más cifras seguidas). Un email con un enlace o un teléfono escritos por una IA se parecería a un *phishing* (revisión de seguridad, R5).
+- Lo que recibe el modelo, exactamente (fijado por un test): el mes; ingresos, gastos, fijos, variables, ahorro y tasa de ahorro; las 3 categorías principales con su importe y su porcentaje; y del mes anterior, el mes, sus gastos, la diferencia y la variación del gasto y su tasa de ahorro. Sin el número de movimientos, que no usaba (revisión de seguridad, R4).
 
 ### 5. Disparo y coste (D5)
-- EventBridge Scheduler `finanzas-app/finanzas-generador-resumen-ia`: `cron(0 8 1 * ? *)` en Europe/Madrid, con `Input` `{}`. Para pruebas o para recuperar un mes, `{"mes": "YYYY-MM"}`. El mes por defecto es el anterior a la fecha peninsular.
+- EventBridge Scheduler `finanzas-app/finanzas-generador-resumen-ia`: `cron(0 8 1 * ? *)` en Europe/Madrid, con `Input` `{"programadoPara": "<aws.scheduler.scheduled-time>"}`: el mes es el anterior al de la hora **programada** (fecha peninsular), así que un reintento o un mensaje reinyectado desde la cola de fallidos otro día resume el mismo mes (revisión de arquitectura, R2; como recurrentes). Para pruebas o para recuperar un mes, `{"mes": "YYYY-MM"}`; `{}` usa la fecha de hoy.
+- Los reintentos de una invocación fallida (`FallosAlEnviar`) los hace **Lambda** (invocación asíncrona: 2, en 6 h); los 185 intentos del Scheduler solo cubren los fallos de entrega.
 - Una invocación al mes que recorre a las personas en serie: timeout de 300 s y sin concurrencia reservada (la cuenta no lo permite y no hace falta). Su rol y el de la copia están en el corte de Budgets (20 roles).
 - Coste: una llamada a Nova 2 Lite por persona y mes, unos 700 tokens.
 - El rol del Scheduler solo puede invocar el generador y escribir en su cola. Su confianza exige `aws:SourceAccount` y, como `aws:SourceArn`, el ARN del **grupo** `schedule-group/finanzas-app`. Primero se intentó con el ARN de la programación: AWS lo rechaza (*"Do not scope the aws:SourceArn statement to a specific schedule"*), y el mismo error tenía el rol de recurrentes desde el 09/12 (ver ADR 0023).
@@ -63,6 +65,11 @@ Un fallo con una persona no para a las demás. Al final, si hubo fallos, la invo
 - Un resumen recalculado **después** del día 1 (un gasto atrasado) no genera un segundo email: el de ese mes ya salió con las cifras de ese momento.
 - La cola `finanzas-copia-resumen-ia-fallidos` puede guardar hasta 4 días el evento completo (con `usuarioId` e importes), como las demás. La del generador solo guarda `{}` o `{"mes": ...}`.
 - `apagar-app.sh` pausa también la programación mensual; un mes perdido se envía invocando el generador con `{"mes": "YYYY-MM"}`.
+- **El primer email real (01/01/2027) irá sin comparación** para casi todas las personas: solo tendrá copia de noviembre quien cambie algo de noviembre desde el 13/12/2026. No es un error de datos, y la app se empezará a usar de verdad al terminar el proyecto (revisión de arquitectura, R6).
+
+### Riesgos aceptados en la revisión (13/12/2026)
+- **Permisos por atributo (revisión de seguridad, R2).** `LeadingKeys USER#*` no limita la SK: un fallo de código del generador podría leer, sustituir o borrar otro ítem de la persona. Se reduce en el código (la copia se lee con una `ProjectionExpression` de sus atributos; `desmarcar` solo borra si `tipoEntidad` es una marca). Las condiciones IAM `dynamodb:Attributes` afectarían por igual a los 18 roles anteriores, que tienen el mismo patrón: se valoran para todo el proyecto en la etapa 10 (`docs/estado.md`, "Pendiente").
+- **Meses caducados (revisión de seguridad, R6).** El TTL de DynamoDB borra con días de retraso y sin orden: si la marca de un mes viejo desaparece antes que su copia, una invocación **manual** de ese mes reenviaría un resumen antiguo. No se filtra por `expiraEn` porque la prueba E2E usa meses antiguos (2020) para estar aislada. Solo pasa con una invocación a mano de un mes viejo.
 
 ## Implementación (etapa 9, 13/12/2026)
 - Código: `backend/contextos/resumen_ia/` (dos handlers: `entrada/copias.py` y `entrada/generador.py`). Recursos: `docs/registro-recursos.md`; comandos: `docs/comandos/etapa-9.sh` (B1 y B2).
