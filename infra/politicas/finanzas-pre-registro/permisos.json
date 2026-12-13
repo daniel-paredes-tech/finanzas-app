@@ -1,0 +1,23 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LeerSoloElHashDelCodigo",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:eu-south-2:211107604348:parameter/finanzas/alta/hash-codigo"
+    },
+    {
+      "Sid": "ContarLasCuentasDeSuPool",
+      "Effect": "Allow",
+      "Action": "cognito-idp:ListUsers",
+      "Resource": "arn:aws:cognito-idp:eu-south-2:211107604348:userpool/eu-south-2_EVKzVxutg"
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:eu-south-2:211107604348:log-group:/aws/lambda/finanzas-pre-registro:*"
+    }
+  ]
+}

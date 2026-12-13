@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SuscribirSoloAlTemaDeAvisos",
+      "Effect": "Allow",
+      "Action": "sns:Subscribe",
+      "Resource": "arn:aws:sns:eu-south-2:211107604348:finanzas-avisos",
+      "Condition": {
+        "StringEquals": { "sns:Protocol": "email" }
+      }
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:eu-south-2:211107604348:log-group:/aws/lambda/finanzas-tras-confirmar:*"
+    }
+  ]
+}

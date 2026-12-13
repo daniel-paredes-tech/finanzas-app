@@ -5,7 +5,7 @@
 #   scripts/invitar-persona.sh <email>    también vale, pero queda en ~/.zsh_history
 #
 # 1. Crea su cuenta en Cognito (auto-registro desactivado: solo así se entra) y Cognito le envía
-#    la invitación con una contraseña temporal (7 días). Nadie más la ve: no pasa por aquí.
+#    la invitación con una contraseña temporal (3 días). Nadie más la ve: no pasa por aquí.
 #    email_verified=true: la contraseña temporal solo llega a ese buzón, así que entrar demuestra
 #    que es suyo, y así puede recuperar la contraseña. Por eso se pide confirmar el email: con
 #    una errata, un desconocido recibiría una cuenta (vacía).

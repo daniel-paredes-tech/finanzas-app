@@ -32,6 +32,10 @@ FUNCION_SOLICITUDES="finanzas-solicitudes-transacciones"
 FUNCION_FOTOS="finanzas-procesador-tickets"
 PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
 PROGRAMACION_RESUMEN="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/generador-resumen-ia.json"
+# Registro con código de invitación (ADR 0030): con el prefijo, el valor deja de ser un hash y
+# finanzas-pre-registro rechaza todo. encender-app.sh lo quita (el mismo código vuelve a valer).
+PARAMETRO_CODIGO="/finanzas/alta/hash-codigo"
+PREFIJO_APAGADO="apagado:"
 
 esperada="${CUENTA_AWS_ESPERADA:?Define CUENTA_AWS_ESPERADA con el ID de la cuenta del proyecto}"
 if ! cuenta="$(aws sts get-caller-identity --profile finanzas --query Account --output text 2>/dev/null)"; then
@@ -54,6 +58,7 @@ echo "  - desactivar el endpoint de la API $API_ID (la web dejará de funcionar)
 echo "  - quitar la notificación de S3 de $BUCKET_IMPORTACIONES y parar la cola de solicitudes"
 echo "  - parar la cola de fotos de tickets (nada llega a Bedrock)"
 echo "  - pausar la programación diaria de los recurrentes y la mensual del resumen con IA"
+echo "  - cerrar el registro con código de invitación"
 printf "¿Seguir? [s/N] "
 read -r respuesta
 [ "$respuesta" = "s" ] || { echo "Cancelado: no se ha cambiado nada."; exit 1; }
@@ -70,6 +75,10 @@ aws scheduler update-schedule --cli-input-json "file://$temporal" --profile fina
 jq '.State = "DISABLED"' "$PROGRAMACION_RESUMEN" > "$temporal"
 aws scheduler update-schedule --cli-input-json "file://$temporal" --profile finanzas >/dev/null
 rm -f "$temporal"
+hash_codigo="$(aws ssm get-parameter --name "$PARAMETRO_CODIGO" --profile finanzas --query Parameter.Value --output text 2>/dev/null || true)"
+if [ -n "$hash_codigo" ] && [ "${hash_codigo#"$PREFIJO_APAGADO"}" = "$hash_codigo" ]; then
+  aws ssm put-parameter --name "$PARAMETRO_CODIGO" --value "$PREFIJO_APAGADO$hash_codigo" --type String --overwrite --profile finanzas >/dev/null
+fi
 
 estado="$(aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query DisableExecuteApiEndpoint --output text)"
 [ "$estado" = "True" ] || { echo "FALLO: el endpoint sigue activo ($estado). Revísalo a mano." >&2; exit 1; }
@@ -85,5 +94,8 @@ estado_programacion="$(aws scheduler get-schedule --name finanzas-ejecutor-recur
 [ "$estado_programacion" = "DISABLED" ] || { echo "FALLO: la programación de recurrentes sigue $estado_programacion. Revísalo a mano." >&2; exit 1; }
 estado_resumen="$(aws scheduler get-schedule --name finanzas-generador-resumen-ia --group-name finanzas-app --profile finanzas --query State --output text)"
 [ "$estado_resumen" = "DISABLED" ] || { echo "FALLO: la programación del resumen con IA sigue $estado_resumen. Revísalo a mano." >&2; exit 1; }
-echo "Endpoint desactivado, notificación de S3 quitada, colas de solicitudes y de fotos paradas (tarda unos segundos) y recurrentes y resumen con IA en pausa."
+hash_codigo="$(aws ssm get-parameter --name "$PARAMETRO_CODIGO" --profile finanzas --query Parameter.Value --output text 2>/dev/null || true)"
+[ -z "$hash_codigo" ] || [ "${hash_codigo#"$PREFIJO_APAGADO"}" != "$hash_codigo" ] \
+  || { echo "FALLO: el registro sigue abierto. Revísalo a mano." >&2; exit 1; }
+echo "Endpoint desactivado, notificación de S3 quitada, colas de solicitudes y de fotos paradas (tarda unos segundos), recurrentes y resumen con IA en pausa y registro cerrado."
 echo "Para volver a encender: scripts/encender-app.sh"
