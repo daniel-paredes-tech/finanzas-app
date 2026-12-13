@@ -1,0 +1,20 @@
+{
+  "AlarmName": "finanzas-scheduler-errores",
+  "AlarmDescription": "Un intento del Scheduler no llega a su destino (rol, permiso o Lambda): los recurrentes o el resumen con IA no se ejecutan. Mantenimiento 01",
+  "Namespace": "AWS/Scheduler",
+  "MetricName": "TargetErrorCount",
+  "Dimensions": [{"Name": "ScheduleGroup", "Value": "finanzas-app"}],
+  "Statistic": "Sum",
+  "Period": 3600,
+  "EvaluationPeriods": 1,
+  "Threshold": 1,
+  "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+  "TreatMissingData": "notBreaching",
+  "AlarmActions": ["arn:aws:sns:eu-south-2:211107604348:finanzas-alarmas"],
+  "Tags": [
+    {"Key": "Proyecto", "Value": "finanzas-app"},
+    {"Key": "Etapa", "Value": "mantenimiento-01"},
+    {"Key": "Contexto", "Value": "plataforma"},
+    {"Key": "GestionadoPor", "Value": "cli"}
+  ]
+}
