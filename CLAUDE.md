@@ -97,7 +97,7 @@ Todo se diseña asumiendo que **cualquier mensaje puede llegar dos veces** (los 
 - **Nunca escribir secretos reales** (contraseñas temporales de `admin-create-user`, tokens, claves) en `docs/comandos/`, en el registro de recursos, en ADRs ni en tests: usa marcadores como `<CONTRASEÑA_TEMPORAL>` o variables de entorno.
 - El usuario sale **siempre** del token: `event["requestContext"]["authorizer"]["jwt"]["claims"]["sub"]`.
 - Mínimo privilegio: cada rol con acciones y ARNs concretos. Nada de `*` en recursos salvo que el servicio no lo permita (justificado en un comentario).
-- Cognito con auto-registro desactivado; usuarios con `admin-create-user`.
+- Cognito: registro solo con el código de invitación y un tope de 8 cuentas (ADR 0030); también `admin-create-user` (`scripts/invitar-persona.sh`).
 - Validación de entrada en el borde (handler) y de reglas en el dominio.
 
 ### Datos de otras personas
