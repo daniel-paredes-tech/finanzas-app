@@ -178,3 +178,17 @@ API_URL=https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com COGNITO_USER_POO
 # Comprobación de la limpieza: bucket sin objetos y usuarios de prueba desactivados.
 aws s3api list-objects-v2 --bucket finanzas-tickets-340cec2e --query 'KeyCount' --output text --profile finanzas
 aws cognito-idp admin-get-user --user-pool-id eu-south-2_EVKzVxutg --username prueba-a@example.com --query Enabled --output text --profile finanzas
+
+# ---------------------------------------------------------------------------
+# Cierre: correcciones de las revisiones, 10/12/2026 y 13/12/2026
+# ---------------------------------------------------------------------------
+scripts/empaquetar-lambda.sh transacciones
+scripts/empaquetar-lambda.sh tickets
+aws lambda update-function-code --function-name finanzas-transacciones-api --zip-file fileb://dist/transacciones.zip --query "[FunctionName,CodeSha256]" --output text --profile finanzas
+aws lambda update-function-code --function-name finanzas-solicitudes-transacciones --zip-file fileb://dist/transacciones.zip --query "[FunctionName,CodeSha256]" --output text --profile finanzas
+aws lambda update-function-code --function-name finanzas-tickets-api --zip-file fileb://dist/tickets.zip --query "[FunctionName,CodeSha256]" --output text --profile finanzas
+aws lambda update-function-code --function-name finanzas-procesador-tickets --zip-file fileb://dist/tickets.zip --query "[FunctionName,CodeSha256]" --output text --profile finanzas
+aws lambda update-function-code --function-name finanzas-tickets-eventos --zip-file fileb://dist/tickets.zip --query "[FunctionName,CodeSha256]" --output text --profile finanzas
+# El rol de transacciones ya puede escribir la guarda (PutItem en USER#*).
+aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::211107604348:role/finanzas-transacciones-api --action-names dynamodb:PutItem dynamodb:GetItem --resource-arns arn:aws:dynamodb:eu-south-2:211107604348:table/finanzas-datos --context-entries "ContextKeyName=dynamodb:LeadingKeys,ContextKeyValues=USER#abc,ContextKeyType=stringList" --query "EvaluationResults[].[EvalActionName,EvalDecision]" --output text --profile finanzas
+# E2E repetida (0 fallos) y, el 13/12, la mejora de transacciones desplegada; sin token, 401.
