@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-- **Etapa actual:** 9, Resumen mensual con IA y borrado de datos (**pendiente de empezar** con `/empezar-etapa`)
-- **Última etapa cerrada:** 8, Tickets con IA (13/12/2026, rama `etapa/08-tickets-ia`; PR pendiente de crear y fusionar por el usuario)
-- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Etapa actual:** 9, Resumen mensual con IA y borrado de datos (**en curso** desde el 13/12/2026, rama `etapa/09-resumen-ia-y-borrado`; plan en "Etapa 9: plan aprobado")
+- **Última etapa cerrada:** 8, Tickets con IA (13/12/2026, PR #9 fusionado en `main`)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -149,6 +149,26 @@
 - **Tests:** backend 1.233 unitarios, 731 de integración y 382 de contrato; frontend 258. E2E `scripts/probar-tickets.sh` con 0 fallos (dos veces) y prueba real desde el móvil con un ticket de verdad.
 - **Decisiones del usuario:** D1 (sin concurrencia reservada: `MaximumConcurrency`), D2 (confirmar por evento), D3 (Nova 2 Lite tras probar los dos), cupo de 10, los cuatro ajustes del contrato (descartar con `DELETE`, mismo id, lista sin filtro, 429 por día UTC), sin vista previa de la foto y aviso fijo en vez de consentimiento guardado.
 
+## Etapa 9: plan aprobado (13/12/2026)
+**Decisiones aprobadas por el usuario:**
+- **D1, copia propia:** resumen-ia consume `ResumenMensualRecalculado` y guarda `RESUMENIACOPIA#<YYYY-MM>` (condición `versionResumen < :v`). No lee `SUMMARY#` (es de informes).
+- **D2, a quién escribir:** `GSI1PK = RESUMENIAMES#<YYYY-MM>`, `GSI1SK = USER#<sub>` en la copia; el generador consulta el GSI1 del mes. Sin `ListUsers` de Cognito.
+- **D3, orden:** Bedrock redacta → marca condicional `RESUMENIA#<YYYY-MM>` → SNS; si SNS falla, se borra la marca (compensación). Como mucho un email por persona y mes.
+- **D4, la IA comenta y el código pone las cifras:** la tabla del email (ingresos, gastos, tasa de ahorro, 3 categorías principales, variación frente al mes anterior) la genera el dominio; la IA solo escribe el comentario (Nova 2 Lite, perfil `eu.`, herramienta forzada `{texto}` de hasta 1.200 caracteres, respuesta revalidada).
+- **D5, coste:** una invocación al mes que recorre a las personas en serie (timeout 5 min, 2 reintentos del Scheduler); sin concurrencia reservada (la cuenta no lo permite, ADR 0025); su rol entra en el corte de Budgets.
+- **D6, borrado:** `backend/plataforma/borrado/` (Python, tests con moto) y `scripts/borrar-usuario.sh` como envoltorio (como `migrar.sh`), `--simular` por defecto y `--confirmar` para borrar. Orden: desactivar en Cognito y cerrar sesiones → baja de la suscripción SNS con su filtro → objetos `<sub>/` de tickets e importaciones → ítems `USER#<sub>` por rondas hasta 0 (borrar `TX#` dispara proyectores) → borrar el usuario de Cognito → avisar si alguna cola de fallidos tiene mensajes.
+
+**Pasos:**
+1. [x] Contrato: test de que el consumidor acepta `ResumenMensualRecalculado` v1; esquema de la herramienta vigilado por tests.
+2. [x] Tests que fallan: dominio (mes anterior en Madrid, prompt solo con agregados, tabla del email, validación de la IA), casos de uso con puertos falsos (dos ejecuciones = un envío, fallo de Bedrock sin marca, fallo de SNS borra la marca), integración con moto (copia versionada, GSI, marca, borrado completo con prefijo exacto y baja solo de la suscripción filtrada).
+3. [x] Código: contexto `resumen_ia` (dos handlers) y `plataforma/borrado`.
+4. [x] `make lint test contratos` (13/12/2026: backend 1.366 unitarios, 788 de integración y 392 de contrato; frontend 258). Detalles decididos al escribirlo: copia y marca caducan el día 1 del tercer mes siguiente; si la IA no cumple, email sin comentario; el borrado no toca suscripciones compartidas ni sin filtro (solo avisa); Cognito probado con el Stubber; `boto3-stubs[cognito-idp]` en el lock (y `idna` 3.21 → 3.22, transitiva).
+5. [x] AWS (con confirmación; **B1 y B2 hechos el 13/12/2026**: copia y generador con sus recursos, programación mensual, corte de Budgets con 20 roles y la corrección de la confianza de los dos roles del Scheduler; todo registrado y en `docs/comandos/etapa-9.sh`. `apagar-app.sh`/`encender-app.sh` pausan y reanudan también la programación del generador; probarlos de nuevo lo hace el usuario): `finanzas-copia-resumen-ia` (rol, logs, regla, destino con DLQ, cola `…-fallidos`, `add-permission`, config. asíncrona); `finanzas-generador-resumen-ia` (rol, logs, X-Ray); schedule `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00 Europe/Madrid, rol y reintentos); 2 roles más en el corte de Budgets; `apagar-app.sh`/`encender-app.sh`. Registrar con `/registrar-recurso`.
+6. [x] E2E (13/12/2026): `probar-resumen-ia.sh` con 0 fallos (un solo envío en dos ejecuciones, email recibido con cifras correctas; suscripción de prueba `+prueba`) y `probar-borrado.sh` con 0 fallos (34 ítems en 2 rondas, 0 objetos, cuenta borrada; el access token previo sigue valiendo hasta caducar). Plan original: `scripts/probar-resumen-ia.sh` con `prueba-a` y `{"mes": ...}` dos veces → un email (el usuario crea y confirma una suscripción `+prueba` filtrada a `prueba-a`); borrado de `prueba-borrado` con `--simular` y `--confirmar` → 0 ítems, 0 objetos, 0 suscripciones, sin usuario.
+7. [ ] Aviso de commits al final del bloque.
+
+**ADRs (escritos el 13/12/2026):** 0026 (contexto resumen-ia, D1 a D5 y lo decidido al escribir el código) y 0027 (borrado de los datos de una persona, D6). Nota de corrección en el 0023 (`SourceArn` del Scheduler). Documentos actualizados: `producto.md` (Privacidad), `arquitectura.md`, `modelo-datos.md`, `eventos.md`.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -245,7 +265,11 @@
 - (Etapa 8) **Una clave con la fecha dentro no garantiza un id único:** `attribute_not_exists` sobre `TX#<fecha>#<id>` no ve el mismo id en otra fecha; hace falta una guarda sin fecha (`TXID#`) en la misma transacción. Un test con "la misma fecha" no lo habría detectado nunca: lo vio la revisión.
 - (Etapa 8) Una presigned POST fija clave, tamaño y tipo; recodificar una foto en un canvas quita el EXIF. Una CSP estricta obliga a decidir cada origen (`connect-src` para la subida; sin `blob:`, sin vista previa).
 
+- (Etapa 9) **El `aws:SourceArn` de un rol del Scheduler es el del grupo**, nunca el de una programación ni un prefijo: con `schedule/finanzas-app/*` el Scheduler no puede asumir el rol y descarta las invocaciones **en silencio** (tampoco llegan a la DLQ, que escribe el mismo rol). Access Analyzer lo dio por válido: un cambio de confianza se prueba de extremo a extremo con una programación `at(...)` de un solo uso. Las métricas `AWS/Scheduler` (`InvocationDroppedCount`, `TargetErrorCount`, `InvocationsFailedToBeSentToDeadLetterCount`) lo cuentan.
+
 ## Pendiente
+- **Publicador desplegado con código antiguo (visto en la etapa 9):** `finanzas-publicador-eventos` tiene `xkb0upE+…`; el zip de hoy da `JAJntJBw…`. Difieren 7 archivos de `recurrentes` (correcciones de la etapa 7) y `transacciones` (validación de `TICKET` en la API, etapa 8) que el publicador no ejecuta: las E2E de las etapas 7 y 8 pasaron con él. Redesplegarlo (`update-function-code`, con confirmación) antes de la etapa 10, para que lo desplegado coincida con el repositorio. Desde la etapa 9 el zip de plataforma excluye `plataforma/borrado`.
+- **Alarma del Scheduler (etapa 9):** una alarma sobre `InvocationDroppedCount` y `TargetErrorCount` de `AWS/Scheduler` habría detectado el primer día que los recurrentes no se ejecutaban (09/12 a 13/12, ver ADR 0023). Hay 10 alarmas (las gratuitas): decidir cuál se cambia por esta.
 - **Revisión del cierre de la etapa 8 (recomendaciones no bloqueantes, para más adelante):**
   - **Seg R2:** borrar la foto en cuanto la IA la ha leído (nadie la vuelve a usar); hoy se queda 30 días. Actualizar `producto.md` y el ADR 0024 si se hace.
   - **Seg R3:** `compartido/texto.py` no bloquea los caracteres de control C1 (`\x80-\x9f`, salvo `\x85`) en textos de una línea. Afecta al comercio leído por la IA y a nombres y notas. Ampliar el rango y añadir un test.
