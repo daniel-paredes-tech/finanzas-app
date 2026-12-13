@@ -10,11 +10,11 @@ solo `RECURRENTE`. Así un contexto no puede hacerse pasar por otro.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from compartido.ids import es_sub
 from contextos.transacciones.dominio.datos_transaccion import DatosTransaccion
 from contextos.transacciones.dominio.errores import TransaccionInvalida
 from contextos.transacciones.dominio.origen import Origen
@@ -24,7 +24,6 @@ ORIGEN_DE_CADA_FUENTE = {
     "finanzas.importacion": Origen.IMPORTACION,
     "finanzas.recurrentes": Origen.RECURRENTE,
 }
-_ID_OPACO = re.compile(r"[!-~]{1,128}")
 _CAMPOS = frozenset(
     {
         "id",
@@ -70,7 +69,7 @@ def leer_solicitud(evento: Mapping[str, Any]) -> SolicitudLeida:
     if type(version) is not int or version not in VERSIONES_ACEPTADAS:
         raise SolicitudNoValida("Versión del evento no aceptada.")
     usuario = detalle.get("usuarioId")
-    if not isinstance(usuario, str) or not _ID_OPACO.fullmatch(usuario) or "#" in usuario:
+    if not isinstance(usuario, str) or not es_sub(usuario):
         raise SolicitudNoValida("usuarioId no válido.")
     solicitud = detalle.get("solicitud")
     if not isinstance(solicitud, Mapping):

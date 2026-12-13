@@ -14,6 +14,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from compartido.ids import es_sub
 from compartido.mes import Mes, MesInvalido
 from contextos.presupuestos.aplicacion.avisar_presupuestos_superados import ResumenRecibido
 
@@ -21,7 +22,6 @@ FUENTE = "finanzas.informes"
 TIPO = "ResumenMensualRecalculado"
 # El consumidor acepta la versión actual y la anterior (CLAUDE.md 3.4): hoy solo hay la 1.
 VERSIONES_ACEPTADAS = frozenset({1})
-_ID_OPACO = re.compile(r"[!-~]{1,128}")
 _CODIGO = re.compile(r"[A-Z][A-Z_]{0,39}")
 
 
@@ -39,7 +39,7 @@ def leer_resumen(evento: Mapping[str, Any]) -> tuple[str, ResumenRecibido]:
     if type(version) is not int or version not in VERSIONES_ACEPTADAS:
         raise EventoNoValido("Versión del evento no aceptada.")
     usuario = detalle.get("usuarioId")
-    if not isinstance(usuario, str) or not _ID_OPACO.fullmatch(usuario) or "#" in usuario:
+    if not isinstance(usuario, str) or not es_sub(usuario):
         raise EventoNoValido("usuarioId no válido.")
     resumen = detalle.get("resumen")
     if not isinstance(resumen, Mapping):

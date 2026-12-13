@@ -57,6 +57,13 @@ def test_crear(llamar: Llamar, errores_de_esquema: Errores) -> None:
     assert respuesta.cabeceras["location"] == RUTA
 
 
+def test_las_respuestas_no_se_guardan_en_cache(llamar: Llamar) -> None:
+    """Mantenimiento 01: con datos (200 y 201) y con error (404), `Cache-Control: no-store`."""
+    assert definir(llamar, CREAR).cabeceras["cache-control"] == "no-store"
+    assert llamar("GET", RUTA).cabeceras["cache-control"] == "no-store"
+    assert llamar("GET", "/v1/presupuestos/ROPA").cabeceras["cache-control"] == "no-store"
+
+
 def test_crear_dos_veces_es_412_y_no_cambia_nada(
     llamar: Llamar, errores_de_esquema: Errores
 ) -> None:

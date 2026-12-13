@@ -12,17 +12,15 @@ De `TransaccionRegistrada` solo interesa el usuario y, de la transacción, su `o
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import Any
 
-from compartido.ids import es_uuid_v4
+from compartido.ids import es_sub, es_uuid_v4
 
 FUENTE = "finanzas.transacciones"
 TIPO = "TransaccionRegistrada"
 VERSIONES_ACEPTADAS = frozenset({1})
 # `IdOpaco` de los contratos: ASCII imprimible, sin espacios, de 1 a 128 (y aquí, sin `#`).
-_ID_OPACO = re.compile(r"[!-~]{1,128}")
 
 
 class EventoNoValido(ValueError):
@@ -42,7 +40,7 @@ def leer_confirmacion(evento: Mapping[str, Any]) -> tuple[str, str] | None:
     if type(version) is not int or version not in VERSIONES_ACEPTADAS:
         raise EventoNoValido("Versión del evento no aceptada.")
     usuario = detalle.get("usuarioId")
-    if not isinstance(usuario, str) or not _ID_OPACO.fullmatch(usuario) or "#" in usuario:
+    if not isinstance(usuario, str) or not es_sub(usuario):
         raise EventoNoValido("usuarioId no válido.")
     transaccion = detalle.get("transaccion")
     if not isinstance(transaccion, Mapping):
