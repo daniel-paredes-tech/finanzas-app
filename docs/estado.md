@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-- **Etapa actual:** ninguna. **Bloque de mantenimiento 01** en curso (rama `mantenimiento/01-pendientes`, plan en "Mantenimiento 01"). La etapa 10 (Terraform y réplica) queda **aparcada** por decisión del usuario (13/12/2026): no proponerla hasta que lo pida.
+- **Etapa actual:** ninguna. **Mantenimiento 02, cierre del proyecto** en curso (rama `mantenimiento/02-cierre`, plan en "Mantenimiento 02"). La etapa 10 (Terraform) está **descartada** (ADR 0028). El mantenimiento 01 se cerró con el PR #12.
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -17,7 +17,7 @@
 
 ## Etapa 1: qué quedó hecho
 - **AWS** (registrados en `docs/registro-recursos.md`, comandos en `docs/comandos/etapa-1.sh`):
-  - `finanzas-datos`: PK/SK, GSI1 disperso con proyección `ALL`, bajo demanda, stream `NEW_AND_OLD_IMAGES`, TTL `expiraEn`, protección contra borrado, sin PITR.
+  - `finanzas-datos`: PK/SK, GSI1 disperso con proyección `ALL`, bajo demanda, stream `NEW_AND_OLD_IMAGES`, TTL `expiraEn`, protección contra borrado, PITR de 35 días desde el mantenimiento 02 (ADR 0029).
   - `finanzas-idempotencia`: clave `id`, TTL `expiration`, protección contra borrado.
   - Sin roles IAM: el migrador corre en local con `finanzas-admin`.
 - **`compartido/`:** `Dinero` (céntimos enteros, `Decimal` para el texto, sin mezclar monedas), IDs (UUID v4 canónico e `id_por_hash` sobre una lista JSON) y `CadenaDeUpcasters`.
@@ -165,7 +165,21 @@
 - [x] **A4** Limpiar este archivo.
 - [x] **B1** Privacidad y validación (desplegado en las 20 Lambdas): borrar la foto del ticket en cuanto la IA la ha leído; `Cache-Control: no-store` en las respuestas con datos personales; caracteres de control C1 en `compartido/texto.py`; `sub` con forma de UUID en los lectores de eventos y de S3.
 - [x] **B2** (desplegado: 7 Lambdas y la web) Importaciones y tickets atascados en `PROCESANDO`: un plazo (`procesandoDesde`) tras el que la web los muestra como fallidos y se pueden descartar o reintentar.
-- Después: B3 (reconciliación de informes) y B4 (etiquetas en recurrentes), en otro bloque.
+- B3 y B4 pasan al mantenimiento 02.
+
+## Mantenimiento 02: cierre del proyecto (plan aprobado el 13/12/2026)
+- [x] **A** Descartar la etapa 10 (ADR 0028): `etapas.md`, `producto.md`, `arquitectura.md`, README y registro. CLAUDE.md lo edita el usuario.
+- [x] **B3** Reconciliación de informes: `scripts/reconciliar-informes.sh` (`migraciones/reconciliar_informes/`, ADR 0017, punto 7). Simula por defecto, aplica con `--aplicar` y se puede volver a ejecutar.
+- [x] **B4** Etiquetas en los recurrentes (ADR 0023): desplegadas `finanzas-recurrentes-api`, `finanzas-ejecutor-recurrentes`, el publicador y la web.
+- [x] **C1** PITR en `finanzas-datos` (35 días).
+- [ ] **C2** Borrar las cuentas y los datos de prueba (lo ejecuta el usuario), crear la cuenta real y dar de baja la suscripción SNS desconocida.
+- [x] **C3** Sin `http://localhost:5173` en el CORS de la API y de los buckets de importaciones y tickets (`scripts/cors-desarrollo.sh activar|desactivar`).
+- [x] **C4** ~~Pedir más concurrencia de Lambda~~: no se pide por ahora (decisión del usuario: pocas personas al principio).
+- [x] **C5** Factura: API Gateway a 0 $ en diciembre (2.450 peticiones, dentro de la capa gratuita); los 401 no costaron nada.
+- [x] **C6** Guía de uso `docs/uso.md` y `scripts/invitar-persona.sh` (cuenta de Cognito con invitación y suscripción a los avisos con su filtro).
+- [x] **C7** Revisores (13/12/2026). **Arquitectura:** 3 bloqueantes, corregidos: la reconciliación no recalculaba un mes con resumen y solo lápidas (ahora lee también los `SUMMARY#`); la simulación decía "al día" con etiquetas sin indexar (ahora las cuenta, y tras una alarma se aplica siempre); la web daba por guardado tras un 412 un cambio que solo tocaba etiquetas de un recurrente (`mismasEtiquetas` en la relectura). **Seguridad:** 1 bloqueante, corregido: PITR frente al derecho a borrar (ADR 0029, `producto.md`, ADR 0027 y `uso.md`); y R2 a R9 aplicados (email validado y confirmado en `invitar-persona.sh`, `sub` comprobado, repetible, no se ejecuta reconciliar a la vez que borrar, recordatorio de CORS).
+- [ ] **Falta (cierre):** redesplegar la web con la corrección de la relectura; C2 (lo ejecuta el usuario); commits, PR y fusión; ediciones de CLAUDE.md (las hace el usuario).
+- **Para más adelante (recomendaciones no bloqueantes de esta revisión):** montar los repositorios de la reconciliación en `__main__.py` e inyectarlos (Arch 1); test de la carrera "lápida frente a algo más nuevo" con un monkeypatch entre `calcular` y `_aplicar` (Arch 2); que `desindexar` reciba la clave y no un `Movimiento` de relleno (Arch 3); que la 0002 use `leer_transacciones` (Arch 5); tests de integración de la marca del ejecutor sobre un `REC#` v1 y de un `PUT` que lo sube a v2 (Arch 7).
 
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
@@ -269,7 +283,7 @@
 - (Etapa 9) **El `aws:SourceArn` de un rol del Scheduler es el del grupo**, nunca el de una programación ni un prefijo: con `schedule/finanzas-app/*` el Scheduler no puede asumir el rol y descarta las invocaciones **en silencio** (tampoco llegan a la DLQ, que escribe el mismo rol). Access Analyzer lo dio por válido: un cambio de confianza se prueba de extremo a extremo con una programación `at(...)` de un solo uso. Las métricas `AWS/Scheduler` (`InvocationDroppedCount`, `TargetErrorCount`, `InvocationsFailedToBeSentToDeadLetterCount`) lo cuentan.
 
 ## Pendiente
-- **Etapa 10, permisos por atributo (revisión de seguridad de la etapa 9, R2):** `LeadingKeys USER#*` no limita la SK: un fallo de código de cualquier rol con acceso a `finanzas-datos` podría leer o tocar otros ítems de la persona. Valorar para **todos** los roles condiciones `dynamodb:Attributes` / `dynamodb:Select = SPECIFIC_ATTRIBUTES` al codificar en Terraform (en resumen-ia ya hay defensas en el código, ADR 0026).
+- **Riesgo aceptado (ADR 0028), permisos por atributo (revisión de seguridad de la etapa 9, R2):** `LeadingKeys USER#*` no limita la SK: un fallo de código de cualquier rol con acceso a `finanzas-datos` podría leer o tocar otros ítems de la persona. Valorar para **todos** los roles condiciones `dynamodb:Attributes` / `dynamodb:Select = SPECIFIC_ATTRIBUTES` si algún día se retoma (ADR 0028: sin Terraform) (en resumen-ia ya hay defensas en el código, ADR 0026).
 - ~~**Publicador desplegado con código antiguo (visto en la etapa 9):** `finanzas-publicador-eventos` tiene `xkb0upE+…`; el zip de hoy da `JAJntJBw…`. Difieren 7 archivos de `recurrentes` (correcciones de la etapa 7) y `transacciones` (validación de `TICKET` en la API, etapa 8) que el publicador no ejecuta: las E2E de las etapas 7 y 8 pasaron con él. Redesplegarlo (`update-function-code`, con confirmación) antes de la etapa 10, para que lo desplegado coincida con el repositorio. Desde la etapa 9 el zip de plataforma excluye `plataforma/borrado`.~~ **Hecho en el mantenimiento 01 (A1).**
 - ~~**Alarma del Scheduler (etapa 9):** una alarma sobre `InvocationDroppedCount` y `TargetErrorCount` de `AWS/Scheduler` habría detectado el primer día que los recurrentes no se ejecutaban (09/12 a 13/12, ver ADR 0023). Hay 10 alarmas (las gratuitas): decidir cuál se cambia por esta.~~ **Hecho en el mantenimiento 01 (A2).**
 - **Revisión del cierre de la etapa 8 (recomendaciones no bloqueantes, para más adelante):**
@@ -309,7 +323,7 @@
 - ~~**Etapa 9 (revisión de seguridad de la etapa 7, R4):** `borrar-usuario.sh` debe dar de baja la suscripción de la persona al tema `finanzas-avisos` (su email vive ahí, no en DynamoDB).~~ **Hecho en la etapa 9** (ADR 0027).
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
 - **Revisión de la etapa 3 (cuando convenga):** `"authorizerError":"$context.authorizer.error"` en el formato de los logs de acceso (sin claims); regla TID251 que impida importar `compartido.identidad` desde `dominio/` y `aplicacion/`; **(lo edita el usuario)** añadir `identidad`, `mes`, `etag` y `enteros` a la lista de `compartido/` de CLAUDE.md, sección 5.
-- **Recurrentes (ADR 0023), para más adelante:** etiquetas en los recurrentes (copiar la normalización de etiquetas o moverla a `compartido/`); "recurrentes pendientes" en la proyección de informes (D4: hacen falta eventos de recurrentes y una copia en informes); la limitación de cambiar `diaDelMes` a un día ya pasado de un mes sin generar (se recupera con `{"hoy": ...}`).
+- **Recurrentes (ADR 0023), para más adelante:** ~~etiquetas en los recurrentes~~ (hecho en el mantenimiento 02, B4); "recurrentes pendientes" en la proyección de informes (D4: hacen falta eventos de recurrentes y una copia en informes); la limitación de cambiar `diaDelMes` a un día ya pasado de un mes sin generar (se recupera con `{"hoy": ...}`).
 - **Guardián (lo edita el usuario):** también da falso positivo con `"cron(...)"` y `at(...)` entre comillas (se esquivó con `--cli-input-json`) y con `$((...))` (etapa 7).
 - **(Lo edita el usuario) CLAUDE.md 3.5, "Avisos y emails":** cambiar el ejemplo `ultimoAvisoMes` por `AVISOPRES#<categoria>#<YYYY-MM>` (ADR 0022, punto 2).
 - **Harness (lo edita el usuario):**
@@ -318,7 +332,7 @@
   - El guardián da falsos positivos con `aws`/`git` como palabras sueltas (también entre comillas invertidas dentro de un texto) y con comandos `aws` partidos con `\` en varias líneas. También con un **paréntesis dentro de un texto entre comillas** (`--description "... (etapa 2)"`): lo toma por una subexpresión y corta el comando antes de `--profile` (etapa 2), y con `aws login` entre comillas invertidas dentro de un heredoc. También con la aritmética de la shell (`$((...))`, etapa 2). También con un **`;` dentro de un texto entre comillas** (el mensaje de invitación de Cognito, etapa 3): lo toma por un separador de comandos y corta antes de `--profile`.
 - **Política `finanzas-denegar-pago`:** valorar ampliar el Deny a Provisioned Throughput de Bedrock, Shield Advanced, Savings Plans y compras de reservas. No incluir `aws-marketplace:Subscribe`, que hará falta en la etapa 8.
 - **Revisión de arquitectura de la etapa 5:**
-  - **B1 (resuelto documentándolo):** el relleno (migración 0002) no recupera borrados ni etiquetas quitadas que se pierdan. **Reconciliación pendiente** (una migración 0003 o un script): por usuario y mes, lápida en cada `INFTX#` viva sin `TX#` y en cada `TAG#` que no esté en las etiquetas actuales de su `TX#`, con `versionTx` y `<=`, y recálculo del mes. Hacerla antes de depender de informes para algo que importe, o en cuanto la cola `finanzas-publicador-fallidos` reciba un mensaje.
+  - ~~**B1 (resuelto documentándolo):** el relleno (migración 0002) no recupera borrados ni etiquetas quitadas que se pierdan. **Reconciliación pendiente** (una migración 0003 o un script): por usuario y mes, lápida en cada `INFTX#` viva sin `TX#` y en cada `TAG#` que no esté en las etiquetas actuales de su `TX#`, con `versionTx` y `<=`, y recálculo del mes. Hacerla antes de depender de informes para algo que importe, o en cuanto la cola `finanzas-publicador-fallidos` reciba un mensaje.~~ **Hecho en el mantenimiento 02 (B3)**: `scripts/reconciliar-informes.sh`.
   - **R2 (opcional):** mover `leer_cambio` de `informes/entrada/` a `informes/aplicacion/` (lo usa también la migración 0002).
 - **Revisión de seguridad de la etapa 5:**
   - ~~**Etapa 9:** `borrar-usuario.sh` debe tener en cuenta las colas de fallidos de los proyectores (excepción en `producto.md`, "Privacidad"): como mínimo, avisar si no están vacías; con datos solo de prueba, `purge-queue`.~~ **Hecho en la etapa 9** (avisa de las colas con mensajes, ADR 0027).
