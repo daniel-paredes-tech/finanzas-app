@@ -58,7 +58,10 @@ for c in ${contextos[@]+"${contextos[@]}"}; do
     "$backend/contextos/$c" "$temporal/paquete/contextos/"
 done
 if [ "$contexto" = plataforma ]; then
-  rsync -a --exclude '__pycache__' --exclude '*.pyc' "$backend/plataforma" "$temporal/paquete/"
+  # Sin plataforma/borrado (ADR 0027): es una herramienta de administración que se ejecuta en
+  # local (scripts/borrar-usuario.sh), no código de ninguna Lambda.
+  rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '/plataforma/borrado' \
+    "$backend/plataforma" "$temporal/paquete/"
 else
   # Solo el cupo de plataforma/ (ADR 0019): el publicador no hace falta en las APIs.
   mkdir -p "$temporal/paquete/plataforma"

@@ -168,14 +168,14 @@ sha256 = "a3f45fdeb9165e2d25d9a1d02ddf3bc70fb572cf5ebbf9b58558c22caf29b71f"
 
 [[packages]]
 name = "idna"
-version = "3.21"
+version = "3.22"
 
 [[packages.wheels]]
-name = "idna-3.21-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl"
+name = "idna-3.22-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7"
+sha256 = "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
 
 [[packages]]
 name = "iniconfig"
@@ -308,6 +308,17 @@ url = "https://files.pythonhosted.org/packages/76/61/7d76a3713232ed5f7f319fa2345
 
 [packages.wheels.hashes]
 sha256 = "a8beda7040f38fb41b738b2ae66c71bf38c638eaecadd20599caf114a84bf639"
+
+[[packages]]
+name = "mypy-boto3-cognito-idp"
+version = "1.42.93"
+
+[[packages.wheels]]
+name = "mypy_boto3_cognito_idp-1.42.93-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/35/9c/f12f3dbe8a1561bc03a750627083eade433baa56c0ba8016a59a1f4c186e/mypy_boto3_cognito_idp-1.42.93-py3-none-any.whl"
+
+[packages.wheels.hashes]
+sha256 = "e30c3202d4ef2c7a56db9734b7e79cd66d6f189c060720d996144559c0c84f08"
 
 [[packages]]
 name = "mypy-boto3-dynamodb"

@@ -26,7 +26,9 @@
         "arn:aws:iam::211107604348:role/finanzas-ejecutor-recurrentes",
         "arn:aws:iam::211107604348:role/finanzas-tickets-api",
         "arn:aws:iam::211107604348:role/finanzas-procesador-tickets",
-        "arn:aws:iam::211107604348:role/finanzas-tickets-eventos"
+        "arn:aws:iam::211107604348:role/finanzas-tickets-eventos",
+        "arn:aws:iam::211107604348:role/finanzas-copia-resumen-ia",
+        "arn:aws:iam::211107604348:role/finanzas-generador-resumen-ia"
       ],
       "Condition": {
         "ArnEquals": {

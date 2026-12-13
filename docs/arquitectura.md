@@ -12,7 +12,7 @@ Navegador ─► CloudFront ─► S3 privado (web, vía OAC)
                                                         EventBridge bus finanzas-eventos
           ┌───────────────────┬───────────────────┬───────────────┴────┐
           ▼                   ▼                   ▼                    ▼
- proyector-resumen   proyector-etiquetas   alertas-presupuesto     (futuros)
+ proyector-resumen   proyector-etiquetas   alertas-presupuesto     copia-resumen-ia (y otros)
           │                                       │
           ▼                                       ▼
    ítems SUMMARY                          SNS finanzas-avisos (email)
@@ -56,10 +56,13 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | importacion | `finanzas-importacion-api` | HTTP | URL de subida y estado de la importación |
 | importacion | `finanzas-procesador-importacion` | S3 | Convertir un CSV en solicitudes de transacción y su informe (ADR 0020) |
 | importacion | `finanzas-proyector-huellas-importacion` | Evento | Mantener las huellas para detectar posibles duplicadas (ADR 0020) |
-| resumen-ia | `finanzas-generador-resumen-ia` | Programado | Redactar y enviar el resumen del mes |
+| resumen-ia | `finanzas-copia-resumen-ia` | Evento | Guardar su copia de cada resumen mensual (`ResumenMensualRecalculado`, solo cifras agregadas) para no leer los `SUMMARY#` de informes (ADR 0026, D1; etapa 9) |
+| resumen-ia | `finanzas-generador-resumen-ia` | Programado | Redactar con IA (Nova 2 Lite, perfil `eu.`) y enviar por `finanzas-avisos` el resumen del mes anterior: un email por persona y mes, como mucho (EventBridge Scheduler `finanzas-app/finanzas-generador-resumen-ia`, día 1 a las 08:00 Europe/Madrid, ADR 0026; etapa 9) |
 | plataforma | `finanzas-publicador-eventos` | Streams | Traducir cambios de la tabla a eventos de dominio. Código en `backend/plataforma/publicador/`; el formato de cada ítem lo traduce su contexto dueño (`contextos/<x>/publicacion/`, ADR 0015) |
 
 Cada Lambda tiene **su propio rol IAM** con mínimo privilegio y **su propio grupo de logs** (retención 7 días).
+
+**Borrado de los datos de una persona** (ADR 0027, etapa 9): no es una Lambda, sino una herramienta de la plataforma que se ejecuta en local (`backend/plataforma/borrado/`, lanzada con `scripts/borrar-usuario.sh`), con la identidad de administración y sin ir en ningún zip. Es la excepción a la propiedad de ítems, como las migraciones: borra sus ítems de todos los contextos (por rondas, porque los proyectores escriben después de cada borrado), sus archivos en S3, su suscripción de email y su cuenta de Cognito.
 
 **Protección frente a abuso y coste** (ADR 0019): throttling por ruta en API Gateway, cupo diario por persona en las Lambdas de API (código compartido en `backend/plataforma/cupo/`, que cada `entrada/` instala; el zip de cada API lo incluye), alarmas de CloudWatch al tema SNS `finanzas-alarmas`, Cost Anomaly Detection, `scripts/apagar-app.sh` y una acción de Budgets como último recurso.
 

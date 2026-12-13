@@ -14,7 +14,9 @@
 #     Bedrock, que es lo que cuesta; las fotos esperan en la cola, que las guarda 4 días). La
 #     notificación del bucket se queda: sin API nadie puede pedir una URL de subida nueva;
 #   - los recurrentes (ADR 0023): la programación diaria del ejecutor queda DISABLED (los días
-#     que pase apagada no se generan; se pueden recuperar invocándolo con {"hoy": "YYYY-MM-DD"}).
+#     que pase apagada no se generan; se pueden recuperar invocándolo con {"hoy": "YYYY-MM-DD"});
+#   - el resumen con IA (ADR 0026): la programación mensual del generador queda DISABLED (sin
+#     ella no se llama a Bedrock; un mes perdido se envía invocándolo con {"mes": "YYYY-MM"}).
 # Qué NO apaga, a propósito:
 #   - el mapeo de Streams del publicador: sin API no hay escrituras nuevas, y pararlo podría
 #     hacer perder eventos (el stream solo los guarda 24 h);
@@ -29,6 +31,7 @@ BUCKET_IMPORTACIONES="finanzas-importaciones-48109cfd"
 FUNCION_SOLICITUDES="finanzas-solicitudes-transacciones"
 FUNCION_FOTOS="finanzas-procesador-tickets"
 PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
+PROGRAMACION_RESUMEN="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/generador-resumen-ia.json"
 
 esperada="${CUENTA_AWS_ESPERADA:?Define CUENTA_AWS_ESPERADA con el ID de la cuenta del proyecto}"
 if ! cuenta="$(aws sts get-caller-identity --profile finanzas --query Account --output text 2>/dev/null)"; then
@@ -50,7 +53,7 @@ echo "Se va a APAGAR la app en la cuenta $cuenta:"
 echo "  - desactivar el endpoint de la API $API_ID (la web dejará de funcionar)"
 echo "  - quitar la notificación de S3 de $BUCKET_IMPORTACIONES y parar la cola de solicitudes"
 echo "  - parar la cola de fotos de tickets (nada llega a Bedrock)"
-echo "  - pausar la programación diaria de los recurrentes"
+echo "  - pausar la programación diaria de los recurrentes y la mensual del resumen con IA"
 printf "¿Seguir? [s/N] "
 read -r respuesta
 [ "$respuesta" = "s" ] || { echo "Cancelado: no se ha cambiado nada."; exit 1; }
@@ -63,6 +66,8 @@ aws lambda update-event-source-mapping --uuid "$mapeo_fotos" --no-enabled --prof
 # update-schedule exige la definición completa: la de infra/, con State DISABLED.
 temporal="$(mktemp)"
 jq '.State = "DISABLED"' "$PROGRAMACION" > "$temporal"
+aws scheduler update-schedule --cli-input-json "file://$temporal" --profile finanzas >/dev/null
+jq '.State = "DISABLED"' "$PROGRAMACION_RESUMEN" > "$temporal"
 aws scheduler update-schedule --cli-input-json "file://$temporal" --profile finanzas >/dev/null
 rm -f "$temporal"
 
@@ -78,5 +83,7 @@ estado_fotos="$(aws lambda get-event-source-mapping --uuid "$mapeo_fotos" --prof
   || { echo "FALLO: el mapeo de la cola de fotos no se está parando ($estado_fotos). Revísalo a mano." >&2; exit 1; }
 estado_programacion="$(aws scheduler get-schedule --name finanzas-ejecutor-recurrentes --group-name finanzas-app --profile finanzas --query State --output text)"
 [ "$estado_programacion" = "DISABLED" ] || { echo "FALLO: la programación de recurrentes sigue $estado_programacion. Revísalo a mano." >&2; exit 1; }
-echo "Endpoint desactivado, notificación de S3 quitada, colas de solicitudes y de fotos paradas (tarda unos segundos) y recurrentes en pausa."
+estado_resumen="$(aws scheduler get-schedule --name finanzas-generador-resumen-ia --group-name finanzas-app --profile finanzas --query State --output text)"
+[ "$estado_resumen" = "DISABLED" ] || { echo "FALLO: la programación del resumen con IA sigue $estado_resumen. Revísalo a mano." >&2; exit 1; }
+echo "Endpoint desactivado, notificación de S3 quitada, colas de solicitudes y de fotos paradas (tarda unos segundos) y recurrentes y resumen con IA en pausa."
 echo "Para volver a encender: scripts/encender-app.sh"
