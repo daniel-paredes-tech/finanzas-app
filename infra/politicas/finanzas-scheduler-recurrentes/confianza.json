@@ -12,8 +12,8 @@
         "StringEquals": {
           "aws:SourceAccount": "211107604348"
         },
-        "ArnLike": {
-          "aws:SourceArn": "arn:aws:scheduler:eu-south-2:211107604348:schedule/finanzas-app/*"
+        "ArnEquals": {
+          "aws:SourceArn": "arn:aws:scheduler:eu-south-2:211107604348:schedule-group/finanzas-app"
         }
       }
     }
