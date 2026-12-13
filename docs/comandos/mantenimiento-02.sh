@@ -19,6 +19,8 @@ aws lambda update-function-code --function-name finanzas-publicador-eventos --zi
 aws lambda update-function-code --function-name finanzas-recurrentes-api --zip-file fileb://dist/recurrentes.zip --profile finanzas
 aws lambda update-function-code --function-name finanzas-ejecutor-recurrentes --zip-file fileb://dist/recurrentes.zip --profile finanzas
 scripts/deploy-frontend.sh   # invalidación ID5DZR8U1YQPLLGK4BQC3RDEHS
+# Tras la revisión de arquitectura (B3: la relectura compara las etiquetas), otra vez:
+scripts/deploy-frontend.sh   # invalidación I89S00117E5MEAVEN3QN61K93N
 
 # ---------------------------------------------------------------------------
 # C1 Copias continuas (PITR) de finanzas-datos, 35 días, 13/12/2026
@@ -42,3 +44,11 @@ scripts/cors-desarrollo.sh desactivar
 # ---------------------------------------------------------------------------
 aws ce get-cost-and-usage --cli-input-json file://<TEMPORAL>/ce.json --region us-east-1 --profile finanzas
 # → API Gateway, diciembre hasta el 13: 2.450 peticiones HTTP, 0 $ (capa gratuita de 1 millón al mes).
+
+# ---------------------------------------------------------------------------
+# C2 Borrar las cuentas de prueba, 13/12/2026 (antes de empezar a usar la app)
+# ---------------------------------------------------------------------------
+scripts/borrar-usuario.sh ed90d764-60e1-7008-fc98-b7241cf6fbf7 --confirmar
+scripts/borrar-usuario.sh 7d907754-d0c1-70df-8e10-74d30a4b8f93 --confirmar
+scripts/borrar-usuario.sh ed9087e4-b051-705a-cf8a-c2a37a7a4675 --confirmar
+# → 21 ítems, 1 foto, 2 suscripciones y 3 cuentas. Después: 0 usuarios y 0 ítems USER#.

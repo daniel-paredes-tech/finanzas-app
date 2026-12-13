@@ -172,13 +172,13 @@
 - [x] **B3** Reconciliación de informes: `scripts/reconciliar-informes.sh` (`migraciones/reconciliar_informes/`, ADR 0017, punto 7). Simula por defecto, aplica con `--aplicar` y se puede volver a ejecutar.
 - [x] **B4** Etiquetas en los recurrentes (ADR 0023): desplegadas `finanzas-recurrentes-api`, `finanzas-ejecutor-recurrentes`, el publicador y la web.
 - [x] **C1** PITR en `finanzas-datos` (35 días).
-- [ ] **C2** Borrar las cuentas y los datos de prueba (lo ejecuta el usuario), crear la cuenta real y dar de baja la suscripción SNS desconocida.
+- [x] **C2** Cuentas de prueba borradas con `borrar-usuario.sh` (13/12/2026, a petición del usuario): 3 cuentas, 21 ítems y 1 foto; 0 usuarios y 0 ítems `USER#` después. La suscripción pendiente era de un alias del propio usuario: SNS la borra sola. Repetir la simulación el 13/12 a partir de las 18:16 y el 14/12 a partir de las 17:16. Falta que el usuario se invite con `scripts/invitar-persona.sh`.
 - [x] **C3** Sin `http://localhost:5173` en el CORS de la API y de los buckets de importaciones y tickets (`scripts/cors-desarrollo.sh activar|desactivar`).
 - [x] **C4** ~~Pedir más concurrencia de Lambda~~: no se pide por ahora (decisión del usuario: pocas personas al principio).
 - [x] **C5** Factura: API Gateway a 0 $ en diciembre (2.450 peticiones, dentro de la capa gratuita); los 401 no costaron nada.
 - [x] **C6** Guía de uso `docs/uso.md` y `scripts/invitar-persona.sh` (cuenta de Cognito con invitación y suscripción a los avisos con su filtro).
 - [x] **C7** Revisores (13/12/2026). **Arquitectura:** 3 bloqueantes, corregidos: la reconciliación no recalculaba un mes con resumen y solo lápidas (ahora lee también los `SUMMARY#`); la simulación decía "al día" con etiquetas sin indexar (ahora las cuenta, y tras una alarma se aplica siempre); la web daba por guardado tras un 412 un cambio que solo tocaba etiquetas de un recurrente (`mismasEtiquetas` en la relectura). **Seguridad:** 1 bloqueante, corregido: PITR frente al derecho a borrar (ADR 0029, `producto.md`, ADR 0027 y `uso.md`); y R2 a R9 aplicados (email validado y confirmado en `invitar-persona.sh`, `sub` comprobado, repetible, no se ejecuta reconciliar a la vez que borrar, recordatorio de CORS).
-- [ ] **Falta (cierre):** redesplegar la web con la corrección de la relectura; C2 (lo ejecuta el usuario); commits, PR y fusión; ediciones de CLAUDE.md (las hace el usuario).
+- [ ] **Falta (cierre):** ~~redesplegar la web con la corrección de la relectura~~ (hecho, invalidación `I89S00117E5MEAVEN3QN61K93N`); ~~C2~~ (hecho); ~~commits~~ (hechos), PR y fusión; ediciones de CLAUDE.md (las hace el usuario).
 - **Para más adelante (recomendaciones no bloqueantes de esta revisión):** montar los repositorios de la reconciliación en `__main__.py` e inyectarlos (Arch 1); test de la carrera "lápida frente a algo más nuevo" con un monkeypatch entre `calcular` y `_aplicar` (Arch 2); que `desindexar` reciba la clave y no un `Movimiento` de relleno (Arch 3); que la 0002 use `leer_transacciones` (Arch 5); tests de integración de la marca del ejecutor sobre un `REC#` v1 y de un `PUT` que lo sube a v2 (Arch 7).
 
 ## Lo aprendido
