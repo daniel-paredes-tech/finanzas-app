@@ -3,7 +3,7 @@
 Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 
 ### Etapa 0 — Preparación y harness
-1. Homebrew: `awscli`, `terraform` (tap `hashicorp/tap`), `node`, `python@3.13`, `jq`, `git`.
+1. Homebrew: `awscli`, `node`, `python@3.13`, `jq`, `git`.
 2. MFA en root. Usuario IAM de trabajo con MFA y perfil `aws login --profile finanzas` (credenciales temporales, sin claves de acceso; ADR 0004). Comprobar con `aws sts get-caller-identity --profile finanzas`.
 3. **AWS Budgets** con alertas por email a $1 y $3.
 4. Comprobar que los hooks tienen permiso de ejecución (`ls -l .claude/hooks`). Si no, los das tú con `! chmod +x .claude/hooks/*.sh`: el guardián no deja a Claude tocar `.claude/`. Después, comprobar que aparecen con `/hooks`.
@@ -88,9 +88,5 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 
 **Terminado cuando:** ejecutar el generador dos veces el mismo mes envía un solo email, y `borrar-usuario.sh` sobre un usuario de prueba no deja nada suyo.
 
-### Etapa 10 — Terraform y réplica
-1. Módulos por contexto en `infra/modulos/<contexto>/` (cada contexto es un módulo: mismo principio de responsabilidad única que el código), más un módulo `plataforma` (tablas, bus, API, Cognito, web).
-2. Bloques `import` desde `docs/registro-recursos.md` y `terraform plan -generate-config-out=generado.tf`; refactorizar a módulos, variables, referencias, `random_id` y `archive_file`. `default_tags` en el provider.
-3. `terraform plan` con **cero cambios**.
-4. Réplica en otra región con otro nombre de proyecto, despliegue del frontend con `terraform output`, prueba y `terraform destroy`.
-5. README con los pasos desde una cuenta nueva.
+### Etapa 10: descartada
+La etapa 10 (Terraform y réplica en otra región) se descartó el 13/12/2026 para terminar el proyecto y usar la app (ADR 0028). La infraestructura sigue gestionada con la CLI.
