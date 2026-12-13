@@ -45,11 +45,29 @@ def test_rechaza_lo_vacio_o_lo_que_no_es_texto(texto: object) -> None:
         "Fin del mes\x00",
         "Un ‮mes‬ al revés",  # cambio de dirección del texto (bidi)
         "Tab\x0bvertical",
+        # Revisión de seguridad R5: dominios sin esquema ni www., y teléfonos.
+        "Consulta bancoejemplo.es para más ideas",
+        "Mira EJEMPLO.COM",
+        "Llama al 600 123 456",
+        "Llama al 600123456",
+        "Llama al +34-600-123-456",
     ],
 )
 def test_rechaza_enlaces_direcciones_html_y_caracteres_de_control(texto: str) -> None:
     with pytest.raises(ComentarioNoValido):
         Comentario.desde_texto(texto)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Has gastado 1.200,50 € en vivienda, un 12,5 % más que en octubre.",
+        "Ahorraste 100.000,00 € este año: un 25,00 % de tus ingresos.",
+        "Entre 2026 y 2027 el gasto bajó.",
+    ],
+)
+def test_importes_porcentajes_y_anos_si_valen(texto: str) -> None:
+    assert Comentario.desde_texto(texto).texto == texto
 
 
 def test_los_errores_no_llevan_el_texto() -> None:

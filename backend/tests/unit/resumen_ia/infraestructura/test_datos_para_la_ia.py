@@ -17,7 +17,6 @@ CAMPOS = {
     "gastosVariables",
     "ahorro",
     "tasaDeAhorro",
-    "numeroDeMovimientos",
     "categoriasPrincipales",
 }
 
@@ -33,7 +32,6 @@ def test_los_campos_y_sus_valores() -> None:
     assert datos["gastosVariables"] == "600,00 €"
     assert datos["ahorro"] == "500,00 €"
     assert datos["tasaDeAhorro"] == "25,00 %"
-    assert datos["numeroDeMovimientos"] == 12
     assert datos["categoriasPrincipales"] == [
         {"categoria": "Vivienda", "importe": "800,00 €", "porcentajeDelGasto": "53,33 %"},
         {"categoria": "Alimentación", "importe": "400,00 €", "porcentajeDelGasto": "26,67 %"},

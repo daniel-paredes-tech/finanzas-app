@@ -6,8 +6,9 @@ Un ítem por persona y mes:
 
 - `marcar`: `PutItem` con `attribute_not_exists(PK)`, **antes** de enviar (CLAUDE.md 3.5).
   `creadoEn` es el momento de la marca, no el del envío.
-- `desmarcar`: `DeleteItem` sin condición (idempotente). Solo lo llama quien acaba de marcar y
-  no ha podido enviar.
+- `desmarcar`: `DeleteItem` con `attribute_not_exists(PK) OR tipoEntidad = :tipo`: idempotente
+  y, si un fallo de código apuntara a otro ítem, no lo borra (revisión de seguridad, R2). Solo
+  lo llama quien acaba de marcar y no ha podido enviar.
 - `ya_enviado`: lectura consistente, para no llamar a la IA si ya se envió.
 
 No es editable (sin `version`) y su `tipoEntidad` no está en el filtro del stream.
@@ -72,4 +73,9 @@ class MarcasDeEnvioDynamoDB:
         return True
 
     def desmarcar(self, usuario_id: str, mes: Mes) -> None:
-        self._cliente.delete_item(TableName=self._tabla, Key=_clave(usuario_id, mes))
+        self._cliente.delete_item(
+            TableName=self._tabla,
+            Key=_clave(usuario_id, mes),
+            ConditionExpression="attribute_not_exists(PK) OR tipoEntidad = :tipo",
+            ExpressionAttributeValues={":tipo": {"S": TIPO_ENTIDAD}},
+        )

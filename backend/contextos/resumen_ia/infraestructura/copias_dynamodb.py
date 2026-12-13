@@ -37,6 +37,23 @@ CADENA = CadenaDeUpcasters(TIPO_ENTIDAD, version_actual=1, pasos={})
 PREFIJO_SK = "RESUMENIACOPIA#"
 PREFIJO_GSI = "RESUMENIAMES#"
 _FORMATO_INSTANTE = "%Y-%m-%dT%H:%M:%SZ"
+# Lo que se lee de una copia, y nada más: si un fallo de código apuntara a otro ítem de la
+# persona (un `TX#`), no se leerían su nota ni su importe (revisión de seguridad, R2).
+_ATRIBUTOS_LEIDOS = (
+    "SK",
+    "tipoEntidad",
+    "schemaVersion",
+    "mes",
+    "ingresos",
+    "gastos",
+    "fijos",
+    "variables",
+    "porCategoria",
+    "tasaAhorroPuntosBasicos",
+    "numTransacciones",
+)
+_PROYECCION = ", ".join(f"#a{n}" for n in range(len(_ATRIBUTOS_LEIDOS)))
+_NOMBRES = {f"#a{n}": nombre for n, nombre in enumerate(_ATRIBUTOS_LEIDOS)}
 _deserializador = TypeDeserializer()
 
 
@@ -114,6 +131,8 @@ class CopiasDeResumenDynamoDB:
         respuesta = self._cliente.get_item(
             TableName=self._tabla,
             Key={"PK": {"S": pk(usuario_id)}, "SK": {"S": sk(mes)}},
+            ProjectionExpression=_PROYECCION,
+            ExpressionAttributeNames=_NOMBRES,
             ConsistentRead=True,
         )
         if "Item" not in respuesta:

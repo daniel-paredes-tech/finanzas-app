@@ -8,8 +8,10 @@ from typing import Any
 
 import boto3
 import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeoutError
 from botocore.stub import Stubber
 
+from contextos.resumen_ia.aplicacion.notificador import EnvioIncierto
 from contextos.resumen_ia.aplicacion.redactor import RedaccionImposible
 from contextos.resumen_ia.dominio.comentario import Comentario
 from contextos.resumen_ia.dominio.resumen_del_mes import ResumenDelMes
@@ -138,3 +140,39 @@ def test_el_resumen_solo_llega_a_su_persona(tema: Tema) -> None:
     assert TEXTO in recibido["Message"]
     assert recibido["MessageAttributes"]["usuarioId"] == {"Type": "String", "Value": USUARIO}
     assert tema.cola_otro() == []
+
+
+class SNSSinRespuesta:
+    """Un cliente de SNS cuyo `publish` falla como se le indique."""
+
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+
+    def publish(self, **_: Any) -> None:
+        raise self._error
+
+
+def test_sin_respuesta_de_sns_el_envio_es_incierto() -> None:
+    """ReadTimeoutError: SNS pudo aceptar el mensaje. El caso de uso no debe quitar la marca
+    (revisión de arquitectura de la etapa 9, R1)."""
+    notificador = NotificadorSNS(
+        SNSSinRespuesta(ReadTimeoutError(endpoint_url="https://sns")),  # type: ignore[arg-type]
+        "arn:aws:sns:eu-south-2:123456789012:t",
+    )
+
+    with pytest.raises(EnvioIncierto):
+        notificador.enviar(USUARIO, RESUMEN, None)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ClientError({"Error": {"Code": "Throttling", "Message": "x"}}, "Publish"),
+        EndpointConnectionError(endpoint_url="https://sns"),
+    ],
+)
+def test_si_sns_seguro_que_no_lo_acepto_el_error_se_propaga(error: Exception) -> None:
+    notificador = NotificadorSNS(SNSSinRespuesta(error), "arn:aws:sns:eu-south-2:1:t")  # type: ignore[arg-type]
+
+    with pytest.raises(type(error)):
+        notificador.enviar(USUARIO, RESUMEN, None)

@@ -170,6 +170,25 @@ def test_un_fallo_del_envio_quita_la_marca_y_el_reintento_lo_envia() -> None:
     assert sorted(escenario.destinatarios()) == sorted([USUARIO, OTRO_USUARIO])
 
 
+def test_un_envio_incierto_conserva_la_marca_y_no_se_repite() -> None:
+    """SNS no respondió a tiempo: el email pudo salir. Quitar la marca podría mandar dos;
+    se deja, y la persona cuenta como fallida (preferible perder uno a mandar dos, D3)."""
+    escenario = Escenario().con_copia(USUARIO)
+    escenario.notificador.incierto_para = {USUARIO}
+
+    with pytest.raises(FallosAlEnviar) as error:
+        escenario.caso.ejecutar()
+
+    assert error.value.resultado == ResultadoDelEnvio(NOVIEMBRE, fallidos=1)
+    assert (USUARIO, NOVIEMBRE) in escenario.marcas.marcas
+
+    escenario.notificador.incierto_para = set()
+    reintento = escenario.caso.ejecutar()
+
+    assert reintento == ResultadoDelEnvio(NOVIEMBRE, ya_enviados=1)
+    assert escenario.notificador.enviados == []
+
+
 def test_si_otra_ejecucion_marca_antes_no_se_envia() -> None:
     escenario = Escenario().con_copia(USUARIO)
     escenario.marcas.marcar_falla_por_carrera = {USUARIO}

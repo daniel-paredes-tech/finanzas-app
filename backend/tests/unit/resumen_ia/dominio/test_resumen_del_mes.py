@@ -133,6 +133,16 @@ def test_un_mes_anterior_sin_movimientos_no_se_compara() -> None:
     assert ResumenDelMes.componer(cifras(), vacio).anterior is None
 
 
+def test_enero_se_compara_con_el_diciembre_del_ano_anterior() -> None:
+    enero = Mes(2027, 1)
+
+    resumen = ResumenDelMes.componer(cifras(enero), cifras(DICIEMBRE, gastos=100000))
+
+    assert resumen.anterior is not None
+    assert resumen.anterior.mes == DICIEMBRE
+    assert resumen.anterior.variacion_gastos_puntos_basicos == 5000
+
+
 @pytest.mark.parametrize("mes", [NOVIEMBRE, DICIEMBRE])
 def test_el_anterior_tiene_que_ser_el_mes_anterior(mes: Mes) -> None:
     with pytest.raises(MesAnteriorIncorrecto):

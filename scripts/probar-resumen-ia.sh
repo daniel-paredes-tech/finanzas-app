@@ -132,6 +132,9 @@ comprobar "logs del generador" 0 "$(sub_en_logs /aws/lambda/finanzas-generador-r
 comprobar "logs de la copia" 0 "$(sub_en_logs /aws/lambda/finanzas-copia-resumen-ia)"
 
 echo "5. Cada suscripción del tema solo recibe lo de una persona (ADR 0022)"
+# Exactamente un usuarioId, que sea un texto con forma de sub: un filtro como
+# {"usuarioId":[{"exists":true}]} también tiene longitud 1 y dejaría pasar los de todos
+# (revisión de seguridad de la etapa 9, R1).
 TEMA="arn:aws:sns:eu-south-2:211107604348:finanzas-avisos"
 pendientes=0
 for suscripcion in $(aws sns list-subscriptions-by-topic --topic-arn "$TEMA" --profile finanzas --query 'Subscriptions[].SubscriptionArn' --output text); do
@@ -140,7 +143,7 @@ for suscripcion in $(aws sns list-subscriptions-by-topic --topic-arn "$TEMA" --p
     --query 'Attributes.[FilterPolicy,FilterPolicyScope]' --output text > "$T/filtro.txt"
   filtro="$(cut -f1 "$T/filtro.txt")"
   alcance="$(cut -f2 "$T/filtro.txt")"
-  valores="$(jq -r 'if (.usuarioId | type) == "array" and (keys == ["usuarioId"]) then (.usuarioId | length) else "mal" end' <<< "$filtro" 2>/dev/null || echo mal)"
+  valores="$(jq -r 'if (keys == ["usuarioId"]) and (.usuarioId | type) == "array" and (.usuarioId | length) == 1 and (.usuarioId[0] | type) == "string" and (.usuarioId[0] | test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) then 1 else "mal" end' <<< "$filtro" 2>/dev/null || echo mal)"
   comprobar "filtro de la suscripción ${suscripcion##*:}" "1 MessageAttributes" "$valores $alcance"
 done
 echo "        ($pendientes pendientes de confirmar)"

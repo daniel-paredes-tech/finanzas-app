@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from botocore.exceptions import ClientError
 from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_dynamodb.service_resource import Table
 
@@ -194,3 +195,17 @@ def test_formato_de_la_marca(cliente_dynamodb: DynamoDBClient, tabla_datos: Tabl
         "actualizadoEn": "2026-12-01T06:00:00Z",
         "expiraEn": int(datetime(2027, 2, 1, tzinfo=UTC).timestamp()),
     }
+
+
+def test_desmarcar_solo_borra_una_marca(
+    cliente_dynamodb: DynamoDBClient, tabla_datos: Table
+) -> None:
+    """Defensa frente a un fallo de código (revisión de seguridad, R2): si la clave apuntara a
+    otra cosa, `desmarcar` no la borra."""
+    clave = {"PK": f"USER#{USUARIO}", "SK": "RESUMENIA#2026-11"}
+    tabla_datos.put_item(Item={**clave, "tipoEntidad": "Otro"})
+
+    with pytest.raises(ClientError):
+        MarcasDeEnvioDynamoDB(cliente_dynamodb, TABLA, RelojFalso()).desmarcar(USUARIO, NOVIEMBRE)
+
+    assert "Item" in tabla_datos.get_item(Key=clave)

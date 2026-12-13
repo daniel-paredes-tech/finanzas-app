@@ -28,8 +28,11 @@ if TYPE_CHECKING:
     from mypy_boto3_sns.client import SNSClient
 
 # Bedrock: unos pocos reintentos con espera (modo adaptive) ante un límite de peticiones; si
-# siguen fallando, la persona cuenta como fallida y el Scheduler reintenta más tarde.
+# siguen fallando, la persona cuenta como fallida y Lambda reintenta la invocación más tarde.
 _CONFIG_BEDROCK = Config(retries={"max_attempts": 4, "mode": "adaptive"}, read_timeout=30)
+# SNS sin reintentos: reintentar un timeout de lectura podría publicar dos veces. Lo que falla
+# se reintenta con la invocación, y lo incierto no se repite (notificador_sns.py).
+_CONFIG_SNS = Config(retries={"total_max_attempts": 1, "mode": "standard"}, read_timeout=10)
 
 
 def guardar_copia_desde_entorno() -> GuardarCopiaDelResumen:
@@ -46,7 +49,7 @@ def generar_desde_entorno() -> GenerarResumenesDelMes:
     return generar_con_clientes(
         boto3.client("dynamodb"),
         boto3.client("bedrock-runtime", config=_CONFIG_BEDROCK),
-        boto3.client("sns"),
+        boto3.client("sns", config=_CONFIG_SNS),
         tabla_datos=_variable("TABLA_DATOS"),
         arn_tema=_variable("ARN_TEMA_AVISOS"),
         id_modelo=_variable("ID_MODELO"),

@@ -14,8 +14,13 @@ from compartido.texto import tiene_caracteres_prohibidos
 from contextos.resumen_ia.dominio.errores import ComentarioNoValido
 
 MAX_CARACTERES = 1200
-# Enlaces (con o sin esquema), direcciones de email y etiquetas o entidades HTML.
-_PROHIBIDO = re.compile(r"https?:|www\.|@|<|>", re.IGNORECASE)
+# Enlaces (con o sin esquema, también un dominio suelto como "ejemplo.es"), direcciones de
+# email, etiquetas HTML y teléfonos (9 o más cifras seguidas, con espacios, puntos o guiones
+# sueltos). Un importe ("1.200,50 €") no casa: tras el punto van cifras, y la coma corta la
+# secuencia (revisión de seguridad de la etapa 9, R5).
+_PROHIBIDO = re.compile(
+    r"https?:|www\.|@|<|>|\b[a-z0-9-]+\.[a-z]{2,}\b|\d(?:[ .-]?\d){8,}", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True, slots=True)

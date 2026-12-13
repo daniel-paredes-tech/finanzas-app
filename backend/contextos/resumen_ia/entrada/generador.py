@@ -1,8 +1,9 @@
 """Handler de `finanzas-generador-resumen-ia` (disparador: EventBridge Scheduler, ADR 0026).
 
-Solo traduce: `{}` o `{"mes": "YYYY-MM"}` → caso de uso → recuentos. Si alguna persona no
-recibió su resumen, registra los recuentos y relanza `FallosAlEnviar`: la invocación falla y el
-Scheduler la reintenta (las marcas impiden repetir los emails ya enviados).
+Solo traduce: `{"programadoPara": ...}` (el Scheduler), `{"mes": "YYYY-MM"}` o `{}` → caso
+de uso → recuentos. Si alguna persona no recibió su resumen, registra los recuentos y relanza
+`FallosAlEnviar`: la invocación falla y Lambda la reintenta (invocación asíncrona, 2 veces; los
+185 intentos del Scheduler solo cubren la entrega). Las marcas impiden repetir los emails.
 
 Los logs y la respuesta solo llevan recuentos y el mes: ni usuarios, ni cifras, ni el texto de
 la IA. Métricas de negocio: resúmenes enviados y fallidos.

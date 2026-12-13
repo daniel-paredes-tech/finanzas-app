@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from compartido.mes import Mes
+from contextos.resumen_ia.aplicacion.notificador import EnvioIncierto
 from contextos.resumen_ia.aplicacion.redactor import RedaccionImposible
 from contextos.resumen_ia.dominio.categoria_gasto import CategoriaGasto
 from contextos.resumen_ia.dominio.cifras_del_mes import CifrasDelMes
@@ -154,10 +155,14 @@ class NotificadorFalso:
     def __init__(self) -> None:
         self.enviados: list[tuple[str, ResumenDelMes, Comentario | None]] = []
         self.fallar_para: set[str] = set()
+        # SNS no respondió a tiempo: el email pudo salir (revisión de arquitectura, R1).
+        self.incierto_para: set[str] = set()
 
     def enviar(
         self, usuario_id: str, resumen: ResumenDelMes, comentario: Comentario | None
     ) -> None:
         if usuario_id in self.fallar_para:
             raise RuntimeError("SNS no responde")
+        if usuario_id in self.incierto_para:
+            raise EnvioIncierto("Sin respuesta de SNS.")
         self.enviados.append((usuario_id, resumen, comentario))

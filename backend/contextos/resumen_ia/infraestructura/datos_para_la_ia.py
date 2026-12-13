@@ -21,7 +21,6 @@ def datos_para_la_ia(resumen: ResumenDelMes) -> dict[str, Any]:
         "gastosVariables": euros(resumen.variables),
         "ahorro": euros(resumen.ahorro),
         "tasaDeAhorro": _porcentaje_o_nada(resumen.tasa_ahorro_puntos_basicos),
-        "numeroDeMovimientos": resumen.num_transacciones,
         "categoriasPrincipales": [
             {
                 "categoria": NOMBRES_DE_CATEGORIA[p.categoria],

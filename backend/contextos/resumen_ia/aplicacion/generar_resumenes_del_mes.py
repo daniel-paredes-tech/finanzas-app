@@ -6,12 +6,13 @@ Lo lanza el Scheduler el día 1. Por cada persona con copia de ese mes:
 2. Compone el resumen y la IA redacta el comentario. Si la respuesta no vale, va sin comentario;
    si Bedrock falla, la persona cuenta como fallida (sin marca: el reintento la enviará).
 3. **Marca** con una escritura condicional. Si otra ejecución marcó antes, no envía.
-4. **Envía**. Si falla, quita la marca.
+4. **Envía**. Si falla, quita la marca; si no se sabe si salió (`EnvioIncierto`), la deja.
 
 Un fallo con una persona no para a las demás. Al final, si hubo fallos, `FallosAlEnviar` hace
-fallar la invocación para que el Scheduler la reintente: las marcas impiden repetir los emails
-ya enviados. Queda un hueco pequeño: si la Lambda muere entre marcar y enviar, ese email se
-pierde. Es preferible a mandar dos (como en ADR 0022).
+fallar la invocación y Lambda la reintenta (invocación asíncrona, 2 veces): las marcas impiden
+repetir los emails ya enviados. Queda un hueco pequeño: si la Lambda muere entre marcar y
+enviar, o el envío es incierto y no salió, ese email se pierde. Es preferible a mandar dos
+(como en ADR 0022).
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from compartido.hora_peninsular import fecha_peninsular
 from compartido.mes import Mes
 from contextos.resumen_ia.aplicacion.copias import CopiasDeResumen
 from contextos.resumen_ia.aplicacion.marcas_de_envio import MarcasDeEnvio
-from contextos.resumen_ia.aplicacion.notificador import Notificador
+from contextos.resumen_ia.aplicacion.notificador import EnvioIncierto, Notificador
 from contextos.resumen_ia.aplicacion.redactor import RedaccionImposible, RedactorDeResumen
 from contextos.resumen_ia.aplicacion.reloj import Reloj
 from contextos.resumen_ia.dominio.comentario import Comentario
@@ -43,7 +44,7 @@ class ResultadoDelEnvio:
 
 
 class FallosAlEnviar(Exception):
-    """Alguna persona no recibió su resumen. Se lanza para que el Scheduler reintente."""
+    """Alguna persona no recibió su resumen. Se lanza para que Lambda reintente la invocación."""
 
     def __init__(self, resultado: ResultadoDelEnvio) -> None:
         super().__init__(f"{resultado.fallidos} resúmenes sin enviar de {resultado.mes}.")
@@ -100,6 +101,8 @@ class GenerarResumenesDelMes:
             return replace(resultado, ya_enviados=resultado.ya_enviados + 1)
         try:
             self._notificador.enviar(usuario_id, resumen, comentario)
+        except EnvioIncierto:
+            raise  # pudo salir: la marca se queda
         except Exception:
             self._marcas.desmarcar(usuario_id, mes)
             raise

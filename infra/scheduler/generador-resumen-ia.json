@@ -9,7 +9,7 @@
   "Target": {
     "Arn": "arn:aws:lambda:eu-south-2:211107604348:function:finanzas-generador-resumen-ia",
     "RoleArn": "arn:aws:iam::211107604348:role/finanzas-scheduler-resumen-ia",
-    "Input": "{}",
+    "Input": "{\"programadoPara\":\"<aws.scheduler.scheduled-time>\"}",
     "RetryPolicy": {
       "MaximumRetryAttempts": 185,
       "MaximumEventAgeInSeconds": 86400
