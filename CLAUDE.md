@@ -19,7 +19,7 @@ Contexto y reglas del proyecto para Claude Code. Léelo entero al empezar cada s
 
 ## 2. El producto en una frase y mapa de documentos
 
-Aplicación web **serverless** de finanzas personales para mí y algunas personas cercanas: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets y resumen mensual con IA. Proyecto **temporal**, en una cuenta del **plan gratuito**: se monta con la **AWS CLI**, registrando cada recurso, y al final se **codifica en Terraform** con bloques `import`.
+Aplicación web **serverless** de finanzas personales para mí y algunas personas cercanas: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets y resumen mensual con IA. Proyecto **temporal**, en una cuenta del **plan gratuito**: se monta con la **AWS CLI**, registrando cada recurso en `docs/registro-recursos.md` y cada comando en `docs/comandos/`. Terraform se descartó (ADR 0028).
 
 El detalle vive en `docs/`. **Antes de trabajar en algo, lee el documento que le corresponde.** Si un documento contradice a este archivo, manda CLAUDE.md y me avisas.
 
@@ -105,7 +105,7 @@ Todo se diseña asumiendo que **cualquier mensaje puede llegar dos veces** (los 
 
 ### Coste
 - Prohibido sin preguntarme: NAT Gateway, Lambdas en VPC, KMS propio, Secrets Manager (usar SSM Parameter Store estándar), WAF, Route 53 o dominios, EC2, RDS.
-- Logs con retención de 7 días. Concurrencia reservada 2 en las Lambdas que llaman a Bedrock. Throttling en la API.
+- Logs con retención de 7 días. `MaximumConcurrency = 2` en el mapeo de la cola de tickets, que es lo que llama a Bedrock (ADR 0025; la cuenta no permite reservar concurrencia). Throttling en la API.
 - Límite diario de fotos por usuario.
 
 ### Plan gratuito
@@ -114,7 +114,7 @@ Todo se diseña asumiendo que **cualquier mensaje puede llegar dos veces** (los 
 
 ### Convenciones
 - Prefijo `finanzas-`. Buckets con sufijo aleatorio.
-- Etiquetas en todo recurso: `Proyecto=finanzas-app`, `Etapa=<n>`, `Contexto=<contexto>`, `GestionadoPor=cli` (luego `terraform`).
+- Etiquetas en todo recurso: `Proyecto=finanzas-app`, `Etapa=<n>`, `Contexto=<contexto>`, `GestionadoPor=cli`.
 - **Nada se crea desde la consola web.**
 - En Python, los contextos con guion usan guion bajo en el paquete (`resumen-ia` → `resumen_ia`).
 - Commits pequeños con [Conventional Commits](https://www.conventionalcommits.org/) (`feat(transacciones): ...`).
@@ -160,7 +160,7 @@ finanzas-app/
 │       ├── integracion/        # adaptadores con moto
 │       └── contratos/          # eventos y API contra sus esquemas
 ├── frontend/
-├── infra/                      # Terraform (última etapa)
+├── infra/                      #  # JSON de políticas, alarmas, reglas y CORS que usan los comandos de la CLI
 ├── scripts/                    # empaquetar-lambda.sh, migrar.sh, deploy-frontend.sh, borrar-usuario.sh
 └── docs/
     ├── producto.md · arquitectura.md · modelo-datos.md · eventos.md · api.md · etapas.md
@@ -215,7 +215,7 @@ Cada recurso creado, incluidos los "invisibles" (roles, políticas, permisos `ad
 | Etapa | Contexto | Servicio | Nombre | ID / ARN | Notas |
 |---|---|---|---|---|---|
 
-Es la lista de importación para Terraform.
+Es el inventario de toda la infraestructura (ADR 0028: sin Terraform).
 
 ---
 

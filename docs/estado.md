@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-- **Etapa actual:** ninguna. **Mantenimiento 02, cierre del proyecto** en curso (rama `mantenimiento/02-cierre`, plan en "Mantenimiento 02"). La etapa 10 (Terraform) está **descartada** (ADR 0028). El mantenimiento 01 se cerró con el PR #12.
+- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12) y 02, cierre (PR #13). Operación diaria: `docs/uso.md`. Cualquier cambio nuevo se trabaja como un bloque de mantenimiento (rama `mantenimiento/NN-nombre`).
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -167,18 +167,18 @@
 - [x] **B2** (desplegado: 7 Lambdas y la web) Importaciones y tickets atascados en `PROCESANDO`: un plazo (`procesandoDesde`) tras el que la web los muestra como fallidos y se pueden descartar o reintentar.
 - B3 y B4 pasan al mantenimiento 02.
 
-## Mantenimiento 02: cierre del proyecto (plan aprobado el 13/12/2026)
+## Mantenimiento 02: cierre del proyecto (13/12/2026, PR #13 fusionado)
 - [x] **A** Descartar la etapa 10 (ADR 0028): `etapas.md`, `producto.md`, `arquitectura.md`, README y registro. CLAUDE.md lo edita el usuario.
 - [x] **B3** Reconciliación de informes: `scripts/reconciliar-informes.sh` (`migraciones/reconciliar_informes/`, ADR 0017, punto 7). Simula por defecto, aplica con `--aplicar` y se puede volver a ejecutar.
 - [x] **B4** Etiquetas en los recurrentes (ADR 0023): desplegadas `finanzas-recurrentes-api`, `finanzas-ejecutor-recurrentes`, el publicador y la web.
 - [x] **C1** PITR en `finanzas-datos` (35 días).
-- [x] **C2** Cuentas de prueba borradas con `borrar-usuario.sh` (13/12/2026, a petición del usuario): 3 cuentas, 21 ítems y 1 foto; 0 usuarios y 0 ítems `USER#` después. La suscripción pendiente era de un alias del propio usuario: SNS la borra sola. Repetir la simulación el 13/12 a partir de las 18:16 y el 14/12 a partir de las 17:16. Falta que el usuario se invite con `scripts/invitar-persona.sh`.
+- [x] **C2** Cuentas de prueba borradas con `borrar-usuario.sh` (13/12/2026, a petición del usuario): 3 cuentas, 21 ítems y 1 foto; 0 usuarios y 0 ítems `USER#` después. La suscripción pendiente era de un alias del propio usuario: SNS la borra sola. Repetir la simulación el 13/12 a partir de las 18:16 y el 14/12 a partir de las 17:16. El usuario se invitó con `scripts/invitar-persona.sh` y confirmó su suscripción (filtro comprobado).
 - [x] **C3** Sin `http://localhost:5173` en el CORS de la API y de los buckets de importaciones y tickets (`scripts/cors-desarrollo.sh activar|desactivar`).
 - [x] **C4** ~~Pedir más concurrencia de Lambda~~: no se pide por ahora (decisión del usuario: pocas personas al principio).
 - [x] **C5** Factura: API Gateway a 0 $ en diciembre (2.450 peticiones, dentro de la capa gratuita); los 401 no costaron nada.
 - [x] **C6** Guía de uso `docs/uso.md` y `scripts/invitar-persona.sh` (cuenta de Cognito con invitación y suscripción a los avisos con su filtro).
 - [x] **C7** Revisores (13/12/2026). **Arquitectura:** 3 bloqueantes, corregidos: la reconciliación no recalculaba un mes con resumen y solo lápidas (ahora lee también los `SUMMARY#`); la simulación decía "al día" con etiquetas sin indexar (ahora las cuenta, y tras una alarma se aplica siempre); la web daba por guardado tras un 412 un cambio que solo tocaba etiquetas de un recurrente (`mismasEtiquetas` en la relectura). **Seguridad:** 1 bloqueante, corregido: PITR frente al derecho a borrar (ADR 0029, `producto.md`, ADR 0027 y `uso.md`); y R2 a R9 aplicados (email validado y confirmado en `invitar-persona.sh`, `sub` comprobado, repetible, no se ejecuta reconciliar a la vez que borrar, recordatorio de CORS).
-- [ ] **Falta (cierre):** ~~redesplegar la web con la corrección de la relectura~~ (hecho, invalidación `I89S00117E5MEAVEN3QN61K93N`); ~~C2~~ (hecho); ~~commits~~ (hechos), PR y fusión; ediciones de CLAUDE.md (las hace el usuario).
+- [x] **Cierre:** PR #13 fusionado y CLAUDE.md actualizado por el usuario. Antes: ~~redesplegar la web con la corrección de la relectura~~ (hecho, invalidación `I89S00117E5MEAVEN3QN61K93N`); ~~C2~~ (hecho); ~~commits~~ (hechos), PR y fusión; ediciones de CLAUDE.md (las hace el usuario).
 - **Para más adelante (recomendaciones no bloqueantes de esta revisión):** montar los repositorios de la reconciliación en `__main__.py` e inyectarlos (Arch 1); test de la carrera "lápida frente a algo más nuevo" con un monkeypatch entre `calcular` y `_aplicar` (Arch 2); que `desindexar` reciba la clave y no un `Movimiento` de relleno (Arch 3); que la 0002 use `leer_transacciones` (Arch 5); tests de integración de la marca del ejecutor sobre un `REC#` v1 y de un `PUT` que lo sube a v2 (Arch 7).
 
 ## Lo aprendido
