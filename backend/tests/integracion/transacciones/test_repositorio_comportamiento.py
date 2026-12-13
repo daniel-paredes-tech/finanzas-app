@@ -101,6 +101,53 @@ def test_crear_otra_vez_exactamente_la_misma_no_es_error(
     assert repositorio.obtener(USUARIO, DIA, ID) == transaccion
 
 
+def desde_ticket(fecha: date = DIA) -> Transaccion:
+    """La transacción de un ticket: su id es el del ticket (ADR 0024)."""
+    return Transaccion.registrar(ID, datos(fecha=fecha), INICIO, origen=Origen.TICKET, origen_id=ID)
+
+
+def test_un_ticket_confirmado_otra_vez_con_otra_fecha_no_duplica(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    # Revisión de arquitectura de la etapa 8, B1: la fecha está en la SK, así que sin la
+    # guarda TXID# dos confirmaciones con fechas distintas crearían dos TX# con el mismo id.
+    repositorio.crear(USUARIO, desde_ticket(DIA))
+
+    with pytest.raises(TransaccionYaExiste):
+        repositorio.crear(USUARIO, desde_ticket(OTRO_DIA))
+
+    assert repositorio.obtener(USUARIO, OTRO_DIA, ID) is None
+
+
+def test_un_ticket_borrado_no_se_vuelve_a_crear(repositorio: RepositorioDeTransacciones) -> None:
+    # Confirmar desde una pantalla antigua tras borrar el movimiento no lo recrea.
+    repositorio.crear(USUARIO, desde_ticket())
+    repositorio.eliminar(USUARIO, DIA, ID, 1)
+
+    with pytest.raises(TransaccionYaExiste):
+        repositorio.crear(USUARIO, desde_ticket())
+
+
+def test_un_ticket_movido_no_se_vuelve_a_crear_en_su_fecha_original(
+    repositorio: RepositorioDeTransacciones,
+) -> None:
+    original = desde_ticket(DIA)
+    repositorio.crear(USUARIO, original)
+    repositorio.guardar_edicion(USUARIO, DIA, editada(original, fecha=OTRO_DIA), 1)
+
+    with pytest.raises(TransaccionYaExiste):
+        repositorio.crear(USUARIO, desde_ticket(DIA))
+
+
+def test_reintento_exacto_de_un_ticket_no_es_error(repositorio: RepositorioDeTransacciones) -> None:
+    transaccion = desde_ticket()
+    repositorio.crear(USUARIO, transaccion)
+
+    repositorio.crear(USUARIO, transaccion)  # un reintento interno de boto3
+
+    assert repositorio.obtener(USUARIO, DIA, ID) == transaccion
+
+
 def test_obtener_lo_que_no_existe_o_es_de_otro(repositorio: RepositorioDeTransacciones) -> None:
     repositorio.crear(USUARIO, nueva())
 

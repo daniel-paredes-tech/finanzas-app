@@ -3,7 +3,9 @@
 // El importe va primero y con teclado numérico con coma (inputmode="decimal"); lo demás llega
 // con valores por defecto (hoy, el último método usado, variable) para que baste con escribir
 // el importe y pulsar Registrar. Si viene de una plantilla sin importe, llega relleno con ella
-// y la transacción lleva origen PLANTILLA (ADR 0005).
+// y la transacción lleva origen PLANTILLA (ADR 0005). Si viene de un ticket, llega relleno con lo
+// que leyó la IA (el comercio, como nota) y la transacción lleva origen TICKET y **el id del
+// ticket** como id: confirmarlo dos veces (o desde dos dispositivos) da 409 y no duplica (ADR 0024).
 
 import { type SubmitEvent, useId, useState } from "react";
 
@@ -11,6 +13,7 @@ import type { ClienteApi } from "../api/cliente";
 import { ErrorDeApi } from "../api/errores";
 import { erroresPorCampo, mensajeDeErrorDeApi } from "../api/mensajes";
 import type { Plantilla } from "../api/plantillas";
+import type { Ticket } from "../api/tickets";
 import { registrar, type Transaccion, type TransaccionNueva } from "../api/transacciones";
 import {
   type Categoria,
@@ -44,6 +47,8 @@ interface Props {
   metodoPorDefecto: MetodoPago;
   /** Si viene de una plantilla sin importe: relleno con ella. */
   plantilla?: Plantilla | null;
+  /** Si viene de un ticket: relleno con sus datos leídos (los que haya). */
+  ticket?: Ticket | null;
   alRegistrar: (transaccion: Transaccion) => void;
   /** Ha fallado: quizá sí se guardó (p. ej. un 409 en curso), así que se recarga la lista. */
   alFallar?: () => void;
@@ -62,7 +67,20 @@ const CAMPOS_API: Record<string, keyof Valores> = {
   nota: "nota",
 };
 
-function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla | null): Valores {
+function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla | null, ticket?: Ticket | null): Valores {
+  if (ticket) {
+    const leidos = ticket.datosExtraidos ?? {};
+    return {
+      importe: leidos.importeCentimos == null ? "" : importeParaEditar(leidos.importeCentimos),
+      tipo: "GASTO",
+      categoria: leidos.categoria ?? "ALIMENTACION",
+      metodoPago: leidos.metodoPago ?? metodoParaTipo("GASTO", metodo),
+      naturalezaGasto: "VARIABLE",
+      fecha: leidos.fecha ?? hoy,
+      etiquetas: "",
+      nota: leidos.comercio ?? "",
+    };
+  }
   return {
     importe: plantilla?.importeCentimos == null ? "" : importeParaEditar(plantilla.importeCentimos),
     tipo: plantilla?.tipo ?? "GASTO",
@@ -75,13 +93,13 @@ function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla
   };
 }
 
-export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, alRegistrar, alFallar, alCancelar }: Props) {
+export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, ticket, alRegistrar, alFallar, alCancelar }: Props) {
   const ids = useId();
-  const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, plantilla));
+  const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, plantilla, ticket));
   const [errores, setErrores] = useState<Partial<Record<keyof Valores, string>>>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   // Un método elegido a mano se respeta al cambiar de tipo; si no, se propone el del tipo.
-  const [metodoElegido, setMetodoElegido] = useState(plantilla?.metodoPago != null);
+  const [metodoElegido, setMetodoElegido] = useState(plantilla?.metodoPago != null || ticket?.datosExtraidos?.metodoPago != null);
   const { enviar, enviando } = useEnvioIdempotente<Transaccion>();
 
   function cambiar<K extends keyof Valores>(campo: K, valor: Valores[K]) {
@@ -110,9 +128,10 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
     setErrores({});
     const datos = { ...valores };
     try {
-      const creada = await enviar((id, clave) => {
+      const creada = await enviar((idNuevo, clave) => {
         const nueva: TransaccionNueva = {
-          id,
+          // ADR 0024: la transacción de un ticket lleva el id del ticket.
+          id: ticket ? ticket.id : idNuevo,
           fecha: datos.fecha,
           tipo: datos.tipo,
           importeCentimos: importe.centimos,
@@ -122,6 +141,7 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
           etiquetas: leerEtiquetas(datos.etiquetas),
           nota: datos.nota.trim() === "" ? null : datos.nota,
           ...(plantilla ? { origen: "PLANTILLA" as const, origenId: plantilla.id } : {}),
+          ...(ticket ? { origen: "TICKET" as const, origenId: ticket.id } : {}),
         };
         return registrar(cliente, nueva, clave);
       });
@@ -158,7 +178,7 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
 
   return (
     <form aria-labelledby={id("titulo")} onSubmit={(e) => void registrarMovimiento(e)} noValidate>
-      <h2 id={id("titulo")}>{plantilla ? `Registrar: ${plantilla.nombre}` : "Nuevo movimiento"}</h2>
+      <h2 id={id("titulo")}>{ticket ? "Revisar el ticket" : plantilla ? `Registrar: ${plantilla.nombre}` : "Nuevo movimiento"}</h2>
 
       <label htmlFor={id("importe")}>Importe (€)</label>
       <input
@@ -170,7 +190,7 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, al
         enterKeyHint="done"
         placeholder="0,00"
         // Viniendo de una plantilla sin importe, el cursor va directo al importe.
-        autoFocus={plantilla != null}
+        autoFocus={plantilla != null || ticket != null}
         value={valores.importe}
         onChange={(e) => {
           cambiar("importe", e.target.value);

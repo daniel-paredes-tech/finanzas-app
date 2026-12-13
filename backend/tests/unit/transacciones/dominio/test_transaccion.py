@@ -130,6 +130,32 @@ def test_reglas_de_una_transaccion_desde_plantilla(
     assert [e.campo for e in error.value.errores] == [campo]
 
 
+def test_registrar_desde_un_ticket_con_su_mismo_id() -> None:
+    # ADR 0024: confirmar dos veces el mismo ticket choca con el mismo id y no duplica.
+    transaccion = Transaccion.registrar(ID, datos(), AHORA, origen=Origen.TICKET, origen_id=ID)
+
+    assert (transaccion.origen, transaccion.origen_id) == (Origen.TICKET, ID)
+
+
+@pytest.mark.parametrize(
+    "origen_id",
+    [None, ID_PLANTILLA, "t-1", ID.upper()],
+    ids=["sin ticket", "otro id", "no es UUID", "mayúsculas"],
+)
+def test_desde_un_ticket_el_origen_id_es_el_propio_id(origen_id: str | None) -> None:
+    with pytest.raises(TransaccionInvalida) as error:
+        Transaccion.registrar(ID, datos(), AHORA, origen=Origen.TICKET, origen_id=origen_id)
+    assert [e.campo for e in error.value.errores] == ["origen_id"]
+
+
+def test_desde_un_ticket_el_id_lo_genera_el_cliente() -> None:
+    with pytest.raises(TransaccionInvalida) as error:
+        Transaccion.registrar(
+            "REC-abc-2026-12", datos(), AHORA, origen=Origen.TICKET, origen_id="REC-abc-2026-12"
+        )
+    assert "id" in [e.campo for e in error.value.errores]
+
+
 @pytest.mark.parametrize("origen_id", [None, "", "abc#def", "x" * 129])
 def test_los_origenes_del_sistema_exigen_un_origen_id_seguro(origen_id: str | None) -> None:
     with pytest.raises(TransaccionInvalida):

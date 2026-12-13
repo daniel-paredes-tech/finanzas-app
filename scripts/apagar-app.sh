@@ -10,6 +10,9 @@
 #   - la importación (ADR 0020, E10): la notificación de S3 al procesador (un CSV subido ya no
 #     se procesa) y el mapeo de la cola de solicitudes (no se crean más transacciones; los
 #     mensajes esperan en la cola, que los guarda 4 días);
+#   - los tickets (ADR 0025): el mapeo de la cola de fotos subidas (ninguna foto llega a
+#     Bedrock, que es lo que cuesta; las fotos esperan en la cola, que las guarda 4 días). La
+#     notificación del bucket se queda: sin API nadie puede pedir una URL de subida nueva;
 #   - los recurrentes (ADR 0023): la programación diaria del ejecutor queda DISABLED (los días
 #     que pase apagada no se generan; se pueden recuperar invocándolo con {"hoy": "YYYY-MM-DD"}).
 # Qué NO apaga, a propósito:
@@ -24,6 +27,7 @@ set -euo pipefail
 API_ID="z95mnpns7e"   # finanzas-api (docs/registro-recursos.md)
 BUCKET_IMPORTACIONES="finanzas-importaciones-48109cfd"
 FUNCION_SOLICITUDES="finanzas-solicitudes-transacciones"
+FUNCION_FOTOS="finanzas-procesador-tickets"
 PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
 
 esperada="${CUENTA_AWS_ESPERADA:?Define CUENTA_AWS_ESPERADA con el ID de la cuenta del proyecto}"
@@ -37,10 +41,15 @@ fi
 mapeos="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'length(EventSourceMappings)' --output text)"
 [ "$mapeos" = "1" ] || { echo "Se esperaba 1 mapeo de $FUNCION_SOLICITUDES y hay $mapeos: no se hace nada. Revísalo a mano." >&2; exit 1; }
 mapeo="$(aws lambda list-event-source-mappings --function-name "$FUNCION_SOLICITUDES" --profile finanzas --query 'EventSourceMappings[0].UUID' --output text)"
+# Y el del procesador de fotos (ADR 0025): parado, ninguna foto llega a Bedrock.
+mapeos_fotos="$(aws lambda list-event-source-mappings --function-name "$FUNCION_FOTOS" --profile finanzas --query 'length(EventSourceMappings)' --output text)"
+[ "$mapeos_fotos" = "1" ] || { echo "Se esperaba 1 mapeo de $FUNCION_FOTOS y hay $mapeos_fotos: no se hace nada. Revísalo a mano." >&2; exit 1; }
+mapeo_fotos="$(aws lambda list-event-source-mappings --function-name "$FUNCION_FOTOS" --profile finanzas --query 'EventSourceMappings[0].UUID' --output text)"
 
 echo "Se va a APAGAR la app en la cuenta $cuenta:"
 echo "  - desactivar el endpoint de la API $API_ID (la web dejará de funcionar)"
 echo "  - quitar la notificación de S3 de $BUCKET_IMPORTACIONES y parar la cola de solicitudes"
+echo "  - parar la cola de fotos de tickets (nada llega a Bedrock)"
 echo "  - pausar la programación diaria de los recurrentes"
 printf "¿Seguir? [s/N] "
 read -r respuesta
@@ -50,6 +59,7 @@ aws apigatewayv2 update-api --api-id "$API_ID" --disable-execute-api-endpoint --
 # Una configuración vacía quita todas las notificaciones; encender-app.sh la restaura desde infra/.
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --notification-configuration '{}' --profile finanzas
 aws lambda update-event-source-mapping --uuid "$mapeo" --no-enabled --profile finanzas >/dev/null
+aws lambda update-event-source-mapping --uuid "$mapeo_fotos" --no-enabled --profile finanzas >/dev/null
 # update-schedule exige la definición completa: la de infra/, con State DISABLED.
 temporal="$(mktemp)"
 jq '.State = "DISABLED"' "$PROGRAMACION" > "$temporal"
@@ -63,7 +73,10 @@ notificaciones="$(aws s3api get-bucket-notification-configuration --bucket "$BUC
 estado_mapeo="$(aws lambda get-event-source-mapping --uuid "$mapeo" --profile finanzas --query State --output text)"
 { [ "$estado_mapeo" = "Disabling" ] || [ "$estado_mapeo" = "Disabled" ]; } \
   || { echo "FALLO: el mapeo de la cola de solicitudes no se está parando ($estado_mapeo). Revísalo a mano." >&2; exit 1; }
+estado_fotos="$(aws lambda get-event-source-mapping --uuid "$mapeo_fotos" --profile finanzas --query State --output text)"
+{ [ "$estado_fotos" = "Disabling" ] || [ "$estado_fotos" = "Disabled" ]; } \
+  || { echo "FALLO: el mapeo de la cola de fotos no se está parando ($estado_fotos). Revísalo a mano." >&2; exit 1; }
 estado_programacion="$(aws scheduler get-schedule --name finanzas-ejecutor-recurrentes --group-name finanzas-app --profile finanzas --query State --output text)"
 [ "$estado_programacion" = "DISABLED" ] || { echo "FALLO: la programación de recurrentes sigue $estado_programacion. Revísalo a mano." >&2; exit 1; }
-echo "Endpoint desactivado, notificación de S3 quitada, cola de solicitudes parada (tarda unos segundos) y recurrentes en pausa."
+echo "Endpoint desactivado, notificación de S3 quitada, colas de solicitudes y de fotos paradas (tarda unos segundos) y recurrentes en pausa."
 echo "Para volver a encender: scripts/encender-app.sh"

@@ -248,6 +248,30 @@ button.secundario {
   min-height: 2.75rem;
 }
 
+/* Tickets por revisar: el resumen y, debajo en el móvil, sus botones (ADR 0024). */
+.lista-tickets {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.lista-tickets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--suave);
+  overflow-wrap: anywhere; /* un comercio largo no desborda en el móvil */
+}
+
+.lista-tickets button {
+  min-height: 2.75rem;
+}
+
 .nota-truncado {
   padding: 0.5rem 0.75rem;
   border-left: 4px solid var(--error);

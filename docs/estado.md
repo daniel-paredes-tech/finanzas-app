@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-- **Etapa actual:** 8, Tickets con IA (**pendiente de empezar** con `/empezar-etapa`; antes, decidir la concurrencia de Lambda, ver "Pendiente")
-- **Última etapa cerrada:** 7, Presupuestos y recurrentes (09/12/2026, rama `etapa/07-presupuestos-recurrentes`; PR pendiente de crear y fusionar por el usuario)
-- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 25 rutas (transacciones, plantillas, informes, importaciones, presupuestos y recurrentes, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
+- **Etapa actual:** 9, Resumen mensual con IA y borrado de datos (**pendiente de empezar** con `/empezar-etapa`)
+- **Última etapa cerrada:** 8, Tickets con IA (13/12/2026, rama `etapa/08-tickets-ia`; PR pendiente de crear y fusionar por el usuario)
+- **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
@@ -138,6 +138,17 @@
 - **Tests:** backend 1.098 unitarios, 645 de integración y 324 de contrato; frontend 244. E2E `probar-presupuestos` y `probar-recurrentes` con 0 fallos; un único email recibido por el usuario. Recursos: 13 etiquetados, 5 roles, 9 rutas y la programación, todos en el registro.
 - **Decisiones del usuario:** D1 a D7 (ADR 0022 y 0023), tema de color en el dispositivo y excepción acotada a `localStorage`, concurrencia sin pedir por ahora.
 
+## Etapa 8: qué quedó hecho
+- **Tickets (ADR 0024):** contexto `tickets` hexagonal. `POST /v1/tickets/url-subida` (presigned POST: clave `<sub>/<id>.jpg`, JPEG, 2 MB, 5 min; cupo de **10 fotos al día** atómico con el ticket, 429 `cupo-agotado`), `GET /v1/tickets` (abiertos), `GET`/`DELETE /v1/tickets/{id}` (`ETag`/`If-Match`; descartar borra también la foto). Estados `PROCESANDO → PENDIENTE | FALLIDO → CONFIRMADO`, transiciones condicionales a la versión.
+- **Confirmar (D2):** el cliente registra con `POST /v1/transacciones` (`origen = TICKET`, **id = el del ticket**, con la guarda `TXID#`): confirmar dos veces, también con otra fecha, da 409. `finanzas-tickets-eventos` consume `TransaccionRegistrada` y deja el ticket `CONFIRMADO`.
+- **IA (ADR 0025):** Amazon Nova 2 Lite por el perfil `eu.` (Haiku 5.5 con cuota 0). Converse con herramienta forzada y la respuesta revalidada (validador mínimo, esquema copiado y vigilado por tests de contrato). **La IA copia la fecha y el total tal como están impresos y los interpreta el dominio** (el modelo leyó 05/12/2026 como 12 de mayo). Coste acotado con `MaximumConcurrency=2` en el mapeo de la cola (D1, en lugar de la concurrencia reservada), el cupo y el corte de Budgets (18 roles). IAM: Bedrock solo por el perfil `eu.` (`bedrock:InferenceProfileArn`), comprobado con el simulador.
+- **Web:** vista "Tickets" (cámara trasera, compresión a 1.600 px en JPEG **sin EXIF**, aviso de privacidad fijo, revisión con el formulario de registro relleno, "Rellenar a mano" si falla). CSP con el bucket en `connect-src`.
+- **AWS:** 34 filas en el registro (bucket, 2 colas, 3 Lambdas con sus roles y logs, mapeo, regla, 4 rutas, CSP, Budgets...). `apagar-app.sh`/`encender-app.sh` paran también la cola de fotos.
+- **Privacidad:** `docs/producto.md` ("Tickets"): a Bedrock solo la imagen; se procesa en alguna región de la UE del perfil; registro de invocaciones desactivado; foto e ítem 30 días; logs sin `sub` ni datos leídos.
+- **Revisores:** seguridad sin bloqueantes (aplicadas R1, errores sin la clave de la foto en los logs, y R6). Arquitectura: **B1** (la transacción de un ticket no escribía la guarda `TXID#`: con otra fecha se duplicaba), corregido con tests que lo reproducían, desplegado y confirmado en una segunda revisión; aplicada también su mejora (una cancelación por otro motivo da 5xx y no 409). El resto, en "Pendiente".
+- **Tests:** backend 1.233 unitarios, 731 de integración y 382 de contrato; frontend 258. E2E `scripts/probar-tickets.sh` con 0 fallos (dos veces) y prueba real desde el móvil con un ticket de verdad.
+- **Decisiones del usuario:** D1 (sin concurrencia reservada: `MaximumConcurrency`), D2 (confirmar por evento), D3 (Nova 2 Lite tras probar los dos), cupo de 10, los cuatro ajustes del contrato (descartar con `DELETE`, mismo id, lista sin filtro, 429 por día UTC), sin vista previa de la foto y aviso fijo en vez de consentimiento guardado.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -228,8 +239,29 @@
 - (Etapa 7) **Service Quotas** solo acepta pedir **por encima** del valor por defecto (1.000 en concurrencia de Lambda), aunque la cuenta nueva tenga 10.
 - (Etapa 7) **Una fecha que alguien puede elegir es una entrada que validar:** la invocación manual del ejecutor necesitaba "no posterior a hoy" y "solo recurrentes que ya existían ese día". Un GSI es de lectura eventual: las condiciones se repiten sobre el ítem real.
 - (Etapa 7) zsh: `$A:rule` aplica el modificador `:r`; con llaves, `${A}:rule`. El guardián da falsos positivos con paréntesis entre comillas (`cron(...)`) y con `$((...))` o `$(...)` anidadas: `--cli-input-json` lo evita.
+- (Etapa 8) **La IA extrae y el código interpreta:** un modelo puede "normalizar" mal (05/12 → 12 de mayo). Se le pide el texto tal cual y lo que debe ser determinista lo hace el dominio, con tests. Y su salida se vuelve a validar siempre.
+- (Etapa 8) **Bedrock:** perfiles de inferencia `eu.` (la petición puede ir a 6 regiones), la condición IAM `bedrock:InferenceProfileArn`, la verificación de la cuenta en el primer uso, las cuotas que pueden estar a 0 en cuentas nuevas y el registro de invocaciones, que debe estar desactivado.
+- (Etapa 8) **Limitar la concurrencia sin reservarla:** S3 → SQS → Lambda con `MaximumConcurrency` en el mapeo. El simulador de IAM devuelve el detalle por recurso en `ResourceSpecificResults` cuando se le pasan varios.
+- (Etapa 8) **Una clave con la fecha dentro no garantiza un id único:** `attribute_not_exists` sobre `TX#<fecha>#<id>` no ve el mismo id en otra fecha; hace falta una guarda sin fecha (`TXID#`) en la misma transacción. Un test con "la misma fecha" no lo habría detectado nunca: lo vio la revisión.
+- (Etapa 8) Una presigned POST fija clave, tamaño y tipo; recodificar una foto en un canvas quita el EXIF. Una CSP estricta obliga a decidir cada origen (`connect-src` para la subida; sin `blob:`, sin vista previa).
 
 ## Pendiente
+- **Revisión del cierre de la etapa 8 (recomendaciones no bloqueantes, para más adelante):**
+  - **Seg R2:** borrar la foto en cuanto la IA la ha leído (nadie la vuelve a usar); hoy se queda 30 días. Actualizar `producto.md` y el ADR 0024 si se hace.
+  - **Seg R3:** `compartido/texto.py` no bloquea los caracteres de control C1 (`\x80-\x9f`, salvo `\x85`) en textos de una línea. Afecta al comercio leído por la IA y a nombres y notas. Ampliar el rango y añadir un test.
+  - **Seg R4:** `leer_clave` y el consumidor de eventos de tickets: exigir que el usuario tenga forma de UUID, como `identidad.py`.
+  - **Arch R1:** `crear_con_cupo` da 409 `conflicto` si el `TransactionConflict` es del cupo (dos fotos distintas a la vez): distinguir la posición y reintentar.
+  - **Arch R2:** firmar la URL antes de crear el ticket (si la firma fallara, el reintento daría 409 sin URL).
+  - **Arch R3:** el contador `RECEIPTQUOTA#` (como `IMPORTCUPO#`) no lleva `schemaVersion` ni fechas: añadirlos o documentar la excepción de los contadores en `modelo-datos.md`.
+  - **Arch R4:** `item_ticket.desde_item` no comprueba que `id` coincida con la SK; test "sin `schemaVersion`".
+  - **Arch R5:** métrica `LecturasImposibles` por motivo: un `ID_MODELO` mal escrito deja todos los tickets `FALLIDO` sin aviso.
+  - **Arch R6:** guardar el `correlationId` de la petición en `RECEIPT#` y usarlo en el procesador; unificar si se registra el id del ticket.
+  - **Arch R9:** filtrar de la lista los tickets ya caducados (`expira_en <= ahora`).
+  - **Arch R10:** tests de `29/02` (bisiesto y no) y del límite de un año con un 29 de febrero de por medio.
+  - **Arch R11 / ADR 0024:** un ticket en `PROCESANDO` sin salida (foto que no llegó o mensaje en fallidos): un plazo (`procesandoDesde`) tras el que la web deje descartarlo.
+  - **Segunda revisión de arquitectura (B1 resuelto):** test de que `PLANTILLA` no deja guarda (aplicado, junto con el de `TICKET`); la transacción de la prueba real desde el móvil del 10/12/2026 se creó antes de la corrección y **no tiene guarda `TXID#`** (su ticket ya está `CONFIRMADO`: riesgo nulo; si se quiere, escribir su guarda a mano).
+  - **(Lo edita el usuario)** CLAUDE.md, sección 4 "Coste": "concurrencia reservada 2" → `MaximumConcurrency = 2` en el mapeo de la cola (ADR 0025).
+  - **Probar `apagar-app.sh` / `encender-app.sh`** con la cola de fotos (lo ejecuta el usuario).
 - **De la etapa 4 (abiertos):**
   - **Editar un movimiento** desde la lista (fuera de la etapa por decisión del usuario).
   - **MFA:** la pantalla de activación y el reto TOTP existen y tienen tests, pero no se han probado contra Cognito: el propietario no quiere activarlo aún. Probarlo cuando alguien lo active.
@@ -246,7 +278,7 @@
   - **(Lo edita el usuario)** CLAUDE.md: `backend/plataforma/` en la estructura (sección 5) y la excepción de importación en la 3.2 (solo `plataforma/` y `migraciones/` importan `contextos.<x>.publicacion`, ADR 0015).
 - **Antes de la primera migración que reescriba datos:** ~~comprobar la cuenta esperada y pedir `[s/N]` (R1)~~ hecho en la etapa 5 (C4); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); ~~que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse~~ (hecho en C4).
 - ~~**Antes de la etapa 6 (importación):**~~ resuelto con la guarda `TXID#` (ADR 0020, E7). IDs deterministas reutilizados tras un borrado: informes ocultaría la transacción recreada durante 30 días (ADR 0017, "Limitación conocida"). Decidir una clave de orden que no se reinicie.
-- **Antes de la etapa 8 (con margen, tarda):** la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`). **Etapa 6:** la importación de 500 filas frenó hasta 7 invocaciones asíncronas (reintentadas sin pérdidas) y la limpieza masiva de la prueba, cientos: con más concurrencia desaparecería el riesgo de 503 en la API durante una importación.
+- **Concurrencia de Lambda** (para la etapa 8, **decidido: D1**, `MaximumConcurrency` en lugar de reservar; lo demás sigue abierto): la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`). **Etapa 6:** la importación de 500 filas frenó hasta 7 invocaciones asíncronas (reintentadas sin pérdidas) y la limpieza masiva de la prueba, cientos: con más concurrencia desaparecería el riesgo de 503 en la API durante una importación.
 - **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
 - **Etapa 9 (revisión de seguridad de la etapa 7, R4):** `borrar-usuario.sh` debe dar de baja la suscripción de la persona al tema `finanzas-avisos` (su email vive ahí, no en DynamoDB).
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.

@@ -5,7 +5,7 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | Método | Ruta | Notas |
 |---|---|---|
 | GET | `/v1/transacciones?mes=YYYY-MM&etiqueta=&metodoPago=` | De la más reciente a la más antigua, sin paginación: como mucho 500, con `truncado: true` si hay más (ADR 0008). Cada elemento lleva su `version` |
-| POST | `/v1/transacciones` | `Idempotency-Key`; el `id` lo genera el cliente. 201 con `ETag` y `Location`. `origen` opcional: `MANUAL` (por defecto) o `PLANTILLA` con su `origenId` (ADR 0005) |
+| POST | `/v1/transacciones` | `Idempotency-Key`; el `id` lo genera el cliente. 201 con `ETag` y `Location`. `origen` opcional: `MANUAL` (por defecto), `PLANTILLA` o `TICKET` con su `origenId` (ADR 0005). Con `TICKET`, `id` = `origenId` (el id del ticket): confirmar dos veces da 409 y no duplica (ADR 0024) |
 | GET | `/v1/transacciones/{fecha}/{id}` | Una transacción, con su versión en `ETag` |
 | PUT / DELETE | `/v1/transacciones/{fecha}/{id}` | `If-Match` obligatorio. Si el `PUT` cambia la fecha, la transacción se mueve (ADR 0002) y la respuesta lleva `Location` con la ruta nueva y el `ETag` nuevo |
 | GET / POST | `/v1/plantillas` | `POST` con `Idempotency-Key` |
@@ -19,9 +19,9 @@ Todas las rutas con authorizer JWT de Cognito (ver "Autenticación", abajo). Pre
 | GET / PUT / DELETE | `/v1/presupuestos/{categoria}` | Solo categorías de gasto. `PUT` crea con `If-None-Match: *` (412 si ya existe) o cambia con `If-Match`; sin ninguna, 428; con las dos, 400. `DELETE` con `If-Match` |
 | GET / POST | `/v1/recurrentes` | `POST` con `Idempotency-Key`; el `id` lo genera el cliente. Como mucho 30 (409 `limite-alcanzado`). Listado por `diaDelMes` y nombre (ADR 0023) |
 | GET / PUT / DELETE | `/v1/recurrentes/{id}` | `PUT` y `DELETE` con `If-Match`. La generación del mes sube la versión: una edición con el `ETag` de antes da 412 |
-| POST | `/v1/tickets/url-subida` | Límite diario de fotos (ítem `RECEIPTQUOTA#`); al superarlo, 429 |
-| GET | `/v1/tickets?estado=PENDIENTE` | |
-| POST | `/v1/tickets/{id}/confirmar` | `Idempotency-Key` |
+| POST | `/v1/tickets/url-subida` | `Idempotency-Key`; el `id` lo genera el cliente. Presigned POST (JPEG, 2 MB). 10 fotos al día por persona (ítem `RECEIPTQUOTA#`, día UTC); al superarlo, 429 `cupo-agotado` con `Retry-After` (ADR 0024) |
+| GET | `/v1/tickets` | Los abiertos (`PROCESANDO`, `PENDIENTE`, `FALLIDO`), los más recientes primero; como mucho 100, con `truncado` |
+| GET / DELETE | `/v1/tickets/{id}` | `GET` con `ETag`; `DELETE` con `If-Match` descarta el ticket y borra su foto. **No hay ruta para confirmar**: el cliente registra con `POST /v1/transacciones` (`origen = TICKET`) y el ticket pasa a `CONFIRMADO` con el evento `TransaccionRegistrada` (ADR 0005 y 0024) |
 | POST | `/v1/importaciones/url-subida` · GET `/v1/importaciones/{id}` | El informe incluye `posiblesDuplicadas` |
 
 Errores con formato único (RFC 9457, `application/problem+json`): 400 validación, 401, 404, 409 (`conflicto`: el id ya existe; `peticion-en-curso`: otra petición con la misma `Idempotency-Key` aún no ha terminado, se reintenta con la misma clave; `limite-alcanzado`: 30 plantillas, ADR 0012), 412 versión, 422 clave de idempotencia reutilizada, 428 falta `If-Match`, 429 (`cupo-agotado`, ver abajo), 500.

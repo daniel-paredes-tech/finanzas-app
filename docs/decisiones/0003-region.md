@@ -26,6 +26,8 @@ Todos los recursos regionales (DynamoDB, Lambda, API Gateway, Cognito, EventBrid
 ## Decisión
 **`eu-south-2` (España)** para todos los recursos regionales. Para Bedrock se usan **perfiles de inferencia `eu.`**, nunca `global.`. El ID del perfil va en una variable de entorno (p. ej. `ID_MODELO=eu.anthropic.claude-haiku-5-5`); qué modelo concreto se usa se decide en la etapa 8.
 
+**Etapa 8 (10/12/2026, ADR 0025):** `ID_MODELO=eu.amazon.nova-2-lite-v1:0`. Claude Haiku 5.5 tiene cuota 0 en esta cuenta. Destinos del perfil: eu-north-1, eu-west-3, eu-south-1, eu-south-2, eu-west-1 y eu-central-1. La condición `bedrock:InferenceProfileArn` está en la política de `finanzas-procesador-tickets` y el simulador de IAM confirma que `global.`, otro modelo o el modelo sin el perfil se deniegan. La comprobación previa se repitió con el administrador (incluida la verificación de la cuenta en el primer uso de Bedrock) y el registro de invocaciones sigue desactivado.
+
 ## Consecuencias
 - Datos en reposo (DynamoDB, S3, logs) en España; latencia mínima para los usuarios.
 - La inferencia de Bedrock puede ejecutarse en cualquiera de las 6 regiones de la UE del perfil: los datos no salen de la UE, pero sí pueden salir de España durante el procesamiento. Se documenta en `docs/producto.md` ("Privacidad") en la etapa 8.

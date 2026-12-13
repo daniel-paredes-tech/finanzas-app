@@ -60,6 +60,16 @@ tags:
     description: |
       Importación de extractos en CSV (contexto `importacion`, ADR 0020). El archivo se sube
       directamente a S3; las transacciones las crea después transacciones, poco a poco.
+  - name: tickets
+    description: |
+      Fotos de tickets leídas con IA (contexto `tickets`, ADR 0024 y 0025). La foto se sube
+      directamente a S3 y se procesa en segundo plano: el ticket pasa de `PROCESANDO` a
+      `PENDIENTE` (con los datos leídos) o a `FALLIDO`. La persona revisa los datos y el
+      **cliente** registra el movimiento con `POST /v1/transacciones`, `origen = TICKET`,
+      `origenId` = el id del ticket **y el mismo id para la transacción** (ADR 0005): así,
+      confirmar dos veces (o desde dos dispositivos) da 409 y nunca duplica. El ticket pasa a
+      `CONFIRMADO` unos segundos después, al llegarle el evento `TransaccionRegistrada`.
+      La foto se borra a los 30 días, o antes si se elimina el ticket.
   - name: presupuestos
     description: |
       Límite mensual de gasto por categoría (contexto `presupuestos`, ADR 0022). Al superarlo,
@@ -774,6 +784,126 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/tickets/url-subida:
+    post:
+      tags: [tickets]
+      operationId: pedirUrlDeSubidaDeTicket
+      summary: Crea un ticket y devuelve dónde subir su foto (ADR 0024).
+      description: |
+        Crea el ticket `id` (UUID v4 del cliente) en `PROCESANDO` y devuelve una **presigned
+        POST** de S3: el cliente sube la foto (JPEG, ya comprimida en el navegador) con un
+        formulario `multipart/form-data` a `url`, con **todos** los `campos` tal cual y el
+        archivo en el campo `file`, el último. S3 rechaza una foto de más de
+        `tamanoMaximoBytes` (2 MB) o de otro tipo.
+
+        Como mucho **10 fotos al día** por persona (día UTC, como el cupo del ADR 0019): la que pasaría de
+        ahí da **429** `cupo-agotado` con `Retry-After`. Repetir la petición con la misma
+        `Idempotency-Key` devuelve la misma respuesta (también la misma URL) sin gastar otra
+        foto del día.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketNuevo"
+      responses:
+        "201":
+          description: Ticket creado (o la respuesta guardada de una repetición).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UrlDeSubidaDeTicket"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/ConflictoTicket"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/tickets:
+    get:
+      tags: [tickets]
+      operationId: listarTickets
+      summary: Los tickets abiertos (por revisar, en proceso o fallidos), los más recientes primero.
+      description: |
+        Devuelve los tickets en `PROCESANDO`, `PENDIENTE` y `FALLIDO`. Los `CONFIRMADO` no
+        aparecen: ya son un movimiento. El cliente lo consulta cada pocos segundos mientras
+        haya alguno en `PROCESANDO`.
+      responses:
+        "200":
+          description: Los tickets abiertos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListaDeTickets"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/tickets/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdTicket"
+
+    get:
+      tags: [tickets]
+      operationId: obtenerTicket
+      summary: Devuelve un ticket con su versión en `ETag`.
+      responses:
+        "200":
+          description: El ticket.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    delete:
+      tags: [tickets]
+      operationId: eliminarTicket
+      summary: Descarta un ticket y borra su foto. El movimiento registrado con él, si lo hay, no cambia.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Eliminado, con su foto.
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "412":
+          $ref: "#/components/responses/VersionDistinta"
+        "428":
+          $ref: "#/components/responses/FaltaIfMatch"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
   /v1/informes/resumen:
     get:
       tags: [informes]
@@ -983,6 +1113,12 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+    IdTicket:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
     CategoriaPresupuesto:
       name: categoria
       in: path
@@ -1065,6 +1201,14 @@ components:
         Ya existe una plantilla (o un recurrente) con ese `id` (`conflicto`), hay otra petición
         en curso con la misma `Idempotency-Key` (`peticion-en-curso`) o el usuario ya tiene 30
         (`limite-alcanzado`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    ConflictoTicket:
+      description: |
+        Ya existe un ticket con ese `id` (`conflicto`) o hay otra petición en curso con la misma
+        `Idempotency-Key` (`peticion-en-curso`).
       content:
         application/problem+json:
           schema:
@@ -1184,8 +1328,8 @@ components:
       type: string
       description: |
         Los orígenes que puede pedir el cliente (ADR 0005). `RECURRENTE` e `IMPORTACION` los
-        crea el sistema; `TICKET` llegará en la etapa 8.
-      enum: [MANUAL, PLANTILLA]
+        crea el sistema.
+      enum: [MANUAL, PLANTILLA, TICKET]
       default: MANUAL
     IdOrigen:
       type: string
@@ -1317,14 +1461,16 @@ components:
     TransaccionNueva:
       description: |
         Cuerpo del `POST`. Los campos más el `id`, que genera el cliente, y el origen:
-        `PLANTILLA` exige `origenId` (el `id` de la plantilla) y `MANUAL` no lo admite.
+        `PLANTILLA` y `TICKET` exigen `origenId` (el `id` de la plantilla o del ticket) y
+        `MANUAL` no lo admite. Con `TICKET`, `id` debe ser **igual** a `origenId` (ADR 0024):
+        JSON Schema no puede comparar dos campos, así que lo comprueba la API (400).
       allOf:
         - $ref: "#/components/schemas/CamposTransaccion"
         - if:
             required: [origen]
             properties:
               origen:
-                const: PLANTILLA
+                enum: [PLANTILLA, TICKET]
           then:
             required: [origenId]
           else:
@@ -1746,6 +1892,97 @@ components:
           oneOf:
             - type: string
             - type: "null"
+
+    # --- Tickets (ADR 0024 y 0025) -------------------------------------------------------
+    TicketNuevo:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+    UrlDeSubidaDeTicket:
+      type: object
+      additionalProperties: false
+      required: [id, url, campos, caducaEn, tamanoMaximoBytes]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        url:
+          type: string
+          format: uri
+          pattern: "^https://"
+        campos:
+          type: object
+          description: Los campos del formulario de la presigned POST, tal cual.
+          additionalProperties:
+            type: string
+        caducaEn:
+          $ref: "#/components/schemas/Instante"
+        tamanoMaximoBytes:
+          type: integer
+          const: 2097152
+    MetodoPagoDeTicket:
+      type: string
+      description: Lo que se puede leer en un ticket. Un subconjunto de `MetodoPago`.
+      enum: [EFECTIVO, TARJETA]
+    DatosExtraidos:
+      type: object
+      additionalProperties: false
+      description: |
+        Lo que la IA ha leído en la foto, ya validado (ADR 0025). Cada campo falta si no se
+        pudo leer: la persona lo completa en la pantalla de revisión. Es una **sugerencia**:
+        lo que se guarda es lo que el cliente envía a `POST /v1/transacciones`.
+      properties:
+        fecha:
+          $ref: "#/components/schemas/Fecha"
+        importeCentimos:
+          $ref: "#/components/schemas/ImporteCentimos"
+        categoria:
+          $ref: "#/components/schemas/CategoriaGasto"
+        metodoPago:
+          $ref: "#/components/schemas/MetodoPagoDeTicket"
+        comercio:
+          type: string
+          minLength: 1
+          maxLength: 60
+    Ticket:
+      type: object
+      additionalProperties: false
+      required: [id, estado, creadoEn, version, datosExtraidos]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        estado:
+          type: string
+          description: |
+            `PROCESANDO`: esperando la foto o leyéndola. `PENDIENTE`: leída, por revisar.
+            `CONFIRMADO`: ya hay un movimiento con este ticket. `FALLIDO`: la foto no se pudo
+            leer (no es un ticket, está borrosa o la IA falló); se puede eliminar y repetir.
+          enum: [PROCESANDO, PENDIENTE, CONFIRMADO, FALLIDO]
+        creadoEn:
+          $ref: "#/components/schemas/Instante"
+        version:
+          type: integer
+          minimum: 1
+        datosExtraidos:
+          description: Solo en `PENDIENTE` y `CONFIRMADO`. Si no, `null`.
+          oneOf:
+            - $ref: "#/components/schemas/DatosExtraidos"
+            - type: "null"
+    ListaDeTickets:
+      type: object
+      additionalProperties: false
+      required: [tickets, truncado]
+      properties:
+        tickets:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Ticket"
+        truncado:
+          type: boolean
+          description: '`true` si hay más de 100 tickets abiertos y faltan los más antiguos.'
 
     # --- Plantillas ------------------------------------------------------------------
     CamposPlantilla:

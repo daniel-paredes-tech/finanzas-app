@@ -45,6 +45,7 @@ Cuentas con el techo de `finanzas-datos` (25 escrituras/s): un alta cuesta 1 esc
 - Cada petición hace un `UpdateItem` con `ADD <tipo> :uno` y la condición `attribute_not_exists(<tipo>) OR <tipo> < :limite`. Si la condición falla, **429** con `application/problem+json` (`cupo-agotado`) y `Retry-After` hasta el día siguiente, **sin** llamar al caso de uso ni a la idempotencia.
 - Límites: **300 escrituras y 3.000 lecturas al día por persona**. Con uso normal (unos 20 movimientos al día) no se alcanzan nunca; un script con un token robado los agota en minutos y a partir de ahí solo recibe 429.
 - Es un **límite de uso**, no una proyección: se incrementa, como el cupo de fotos (`docs/modelo-datos.md`).
+- **Cupo de fotos (etapa 8, ADR 0024):** además del cupo general, 10 fotos de tickets por persona y día UTC (`RECEIPTQUOTA#`, en `finanzas-datos`, junto al ticket en la misma transacción). Da el mismo **429 `cupo-agotado`** con `Retry-After`. Con la concurrencia del procesador limitada a 2 (ADR 0025), acota lo que puede gastar Bedrock.
 - Código:
   - la lógica pura (clave de la ventana, límite, segundos hasta el cambio de día) va en `compartido/cupo.py`, con un puerto `Protocol`;
   - el adaptador DynamoDB va en `plataforma/cupo/infraestructura/` (`compartido/` no puede importar AWS);
@@ -82,7 +83,8 @@ Un monitor por servicio con un aviso por **email en resumen diario** (sin SNS), 
 - **Acción de Budgets** en `finanzas-presupuesto-mensual` (gratis, es el primer presupuesto con acciones):
   - al superar **10 $ reales**, aplica automáticamente la política `finanzas-cortar-app` (Deny de `dynamodb:*`, `events:PutEvents`, `s3:*`, `sqs:SendMessage` y `bedrock:*`) a los roles de las Lambdas;
   - es una red de seguridad de último recurso: llega con horas de retraso y no evita que se cobren las invocaciones, pero sí la mayor parte del coste por petición;
-  - el rol que asume Budgets solo puede `iam:AttachRolePolicy` y `iam:DetachRolePolicy` con la condición `iam:PolicyARN` igual a `finanzas-cortar-app` (si pudiera adjuntar cualquier política, sería una escalada de privilegios).
+  - el rol que asume Budgets solo puede `iam:AttachRolePolicy` y `iam:DetachRolePolicy` con la condición `iam:PolicyARN` igual a `finanzas-cortar-app` (si pudiera adjuntar cualquier política, sería una escalada de privilegios);
+  - **cada rol de Lambda nuevo se añade a la acción y a ese rol**: en la etapa 8, los 3 de tickets (18 en total). Sin ellos, el corte no pararía Bedrock.
 - Las alarmas avisan en minutos; el corte lo decide una persona con el script. Budgets solo actúa si nadie ha reaccionado.
 
 ### Lo medido tras aplicarlo (07/12/2026)

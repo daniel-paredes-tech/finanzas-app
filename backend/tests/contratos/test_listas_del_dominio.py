@@ -23,6 +23,8 @@ from contextos.recurrentes.dominio.naturaleza_gasto import (
     NaturalezaGasto as NaturalezaGastoRecurrentes,
 )
 from contextos.recurrentes.dominio.tipo import Tipo as TipoRecurrentes
+from contextos.tickets.dominio.categoria import CategoriaGasto as CategoriaTickets
+from contextos.tickets.dominio.metodo_pago import MetodoPagoDeTicket
 from contextos.transacciones.dominio.categoria import categorias_de
 from contextos.transacciones.dominio.metodo_pago import MetodoPago
 from contextos.transacciones.dominio.naturaleza_gasto import NaturalezaGasto
@@ -51,6 +53,9 @@ def enum_del_contrato(openapi: dict[str, Any], esquema: str) -> set[str]:
         ("Tipo", TipoRecurrentes),
         ("MetodoPago", MetodoPagoRecurrentes),
         ("NaturalezaGasto", NaturalezaGastoRecurrentes),
+        # Las copias de tickets (ADR 0024): las categorías de gasto y lo que dice un ticket.
+        ("CategoriaGasto", CategoriaTickets),
+        ("MetodoPagoDeTicket", MetodoPagoDeTicket),
     ],
 )
 def test_enums_iguales(openapi: dict[str, Any], esquema: str, lista: type[StrEnum]) -> None:

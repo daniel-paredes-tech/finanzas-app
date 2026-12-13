@@ -29,8 +29,8 @@ CAMPOS_OPCIONALES = frozenset({"naturalezaGasto", "etiquetas", "nota"})
 # Solo en el POST: el origen no se edita (ADR 0005).
 CAMPOS_DE_ORIGEN = frozenset({"origen", "origenId"})
 # Los orígenes que puede pedir el cliente. RECURRENTE e IMPORTACION solo los crea el sistema,
-# con el evento TransaccionSolicitada; TICKET llega en la etapa 8.
-ORIGENES_DE_LA_API = (Origen.MANUAL, Origen.PLANTILLA)
+# con el evento TransaccionSolicitada.
+ORIGENES_DE_LA_API = (Origen.MANUAL, Origen.PLANTILLA, Origen.TICKET)
 
 
 def fecha_de_ruta(texto: str) -> date:
@@ -83,7 +83,7 @@ def origen_de_cuerpo(cuerpo: Mapping[str, Any]) -> tuple[Origen, str | None]:
         return origen, None
     if not isinstance(origen_id, str) or not es_uuid_v4(origen_id):
         raise PeticionInvalida(
-            ("origenId", "Es obligatorio y debe ser el UUID v4 de la plantilla.")
+            ("origenId", "Es obligatorio y debe ser el UUID v4 de la plantilla o del ticket.")
         )
     return origen, origen_id
 

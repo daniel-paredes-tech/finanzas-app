@@ -11,6 +11,9 @@ import type { components } from "./esquema";
 import { crearConReintentos, datosOError, type OpcionesEscritura } from "./escrituras";
 import { conReintentosDeRed } from "./reintentos";
 
+// La subida a S3 es común con los tickets (subidaS3.ts); se reexporta para no romper a quien la usa.
+export { ErrorDeSubida, subirArchivo } from "./subidaS3";
+
 export type UrlDeSubida = components["schemas"]["UrlDeSubida"];
 export type Importacion = components["schemas"]["Importacion"];
 
@@ -37,31 +40,6 @@ export async function obtenerImportacion(cliente: ClienteApi, id: string): Promi
     cliente.GET("/v1/importaciones/{id}", { params: { path: { id } } }),
   );
   return datosOError(valor);
-}
-
-/** S3 rechazó la subida (p. ej. archivo demasiado grande o URL caducada). */
-export class ErrorDeSubida extends Error {
-  override name = "ErrorDeSubida";
-
-  constructor(readonly status: number) {
-    super(`S3 respondió ${String(status)} a la subida.`);
-  }
-}
-
-/**
- * Sube el archivo con la presigned POST: todos los campos tal cual y el archivo el último (S3
- * ignora lo que venga después de `file`). Sin cabecera Authorization: la firma va en los campos.
- */
-export async function subirArchivo(
-  subida: Pick<UrlDeSubida, "url" | "campos">,
-  archivo: Blob,
-  hacerFetch: typeof fetch = fetch,
-): Promise<void> {
-  const formulario = new FormData();
-  for (const [nombre, valor] of Object.entries(subida.campos)) formulario.append(nombre, valor);
-  formulario.append("file", archivo);
-  const respuesta = await hacerFetch(subida.url, { method: "POST", body: formulario });
-  if (!respuesta.ok) throw new ErrorDeSubida(respuesta.status);
 }
 
 export function terminada(importacion: Importacion): boolean {

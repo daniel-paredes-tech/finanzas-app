@@ -14,6 +14,7 @@ from contextos.transacciones.dominio.errores import (
     TransaccionYaExiste,
     VersionDistinta,
 )
+from contextos.transacciones.dominio.origen import Origen
 from contextos.transacciones.dominio.transaccion import Transaccion
 
 Clave = tuple[str, date, str]  # (usuario_id, fecha, id)
@@ -32,6 +33,12 @@ class RepositorioEnMemoria:
             if self.items[clave] == transaccion:
                 return  # reintento de una escritura ya aplicada, como el adaptador real
             raise TransaccionYaExiste()
+        # La de un ticket lleva la guarda TXID# (ADR 0024, revisión de la etapa 8, B1): otra fecha,
+        # o el mismo id tras mover o borrar el movimiento, también choca.
+        if transaccion.origen is Origen.TICKET:
+            if (usuario_id, transaccion.id) in self.guardas:
+                raise TransaccionYaExiste()
+            self.guardas.add((usuario_id, transaccion.id))
         self.items[clave] = transaccion
         self.escrituras += 1
 

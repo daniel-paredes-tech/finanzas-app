@@ -50,8 +50,9 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | presupuestos | `finanzas-alertas-presupuesto` | Evento | Avisar al superar un presupuesto: un email por categoría y mes, por el tema SNS `finanzas-avisos` con una *filter policy* por persona (ADR 0022; etapa 7) |
 | recurrentes | `finanzas-recurrentes-api` | HTTP | Definir recurrentes |
 | recurrentes | `finanzas-ejecutor-recurrentes` | Programado | Marcar el mes de los recurrentes del día; de cada marca sale `TransaccionSolicitada` (EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes`, 06:00 Europe/Madrid, ADR 0023; etapa 7) |
-| tickets | `finanzas-tickets-api` | HTTP | URL de subida, listar y confirmar tickets |
-| tickets | `finanzas-procesador-tickets` | S3 | Extraer datos de una foto con IA |
+| tickets | `finanzas-tickets-api` | HTTP | URL de subida, listar, consultar y descartar tickets. Confirmar no: lo hace el cliente con `POST /v1/transacciones` (ADR 0024; etapa 8) |
+| tickets | `finanzas-procesador-tickets` | S3 (por una cola SQS) | Extraer datos de una foto con IA. Como mucho 2 a la vez (`MaximumConcurrency` del mapeo de la cola, ADR 0025; etapa 8) |
+| tickets | `finanzas-tickets-eventos` | Evento | Pasar a `CONFIRMADO` el ticket de una `TransaccionRegistrada` con `origen = TICKET` (ADR 0024; etapa 8) |
 | importacion | `finanzas-importacion-api` | HTTP | URL de subida y estado de la importación |
 | importacion | `finanzas-procesador-importacion` | S3 | Convertir un CSV en solicitudes de transacción y su informe (ADR 0020) |
 | importacion | `finanzas-proyector-huellas-importacion` | Evento | Mantener las huellas para detectar posibles duplicadas (ADR 0020) |

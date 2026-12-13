@@ -41,7 +41,7 @@ class Transaccion:
     def __post_init__(self) -> None:
         errores = [
             *_errores_id(self.id, self.origen),
-            *_errores_origen_id(self.origen_id, self.origen),
+            *_errores_origen_id(self.origen_id, self.origen, self.id),
             *_errores_version(self.version),
             *_errores_instante(self.creado_en, "creado_en"),
             *_errores_instante(self.actualizado_en, "actualizado_en"),
@@ -92,7 +92,7 @@ class Transaccion:
 
 
 # Orígenes cuyo id genera el cliente (la API): siempre UUID v4.
-_ORIGENES_DEL_CLIENTE = frozenset({Origen.MANUAL, Origen.PLANTILLA})
+_ORIGENES_DEL_CLIENTE = frozenset({Origen.MANUAL, Origen.PLANTILLA, Origen.TICKET})
 
 
 def _errores_id(id_: object, origen: Origen) -> list[ErrorDeCampo]:
@@ -107,7 +107,7 @@ def _errores_id(id_: object, origen: Origen) -> list[ErrorDeCampo]:
     return []
 
 
-def _errores_origen_id(origen_id: object, origen: Origen) -> list[ErrorDeCampo]:
+def _errores_origen_id(origen_id: object, origen: Origen, id_: object) -> list[ErrorDeCampo]:
     if origen is Origen.MANUAL:
         if origen_id is not None:
             return [ErrorDeCampo("origen_id", "Una transacción manual no tiene origen.")]
@@ -116,6 +116,10 @@ def _errores_origen_id(origen_id: object, origen: Origen) -> list[ErrorDeCampo]:
         return [ErrorDeCampo("origen_id", "Es obligatorio si el origen no es MANUAL.")]
     if origen is Origen.PLANTILLA and not es_uuid_v4(origen_id):
         return [ErrorDeCampo("origen_id", "Debe ser el UUID v4 de la plantilla.")]
+    # ADR 0024: la transacción de un ticket lleva el id del ticket. Confirmarlo dos veces (dos
+    # dispositivos) choca con el mismo id y no duplica.
+    if origen is Origen.TICKET and origen_id != id_:
+        return [ErrorDeCampo("origen_id", "Debe ser el id del ticket, igual que el id.")]
     if not _ID_SEGURO.fullmatch(origen_id):
         return [ErrorDeCampo("origen_id", "Solo letras, números y guiones (de 1 a 128).")]
     return []
