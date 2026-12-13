@@ -63,6 +63,6 @@ La respuesta lleva `recurrentesPendientes` desde ya, con valor 0. En la etapa 7,
 - **Media con los meses vacíos a 0:** con 1 mes de historia, la media saldría dividida entre 3.
 
 ## Consecuencias
-- `/proyeccion` cuesta una `Query` de las copias del mes. Con el uso previsto, irrelevante. Sus datos dependen de que las copias estén bien: la reconciliación B1 pendiente (`docs/estado.md`) también los afecta.
+- `/proyeccion` cuesta una `Query` de las copias del mes. Con el uso previsto, irrelevante. Sus datos dependen de que las copias estén bien: si se pierden eventos, se corrigen con `scripts/reconciliar-informes.sh` (ADR 0017, punto 7).
 - Las dos rutas nuevas necesitan su entrada en `RouteSettings` (5 / 10). Sin ella, heredan el límite estricto de las escrituras (ADR 0019).
 - Se actualizan `docs/api.md` (las fórmulas definitivas) y el contrato.
