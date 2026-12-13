@@ -125,7 +125,10 @@ export function PantallaImportar({ cliente, hacerFetch = fetch, esperar = espera
         </p>
       )}
       {estado.tipo === "sigue" && (
-        <p role="status">Sigue procesándose. Vuelve a esta pantalla en unos minutos y mira la lista del mes.</p>
+        <p role="status">
+          Está tardando más de lo normal. Mira dentro de unos minutos la lista del mes; si no aparece, vuelve a subir el
+          archivo: lo que ya se haya importado no se duplica.
+        </p>
       )}
       {estado.tipo === "terminada" && <Informe importacion={estado.importacion} />}
     </section>

@@ -41,6 +41,7 @@ from compartido.peticion_http import (
     version_esperada,
 )
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
+from compartido.sin_cache import sin_cache
 from contextos.tickets.dominio.errores import (
     CupoDeFotosAgotado,
     TicketNoEncontrado,
@@ -94,13 +95,13 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     @app.get("/v1/tickets")
     def listar_tickets() -> Response[Any]:
         tickets, truncado = dependencias.listar.ejecutar(usuario_del_token())
-        return _json(200, lista_a_json(tickets, truncado))
+        return _json(200, lista_a_json(tickets, truncado, dependencias.reloj()))
 
     @app.get("/v1/tickets/<id_>")
     def obtener_ticket(id_: str) -> Response[Any]:
         usuario = usuario_del_token()
         ticket = dependencias.obtener.ejecutar(usuario, peticion.id_de_ruta(id_))
-        return _json(200, ticket_a_json(ticket), ETag=etag(ticket.version))
+        return _json(200, ticket_a_json(ticket, dependencias.reloj()), ETag=etag(ticket.version))
 
     @app.delete("/v1/tickets/<id_>")
     def eliminar_ticket(id_: str) -> Response[Any]:
@@ -195,4 +196,4 @@ def _app() -> APIGatewayHttpResolver:
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
-    return _app().resolve(event, context)
+    return sin_cache(_app().resolve(event, context))

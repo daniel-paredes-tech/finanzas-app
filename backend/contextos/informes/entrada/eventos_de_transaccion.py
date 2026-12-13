@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+from compartido.ids import es_sub
 from contextos.informes.aplicacion.cambio_de_transaccion import (
     CambioDeTransaccion,
     Eliminada,
@@ -45,7 +46,7 @@ def leer_cambio(evento: Mapping[str, Any]) -> tuple[str, CambioDeTransaccion]:
     if type(version) is not int or version not in VERSIONES_ACEPTADAS:
         raise EventoNoValido("Versión del evento no aceptada.")
     usuario = detalle.get("usuarioId")
-    if not isinstance(usuario, str) or not _ID_OPACO.fullmatch(usuario) or "#" in usuario:
+    if not isinstance(usuario, str) or not es_sub(usuario):
         raise EventoNoValido("usuarioId no válido.")
 
     match evento.get("detail-type"):

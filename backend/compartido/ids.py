@@ -39,3 +39,16 @@ def id_por_hash(*partes: str) -> str:
         raise ValueError("id_por_hash necesita al menos una parte.")
     texto = json.dumps(list(partes), ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+# El `sub` de Cognito: UUID en forma canónica (minúsculas y con guiones), sin exigir versión ni
+# variante: Cognito no promete un v4 (el de prueba-a empieza por 7d907754-d0c1-70df).
+SUB = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_SUB = re.compile(SUB)
+
+
+def es_sub(texto: object) -> bool:
+    """True si es un `sub` de Cognito. Los lectores de eventos y de claves de S3 lo exigen antes
+    de construir `USER#<sub>` o `<sub>/` (mantenimiento 01; revisión de seguridad de las etapas 6,
+    R3, y 8, R4): un valor raro no llega a la tabla ni a un prefijo de S3."""
+    return isinstance(texto, str) and _SUB.fullmatch(texto) is not None

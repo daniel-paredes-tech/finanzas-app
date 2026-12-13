@@ -7,6 +7,9 @@ info:
     API de finanzas-app. Este contrato se escribe **antes** que el código (CLAUDE.md, sección 6)
     y es lo único que comparten el frontend y el backend. Ver `docs/api.md`.
 
+    Todas las respuestas llevan `Cache-Control: no-store` (también los errores): llevan datos
+    financieros de la persona y ninguna caché debe guardarlas (mantenimiento 01).
+
     **Importes:** siempre en céntimos enteros (`importeCentimos`), nunca con decimales.
 
     **Concurrencia (bloqueo optimista, CLAUDE.md 3.4):** los `GET` de un recurso devuelven su
@@ -1959,7 +1962,17 @@ components:
             `PROCESANDO`: esperando la foto o leyéndola. `PENDIENTE`: leída, por revisar.
             `CONFIRMADO`: ya hay un movimiento con este ticket. `FALLIDO`: la foto no se pudo
             leer (no es un ticket, está borrosa o la IA falló); se puede eliminar y repetir.
+            Un ticket que sigue `PROCESANDO` 30 minutos después de crearse se devuelve como
+            `FALLIDO` con `motivo: PLAZO_AGOTADO` (mantenimiento 01): algo se perdió por el
+            camino. Si la lectura termina después, pasa a `PENDIENTE` como siempre.
           enum: [PROCESANDO, PENDIENTE, CONFIRMADO, FALLIDO]
+        motivo:
+          description: |
+            Solo en `FALLIDO` por plazo: `PLAZO_AGOTADO`. Si no, `null` o ausente.
+          oneOf:
+            - type: string
+              enum: [PLAZO_AGOTADO]
+            - type: "null"
         creadoEn:
           $ref: "#/components/schemas/Instante"
         version:

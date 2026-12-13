@@ -23,7 +23,10 @@ def url_a_json(id_importacion: str, url: UrlDeSubida) -> dict[str, Any]:
     }
 
 
-def importacion_a_json(importacion: Importacion) -> dict[str, Any]:
+def importacion_a_json(importacion: Importacion, ahora: datetime) -> dict[str, Any]:
+    """La importación **visible**: si se atascó, RECHAZADA por plazo (mantenimiento 01, B2;
+    la regla es del dominio)."""
+    importacion = importacion.visible_en(ahora)
     informe = importacion.informe
     return {
         "id": importacion.id,

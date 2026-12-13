@@ -57,6 +57,20 @@ describe("PantallaImportar", () => {
     expect(api.peticionesA("GET", /\/v1\/importaciones\//)).toHaveLength(3);
   });
 
+  it("si tarda demasiado, ofrece volver a subir el archivo sin miedo a duplicar", async () => {
+    // Mantenimiento 01 (B2): 500 filas tardan unos 2 s; a los 3 minutos algo va mal.
+    const api = new ApiFalsa();
+    api.consultasHastaTerminar = 1000;
+    preparar(api);
+
+    await importar();
+
+    const aviso = await screen.findByRole("status");
+    expect(aviso).toHaveTextContent(/tardando más de lo normal/);
+    expect(aviso).toHaveTextContent(/vuelve a subir el archivo/);
+    expect(aviso).toHaveTextContent(/no se duplica/);
+  });
+
   it("el informe dice lo nuevo, lo ya importado, las posibles duplicadas y los errores", async () => {
     const api = new ApiFalsa();
     api.informeTrasSubir = {

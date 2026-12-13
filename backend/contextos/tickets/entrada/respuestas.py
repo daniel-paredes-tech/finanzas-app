@@ -25,19 +25,23 @@ def url_a_json(id_ticket: str, url: UrlDeSubida) -> dict[str, Any]:
     }
 
 
-def ticket_a_json(ticket: Ticket) -> dict[str, Any]:
+def ticket_a_json(ticket: Ticket, ahora: datetime) -> dict[str, Any]:
+    """Con el estado **visible**: un ticket atascado en PROCESANDO se ve FALLIDO por plazo
+    (mantenimiento 01, B2; la regla es del dominio)."""
     datos = ticket.datos_extraidos
+    visible = ticket.estado_visible(ahora)
     return {
         "id": ticket.id,
-        "estado": ticket.estado.value,
+        "estado": visible.estado.value,
+        "motivo": None if visible.motivo is None else visible.motivo.value,
         "creadoEn": _instante(ticket.creado_en),
         "version": ticket.version,
         "datosExtraidos": None if datos is None else _datos_a_json(datos),
     }
 
 
-def lista_a_json(tickets: list[Ticket], truncado: bool) -> dict[str, Any]:
-    return {"tickets": [ticket_a_json(t) for t in tickets], "truncado": truncado}
+def lista_a_json(tickets: list[Ticket], truncado: bool, ahora: datetime) -> dict[str, Any]:
+    return {"tickets": [ticket_a_json(t, ahora) for t in tickets], "truncado": truncado}
 
 
 def _datos_a_json(datos: DatosExtraidos) -> dict[str, Any]:

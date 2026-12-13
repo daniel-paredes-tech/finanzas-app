@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 
-from compartido.ids import es_uuid_v4
+from compartido.ids import SUB, es_uuid_v4
 
-_CLAVE = re.compile(r"([!-~]{1,128})/([0-9a-f-]{36})\.jpg")
+_CLAVE = re.compile(rf"({SUB})/([0-9a-f-]{{36}})\.jpg")
 
 
 def clave_de_la_foto(usuario_id: str, id_ticket: str) -> str:

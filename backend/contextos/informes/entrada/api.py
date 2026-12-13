@@ -25,6 +25,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from compartido.identidad import NoAutenticado, usuario_de_claims
 from compartido.peticion_http import PeticionInvalida
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
+from compartido.sin_cache import sin_cache
 from contextos.informes.entrada import peticion
 from contextos.informes.entrada.dependencias import (
     Consultas,
@@ -145,4 +146,4 @@ def _app() -> APIGatewayHttpResolver:
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
-    return _app().resolve(event, context)
+    return sin_cache(_app().resolve(event, context))

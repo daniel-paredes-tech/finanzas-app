@@ -47,6 +47,17 @@ def test_una_foto_legible_deja_el_ticket_pendiente_con_los_datos() -> None:
     assert caso.ticket.datos_extraidos == datos_leidos()
 
 
+def test_la_foto_se_borra_en_cuanto_se_ha_leido() -> None:
+    """Nadie la vuelve a usar (sin vista previa, ADR 0024): no se guarda 30 días (revisión de
+    seguridad de la etapa 8, R2; mantenimiento 01)."""
+    caso = Caso()
+
+    caso.procesar.ejecutar(USUARIO, ID)
+
+    assert caso.almacen.borradas == [CLAVE]
+    assert CLAVE not in caso.almacen.fotos
+
+
 def test_a_la_ia_solo_le_llega_la_imagen() -> None:
     caso = Caso()
 
@@ -83,6 +94,7 @@ def test_si_no_se_puede_leer_queda_fallido(extractor: ExtractorFalso) -> None:
 
     assert caso.ticket is not None
     assert (caso.ticket.estado, caso.ticket.datos_extraidos) == (Estado.FALLIDO, None)
+    assert caso.almacen.borradas == [CLAVE]  # fallida también: se rellena a mano
 
 
 def test_una_foto_demasiado_grande_queda_fallida_sin_llamar_a_la_ia() -> None:
@@ -102,6 +114,7 @@ def test_un_fallo_pasajero_de_la_ia_se_propaga_para_reintentar() -> None:
         caso.procesar.ejecutar(USUARIO, ID)
 
     assert caso.ticket == Ticket.crear(ID, INICIO)
+    assert caso.almacen.borradas == []  # la cola reintentará: la foto tiene que seguir
 
 
 def test_un_evento_repetido_no_vuelve_a_llamar_a_la_ia() -> None:
@@ -111,6 +124,18 @@ def test_un_evento_repetido_no_vuelve_a_llamar_a_la_ia() -> None:
     assert caso.procesar.ejecutar(USUARIO, ID) is False
 
     assert len(caso.extractor.recibidas) == 1
+
+
+def test_si_ya_se_relleno_a_mano_la_foto_se_borra_sin_leerla() -> None:
+    """La persona rellenó a mano un ticket que tardaba (mantenimiento 01, B2) y lo confirmó
+    antes de que llegara la foto al procesador: no se lee, pero tampoco se guarda 30 días."""
+    caso = Caso()
+    caso.repo.items[(USUARIO, ID)] = Ticket.crear(ID, INICIO).confirmar(INICIO)
+
+    assert caso.procesar.ejecutar(USUARIO, ID) is False
+
+    assert caso.extractor.recibidas == []
+    assert caso.almacen.borradas == [CLAVE]
 
 
 def test_una_foto_sin_ticket_se_borra() -> None:
@@ -142,6 +167,7 @@ def test_si_se_confirma_mientras_la_ia_lee_gana_la_confirmacion() -> None:
     assert caso.procesar.ejecutar(USUARIO, ID) is False
 
     assert caso.ticket == confirmado
+    assert caso.almacen.borradas == [CLAVE]  # el ticket ya no la necesita
 
 
 def test_si_se_elimina_mientras_la_ia_lee_no_lo_resucita() -> None:

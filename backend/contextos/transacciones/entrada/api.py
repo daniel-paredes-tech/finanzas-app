@@ -45,6 +45,7 @@ from compartido.peticion_http import (
     version_esperada,
 )
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
+from compartido.sin_cache import sin_cache
 from contextos.transacciones.dominio.errores import (
     TransaccionInvalida,
     TransaccionNoEncontrada,
@@ -289,4 +290,4 @@ def _app() -> APIGatewayHttpResolver:
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
-    return _app().resolve(event, context)
+    return sin_cache(_app().resolve(event, context))

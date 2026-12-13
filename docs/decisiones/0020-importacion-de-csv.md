@@ -100,3 +100,7 @@ Estados de una importación (`IMPORT#<id>`): `ESPERANDO_ARCHIVO` → `PROCESANDO
 - Importar 500 filas tarda unos 2 minutos: la web muestra el progreso del informe.
 - Las guardas `TXID#` no caducan: una por transacción pedida (unos 100 bytes cada una) y se borran con el resto del usuario (etapa 9).
 - Se actualizan `docs/producto.md` (privacidad: el concepto en la cola de fallidos), `docs/modelo-datos.md`, `docs/eventos.md`, `docs/arquitectura.md` y `docs/api.md`.
+
+## Mantenimiento 01 (13/12/2026)
+- **Plazo de procesado (B2; revisión de arquitectura de la etapa 6, R4).** Una importación que sigue `ESPERANDO_ARCHIVO` o `PROCESANDO` 90 minutos después de crearse (la hora de reintentos del evento de S3 + el procesado + margen) se **muestra** `RECHAZADA`, con un `motivoRechazo` que invita a volver a subir el archivo (`Importacion.visible_en`, en el dominio; lo aplica la representación de la API). No se escribe nada: si el procesador termina después, gana el estado real. Volver a subirlo no duplica nada (ids por hash).
+- **En la web**, si a los 3 minutos no ha terminado, el aviso dice que está tardando más de lo normal y que se puede volver a subir sin duplicar.

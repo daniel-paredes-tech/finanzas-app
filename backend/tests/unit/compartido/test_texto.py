@@ -38,3 +38,17 @@ def test_los_emojis_compuestos_siguen_valiendo_en_un_nombre() -> None:
     assert not tiene_caracteres_prohibidos(
         "Compra \U0001f468\u200d\U0001f469\u200d\U0001f467", multilinea=False
     )
+
+
+@pytest.mark.parametrize("caracter", ["\x80", "\x85", "\x9b", "\x9f"])
+@pytest.mark.parametrize("multilinea", [True, False])
+def test_los_caracteres_de_control_c1_estan_prohibidos(caracter: str, multilinea: bool) -> None:
+    """U+0080 a U+009F (mantenimiento 01; revisión de seguridad de la etapa 8, R3): son de
+    control, invisibles, y U+009B (CSI) inicia secuencias de escape en algunos terminales."""
+    assert tiene_caracteres_prohibidos(f"Café{caracter}", multilinea=multilinea) is True
+
+
+@pytest.mark.parametrize("multilinea", [True, False])
+def test_las_letras_justo_despues_de_c1_valen(multilinea: bool) -> None:
+    """U+00A0 en adelante (á, é, ñ, ü, €...) son texto normal."""
+    assert tiene_caracteres_prohibidos("Año: café, pingüino, 3 €", multilinea=multilinea) is False

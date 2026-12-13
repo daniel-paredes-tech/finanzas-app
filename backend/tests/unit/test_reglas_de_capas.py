@@ -188,3 +188,17 @@ def test_compartido_no_depende_de_contextos_ni_de_plataforma() -> None:
     ]
 
     assert infracciones == []
+
+
+def test_toda_api_responde_sin_cache() -> None:
+    """Mantenimiento 01: cada handler de API envuelve su respuesta con `sin_cache` (también los
+    errores, las respuestas repetidas por idempotencia y el 429 del cupo, que salen de
+    `resolve`). Una API nueva que lo olvide hace fallar este test."""
+    apis = sorted(CONTEXTOS.glob("*/entrada/api.py"))
+    assert len(apis) >= 7
+    sin_envolver = [
+        str(api.relative_to(CONTEXTOS))
+        for api in apis
+        if "return sin_cache(_app().resolve(event, context))" not in api.read_text(encoding="utf-8")
+    ]
+    assert sin_envolver == []

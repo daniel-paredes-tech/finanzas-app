@@ -24,6 +24,7 @@ from contextos.tickets.aplicacion.marcar_confirmado import MarcarConfirmado
 from contextos.tickets.aplicacion.obtener_ticket import ObtenerTicket
 from contextos.tickets.aplicacion.pedir_url_de_subida import PedirUrlDeSubida
 from contextos.tickets.aplicacion.procesar_foto import ProcesarFoto
+from contextos.tickets.aplicacion.reloj import Reloj
 from contextos.tickets.infraestructura.almacen_s3 import AlmacenS3
 from contextos.tickets.infraestructura.extractor_bedrock import ExtractorBedrock
 from contextos.tickets.infraestructura.reloj_sistema import ahora_utc
@@ -51,6 +52,8 @@ class Dependencias:
     persistencia_idempotencia: DynamoDBPersistenceLayer
     config_idempotencia: IdempotencyConfig
     cupo: Cupo  # ADR 0019
+    # La hora para el estado que se muestra (mantenimiento 01, B2: el plazo de procesado).
+    reloj: Reloj = ahora_utc
 
     @classmethod
     def desde_entorno(cls) -> Dependencias:

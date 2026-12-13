@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Etapa actual:** 10, Terraform y réplica (**pendiente de empezar** con `/empezar-etapa`)
-- **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, rama `etapa/09-resumen-ia-y-borrado`; PR pendiente de crear y fusionar por el usuario)
+- **Etapa actual:** ninguna. **Bloque de mantenimiento 01** en curso (rama `mantenimiento/01-pendientes`, plan en "Mantenimiento 01"). La etapa 10 (Terraform y réplica) queda **aparcada** por decisión del usuario (13/12/2026): no proponerla hasta que lo pida.
+- **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
@@ -158,6 +158,15 @@
 - **Revisores:** arquitectura, **B1** (el borrado terminaba antes de que llegaran los reintentos), corregido con la verificación final, el aviso de colas de trabajo y la repetición de la simulación; aplicadas también sus R1 a R7. Seguridad sin bloqueantes: aplicadas R1, R4, R5, R9 y parte de R2; R3, R6 y el resto de R2 aceptados en los ADR; R7 descartada (X-Ray no guarda `ExclusiveStartKey`). **Sin segunda pasada de los revisores** tras las correcciones (decisión del usuario).
 - **Decisiones del usuario:** D1 a D6 del plan; no recuperar los días perdidos de recurrentes; cerrar sin repetir las pruebas.
 
+## Mantenimiento 01: plan aprobado (13/12/2026)
+- [x] **A1** Redesplegar `finanzas-publicador-eventos` con el código actual (`JAJntJBw…`).
+- [x] **A2** Alarma `finanzas-scheduler-errores` (`TargetErrorCount`) en lugar de `finanzas-contador-usos-plantillas-fallidos`.
+- [ ] **A3** Probar `apagar-app.sh` / `encender-app.sh` (lo ejecuta el usuario).
+- [x] **A4** Limpiar este archivo.
+- [x] **B1** Privacidad y validación (desplegado en las 20 Lambdas): borrar la foto del ticket en cuanto la IA la ha leído; `Cache-Control: no-store` en las respuestas con datos personales; caracteres de control C1 en `compartido/texto.py`; `sub` con forma de UUID en los lectores de eventos y de S3.
+- [x] **B2** (desplegado: 7 Lambdas y la web) Importaciones y tickets atascados en `PROCESANDO`: un plazo (`procesandoDesde`) tras el que la web los muestra como fallidos y se pueden descartar o reintentar.
+- Después: B3 (reconciliación de informes) y B4 (etiquetas en recurrentes), en otro bloque.
+
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
 - Budgets avisa pero no limita. Con créditos hay que medir el gasto **bruto** (`IncludeCredit=false`) o la alerta no salta nunca.
@@ -261,12 +270,12 @@
 
 ## Pendiente
 - **Etapa 10, permisos por atributo (revisión de seguridad de la etapa 9, R2):** `LeadingKeys USER#*` no limita la SK: un fallo de código de cualquier rol con acceso a `finanzas-datos` podría leer o tocar otros ítems de la persona. Valorar para **todos** los roles condiciones `dynamodb:Attributes` / `dynamodb:Select = SPECIFIC_ATTRIBUTES` al codificar en Terraform (en resumen-ia ya hay defensas en el código, ADR 0026).
-- **Publicador desplegado con código antiguo (visto en la etapa 9):** `finanzas-publicador-eventos` tiene `xkb0upE+…`; el zip de hoy da `JAJntJBw…`. Difieren 7 archivos de `recurrentes` (correcciones de la etapa 7) y `transacciones` (validación de `TICKET` en la API, etapa 8) que el publicador no ejecuta: las E2E de las etapas 7 y 8 pasaron con él. Redesplegarlo (`update-function-code`, con confirmación) antes de la etapa 10, para que lo desplegado coincida con el repositorio. Desde la etapa 9 el zip de plataforma excluye `plataforma/borrado`.
-- **Alarma del Scheduler (etapa 9):** una alarma sobre `InvocationDroppedCount` y `TargetErrorCount` de `AWS/Scheduler` habría detectado el primer día que los recurrentes no se ejecutaban (09/12 a 13/12, ver ADR 0023). Hay 10 alarmas (las gratuitas): decidir cuál se cambia por esta.
+- ~~**Publicador desplegado con código antiguo (visto en la etapa 9):** `finanzas-publicador-eventos` tiene `xkb0upE+…`; el zip de hoy da `JAJntJBw…`. Difieren 7 archivos de `recurrentes` (correcciones de la etapa 7) y `transacciones` (validación de `TICKET` en la API, etapa 8) que el publicador no ejecuta: las E2E de las etapas 7 y 8 pasaron con él. Redesplegarlo (`update-function-code`, con confirmación) antes de la etapa 10, para que lo desplegado coincida con el repositorio. Desde la etapa 9 el zip de plataforma excluye `plataforma/borrado`.~~ **Hecho en el mantenimiento 01 (A1).**
+- ~~**Alarma del Scheduler (etapa 9):** una alarma sobre `InvocationDroppedCount` y `TargetErrorCount` de `AWS/Scheduler` habría detectado el primer día que los recurrentes no se ejecutaban (09/12 a 13/12, ver ADR 0023). Hay 10 alarmas (las gratuitas): decidir cuál se cambia por esta.~~ **Hecho en el mantenimiento 01 (A2).**
 - **Revisión del cierre de la etapa 8 (recomendaciones no bloqueantes, para más adelante):**
-  - **Seg R2:** borrar la foto en cuanto la IA la ha leído (nadie la vuelve a usar); hoy se queda 30 días. Actualizar `producto.md` y el ADR 0024 si se hace.
-  - **Seg R3:** `compartido/texto.py` no bloquea los caracteres de control C1 (`\x80-\x9f`, salvo `\x85`) en textos de una línea. Afecta al comercio leído por la IA y a nombres y notas. Ampliar el rango y añadir un test.
-  - **Seg R4:** `leer_clave` y el consumidor de eventos de tickets: exigir que el usuario tenga forma de UUID, como `identidad.py`.
+  - ~~**Seg R2:** borrar la foto en cuanto la IA la ha leído (nadie la vuelve a usar); hoy se queda 30 días. Actualizar `producto.md` y el ADR 0024 si se hace.~~ **Hecho en el mantenimiento 01 (B1).**
+  - ~~**Seg R3:** `compartido/texto.py` no bloquea los caracteres de control C1 (`\x80-\x9f`, salvo `\x85`) en textos de una línea. Afecta al comercio leído por la IA y a nombres y notas. Ampliar el rango y añadir un test.~~ **Hecho en el mantenimiento 01 (B1).**
+  - ~~**Seg R4:** `leer_clave` y el consumidor de eventos de tickets: exigir que el usuario tenga forma de UUID, como `identidad.py`.~~ **Hecho en el mantenimiento 01 (B1)**, en los 7 lectores de eventos y las 2 claves de S3 (`compartido.ids.es_sub`).
   - **Arch R1:** `crear_con_cupo` da 409 `conflicto` si el `TransactionConflict` es del cupo (dos fotos distintas a la vez): distinguir la posición y reintentar.
   - **Arch R2:** firmar la URL antes de crear el ticket (si la firma fallara, el reintento daría 409 sin URL).
   - **Arch R3:** el contador `RECEIPTQUOTA#` (como `IMPORTCUPO#`) no lleva `schemaVersion` ni fechas: añadirlos o documentar la excepción de los contadores en `modelo-datos.md`.
@@ -275,7 +284,7 @@
   - **Arch R6:** guardar el `correlationId` de la petición en `RECEIPT#` y usarlo en el procesador; unificar si se registra el id del ticket.
   - **Arch R9:** filtrar de la lista los tickets ya caducados (`expira_en <= ahora`).
   - **Arch R10:** tests de `29/02` (bisiesto y no) y del límite de un año con un 29 de febrero de por medio.
-  - **Arch R11 / ADR 0024:** un ticket en `PROCESANDO` sin salida (foto que no llegó o mensaje en fallidos): un plazo (`procesandoDesde`) tras el que la web deje descartarlo.
+  - ~~**Arch R11 / ADR 0024:** un ticket en `PROCESANDO` sin salida (foto que no llegó o mensaje en fallidos): un plazo (`procesandoDesde`) tras el que la web deje descartarlo.~~ **Hecho en el mantenimiento 01 (B2)**: plazo de 30 min calculado al leer y, en la web, rellenar a mano a los 20 s (ADR 0024).
   - **Segunda revisión de arquitectura (B1 resuelto):** test de que `PLANTILLA` no deja guarda (aplicado, junto con el de `TICKET`); la transacción de la prueba real desde el móvil del 10/12/2026 se creó antes de la corrección y **no tiene guarda `TXID#`** (su ticket ya está `CONFIRMADO`: riesgo nulo; si se quiere, escribir su guarda a mano).
   - **(Lo edita el usuario)** CLAUDE.md, sección 4 "Coste": "concurrencia reservada 2" → `MaximumConcurrency = 2` en el mapeo de la cola (ADR 0025).
   - **Probar `apagar-app.sh` / `encender-app.sh`** con la cola de fotos (lo ejecuta el usuario).
@@ -285,7 +294,7 @@
   - Si caduca una invitación (3 días): `admin-create-user --message-action RESEND`.
 - **CSP (revisión de seguridad de la etapa 4, R2):** añadir `trusted-types 'none'` a la política de cabeceras, tras comprobar en Safari y Chrome que ni React ni Amplify crean ninguna política de Trusted Types. Si Amplify crea una, `trusted-types <nombre>`.
 - **Frontend (revisión de seguridad de la etapa 4):** `esErrorDeRed` toma cualquier `TypeError` por un fallo de red; un fallo de programación de ese tipo acabaría en reintentos (inocuos, con la misma clave, pero esconden el error). Marcar los errores que salen de `fetch`.
-- **API (etapa 5, C3):** ninguna ruta envía `Cache-Control`. Valorar `Cache-Control: no-store` en todas las respuestas con datos de la persona (transacciones, plantillas, informes), para que no queden en la caché del navegador ni de un proxy.
+- ~~**API (etapa 5, C3):** ninguna ruta envía `Cache-Control`. Valorar `Cache-Control: no-store` en todas las respuestas con datos de la persona (transacciones, plantillas, informes), para que no queden en la caché del navegador ni de un proxy.~~ **Hecho en el mantenimiento 01 (B1)**: `compartido/sin_cache.py` en las 7 APIs.
 - **CORS (R4 de seguridad):** valorar quitar `http://localhost:5173` de `AllowOrigins` cuando no se desarrolle (riesgo aceptado en el ADR 0014).
 - **Cada servicio de AWS nuevo:** añadir su `mypy_boto3_<servicio>` a `banned-api`, con los imports dentro de `if TYPE_CHECKING:`.
 - **De la etapa 5 (abiertos):**
@@ -296,8 +305,8 @@
 - **Antes de la primera migración que reescriba datos:** ~~comprobar la cuenta esperada y pedir `[s/N]` (R1)~~ hecho en la etapa 5 (C4); exigir una copia (`create-backup`) en las migraciones que reescriben, p. ej. `REESCRIBE_DATOS = True` + `--copia <arn>` (seguridad, R2); ~~que sus errores no incluyan ítems, importes ni `sub`; una migración no hace nada al importarse~~ (hecho en C4).
 - ~~**Antes de la etapa 6 (importación):**~~ resuelto con la guarda `TXID#` (ADR 0020, E7). IDs deterministas reutilizados tras un borrado: informes ocultaría la transacción recreada durante 30 días (ADR 0017, "Limitación conocida"). Decidir una clave de orden que no se reinicie.
 - **Concurrencia de Lambda** (para la etapa 8, **decidido: D1**, `MaximumConcurrency` en lugar de reservar; lo demás sigue abierto): la cuenta tiene **10** de concurrencia de Lambda y Lambda exige dejar siempre 10 sin reservar, así que hoy **no se puede reservar concurrencia** (CLAUDE.md pide 2 en las Lambdas de Bedrock). Pedir el aumento en Service Quotas (`L-B99A9384`, gratis) o decidir otra protección de coste (comprobado el 2026-12-03 con `get-account-settings`). **Etapa 6:** la importación de 500 filas frenó hasta 7 invocaciones asíncronas (reintentadas sin pérdidas) y la limpieza masiva de la prueba, cientos: con más concurrencia desaparecería el riesgo de 503 en la API durante una importación.
-- **Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".
-- **Etapa 9 (revisión de seguridad de la etapa 7, R4):** `borrar-usuario.sh` debe dar de baja la suscripción de la persona al tema `finanzas-avisos` (su email vive ahí, no en DynamoDB).
+- ~~**Etapa 9:** `borrar-usuario.sh` no puede borrar los registros de `finanzas-idempotencia` (su clave es un hash, no se buscan por usuario). Caducan solos en 24 h más el retraso del TTL; ya está explicado en `docs/producto.md`, "Privacidad".~~ **Resuelto en la etapa 9** (el borrado lo recuerda; ADR 0027).
+- ~~**Etapa 9 (revisión de seguridad de la etapa 7, R4):** `borrar-usuario.sh` debe dar de baja la suscripción de la persona al tema `finanzas-avisos` (su email vive ahí, no en DynamoDB).~~ **Hecho en la etapa 9** (ADR 0027).
 - **Cuando convenga:** un test que falle si el `Logger` se crea con `log_event=True` o el `Tracer` con `capture_response=True` (seguridad, R9; la prohibición ya está en el ADR 0008); test de la paginación del registro de migraciones; capturar en `__main__.py` los errores de AWS y de upcasters (incluida la llamada a STS) con un mensaje claro; renombrar `CadenaDeUpcasters.actualizar` a `a_version_actual`.
 - **Revisión de la etapa 3 (cuando convenga):** `"authorizerError":"$context.authorizer.error"` en el formato de los logs de acceso (sin claims); regla TID251 que impida importar `compartido.identidad` desde `dominio/` y `aplicacion/`; **(lo edita el usuario)** añadir `identidad`, `mes`, `etag` y `enteros` a la lista de `compartido/` de CLAUDE.md, sección 5.
 - **Recurrentes (ADR 0023), para más adelante:** etiquetas en los recurrentes (copiar la normalización de etiquetas o moverla a `compartido/`); "recurrentes pendientes" en la proyección de informes (D4: hacen falta eventos de recurrentes y una copia en informes); la limitación de cambiar `diaDelMes` a un día ya pasado de un mes sin generar (se recupera con `{"hoy": ...}`).
@@ -312,16 +321,16 @@
   - **B1 (resuelto documentándolo):** el relleno (migración 0002) no recupera borrados ni etiquetas quitadas que se pierdan. **Reconciliación pendiente** (una migración 0003 o un script): por usuario y mes, lápida en cada `INFTX#` viva sin `TX#` y en cada `TAG#` que no esté en las etiquetas actuales de su `TX#`, con `versionTx` y `<=`, y recálculo del mes. Hacerla antes de depender de informes para algo que importe, o en cuanto la cola `finanzas-publicador-fallidos` reciba un mensaje.
   - **R2 (opcional):** mover `leer_cambio` de `informes/entrada/` a `informes/aplicacion/` (lo usa también la migración 0002).
 - **Revisión de seguridad de la etapa 5:**
-  - **Etapa 9:** `borrar-usuario.sh` debe tener en cuenta las colas de fallidos de los proyectores (excepción en `producto.md`, "Privacidad"): como mínimo, avisar si no están vacías; con datos solo de prueba, `purge-queue`.
+  - ~~**Etapa 9:** `borrar-usuario.sh` debe tener en cuenta las colas de fallidos de los proyectores (excepción en `producto.md`, "Privacidad"): como mínimo, avisar si no están vacías; con datos solo de prueba, `purge-queue`.~~ **Hecho en la etapa 9** (avisa de las colas con mensajes, ADR 0027).
   - **M4:** sin concurrencia reservada, una ráfaga de eventos (una importación CSV en la etapa 6 o 7) podría dejar sin capacidad a las APIs (429). Reservar 1 o 2 a cada proyector cuando la cuenta lo permita (ver "Antes de la etapa 8").
   - **M5:** la limpieza E2E de informes espera 15 s fijos: si un evento llegara más tarde, quedaría un ítem de prueba (el script imprime el recuento). Valorar una segunda espera y un error si quedan.
 - **Revisión de la etapa 6 (recomendaciones no bloqueantes, para más adelante):**
   - **Arch R2:** nombres de atributos poco uniformes entre contextos (`creadaEn`/`creadoEn`, `actualizadaEn`/`actualizadoEn`). Unificarlos solo con una migración y subiendo `schemaVersion`, no a mano.
   - **Arch R3:** `IMPORT#` no lleva `version` (bloqueo optimista). Hoy no hace falta (solo cambia por transiciones condicionales de estado); añadirla si alguna vez se edita.
-  - **Arch R4:** una importación que se quede en `PROCESANDO` (la Lambda muere y los reintentos se agotan) no tiene salida: valorar un "plazo" (`procesandoDesde`) tras el que la web la muestre como fallida y se pueda reintentar.
+  - ~~**Arch R4:** una importación que se quede en `PROCESANDO` (la Lambda muere y los reintentos se agotan) no tiene salida: valorar un "plazo" (`procesandoDesde`) tras el que la web la muestre como fallida y se pueda reintentar.~~ **Hecho en el mantenimiento 01 (B2)**: plazo de 90 min calculado al leer (ADR 0020).
   - **Arch R6:** si se pierde la respuesta de `POST /v1/importaciones/url-subida`, el reintento con otra `Idempotency-Key` da 409 (`ImportacionYaExiste`) y gasta otro cupo con otro id. Valorar devolver la URL de nuevo si la importación sigue esperando el archivo.
   - **Arch R7:** más tests de cambio de fecha en los consumidores de eventos (huellas y usos). La solicitud repetida tras mover ya está cubierta (A-B1).
-  - **Sec R3:** validar que el `sub` de la PK es un UUID en los lectores de eventos y de S3 (hoy se confía en que viene de nuestra propia clave o del token).
+  - ~~**Sec R3:** validar que el `sub` de la PK es un UUID en los lectores de eventos y de S3 (hoy se confía en que viene de nuestra propia clave o del token).~~ **Hecho en el mantenimiento 01 (B1).**
   - **Sec R4:** el informe de una importación con muchos errores y posibles duplicadas podría acercarse a los 400 KB de un ítem de DynamoDB. Acotar la lista (p. ej. las 100 primeras y un total).
   - **Sec R6:** el CORS del bucket de importaciones admite `http://localhost:5173`, como la API (riesgo aceptado del ADR 0014). Quitarlo cuando no se desarrolle.
   - **Sec R7:** añadir `aws:SourceArn` (la acción de Budgets) a la confianza del rol `finanzas-budgets-accion`, si Budgets lo envía (comprobarlo en la documentación).

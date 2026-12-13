@@ -38,6 +38,7 @@ from compartido.peticion_http import (
     cuerpo_json,
 )
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
+from compartido.sin_cache import sin_cache
 from contextos.importacion.dominio.errores import (
     ImportacionNoEncontrada,
     ImportacionYaExiste,
@@ -90,7 +91,7 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
     def obtener_importacion(id_: str) -> Response[Any]:
         usuario = usuario_del_token()
         importacion = dependencias.obtener.ejecutar(usuario, peticion.id_de_ruta(id_))
-        return _json(200, importacion_a_json(importacion))
+        return _json(200, importacion_a_json(importacion, dependencias.reloj()))
 
     # Registrados llamando a exception_handler(...)(función): ver plantillas/entrada/api.py.
     def peticion_invalida(error: PeticionInvalida) -> Response[Any]:
@@ -160,4 +161,4 @@ def _app() -> APIGatewayHttpResolver:
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
-    return _app().resolve(event, context)
+    return sin_cache(_app().resolve(event, context))

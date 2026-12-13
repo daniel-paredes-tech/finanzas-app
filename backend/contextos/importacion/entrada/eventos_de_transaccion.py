@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+from compartido.ids import es_sub
 from contextos.importacion.aplicacion.cambio_de_transaccion import (
     CambioDeHuella,
     HuellaEliminada,
@@ -25,7 +26,6 @@ from contextos.importacion.dominio.huella import Huella
 
 FUENTE = "finanzas.transacciones"
 VERSIONES_ACEPTADAS = frozenset({1})
-_ID_OPACO = re.compile(r"[!-~]{1,128}")
 _FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -43,7 +43,7 @@ def leer_cambio(evento: Mapping[str, Any]) -> tuple[str, CambioDeHuella] | None:
     if type(version) is not int or version not in VERSIONES_ACEPTADAS:
         raise EventoNoValido("Versión del evento no aceptada.")
     usuario = detalle.get("usuarioId")
-    if not isinstance(usuario, str) or not _ID_OPACO.fullmatch(usuario) or "#" in usuario:
+    if not isinstance(usuario, str) or not es_sub(usuario):
         raise EventoNoValido("usuarioId no válido.")
 
     match evento.get("detail-type"):

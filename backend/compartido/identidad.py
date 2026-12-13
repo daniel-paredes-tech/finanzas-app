@@ -13,14 +13,10 @@ la Lambda. Aquí va la defensa en profundidad:
 No depende de AWS: recibe los claims como un diccionario.
 """
 
-import re
 from collections.abc import Mapping
 from typing import Any, Literal
 
-# UUID en forma canónica (minúsculas y con guiones), sin exigir versión ni variante:
-# Cognito no promete un UUID v4 en el sub, y exigirlo dejaría fuera a usuarios legítimos.
-_FORMA_DE_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-
+from compartido.ids import es_sub
 
 # Por qué se rechaza. Va a los logs (CLAUDE.md 3.6); el valor del claim, nunca.
 Motivo = Literal["sin-claims", "token-use", "sub"]
@@ -42,6 +38,6 @@ def usuario_de_claims(claims: Mapping[str, Any] | None) -> str:
         raise NoAutenticado("token-use")
     sub = claims.get("sub")
     # fullmatch (y no `$`) para no aceptar un salto de línea al final.
-    if not isinstance(sub, str) or _FORMA_DE_UUID.fullmatch(sub) is None:
+    if not isinstance(sub, str) or not es_sub(sub):
         raise NoAutenticado("sub")
     return sub

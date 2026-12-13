@@ -26,6 +26,12 @@ TAMANO_MAXIMO_BYTES = 2 * 1024 * 1024  # 2 MB: una foto comprimida en el navegad
 DIAS_DE_VIDA = 30  # el ítem caduca a la vez que la foto (ciclo de vida del bucket)
 
 
+# Mantenimiento 01 (B2): un ticket que sigue PROCESANDO más de esto se muestra FALLIDO. Cubre lo
+# más que puede tardar de verdad: 5 min de validez de la URL de subida + 3 entregas de 6 min de
+# la cola `finanzas-tickets-subidos` + margen.
+PLAZO_DE_PROCESADO = timedelta(minutes=30)
+
+
 class Estado(StrEnum):
     PROCESANDO = "PROCESANDO"
     PENDIENTE = "PENDIENTE"
@@ -41,6 +47,18 @@ class Estado(StrEnum):
 # Solo PENDIENTE lleva datos siempre; CONFIRMADO, los que tuviera al confirmarse.
 _CON_DATOS = frozenset({Estado.PENDIENTE})
 _SIN_DATOS = frozenset({Estado.PROCESANDO, Estado.FALLIDO})
+
+
+class MotivoDeFallo(StrEnum):
+    PLAZO_AGOTADO = "PLAZO_AGOTADO"
+
+
+@dataclass(frozen=True, slots=True)
+class EstadoVisible:
+    """Lo que se muestra de un ticket: su estado real o, si se atascó, FALLIDO por plazo."""
+
+    estado: Estado
+    motivo: MotivoDeFallo | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +113,13 @@ class Ticket:
         if not self.estado.abierto:
             raise TransicionNoPermitida(self.estado.value, "confirmar")
         return self._pasar_a(Estado.CONFIRMADO, self.datos_extraidos, ahora)
+
+    def estado_visible(self, ahora: datetime) -> EstadoVisible:
+        """El estado que se muestra (mantenimiento 01, B2). No cambia el ticket: si la lectura
+        termina después del plazo, el ticket pasa a PENDIENTE como siempre y se ve así."""
+        if self.estado is Estado.PROCESANDO and ahora - self.creado_en > PLAZO_DE_PROCESADO:
+            return EstadoVisible(Estado.FALLIDO, MotivoDeFallo.PLAZO_AGOTADO)
+        return EstadoVisible(self.estado, None)
 
     @property
     def expira_en(self) -> int:

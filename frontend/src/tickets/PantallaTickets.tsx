@@ -4,7 +4,9 @@
 // 1. La foto se comprime en el navegador (sin EXIF, comprimirFoto.ts) y se sube directa a S3 con
 //    la presigned POST que da la API (gasta una de las 10 fotos del día).
 // 2. Se consulta el ticket cada 2 s hasta que la IA lo ha leído (PENDIENTE) o no ha podido
-//    (FALLIDO). Si tarda, sigue en la lista.
+//    (FALLIDO). La IA tarda unos segundos: si a los 20 s sigue PROCESANDO, algo va mal, y la
+//    lista ofrece rellenarlo a mano o descartarlo sin esperar (mantenimiento 01, B2). Si la API
+//    lo da por perdido (30 min), llega FALLIDO con motivo PLAZO_AGOTADO.
 // 3. Revisar es el formulario de registro relleno con lo leído: al registrar, la transacción
 //    lleva origen TICKET y el id del ticket (ADR 0024). El ticket pasa a CONFIRMADO unos segundos
 //    después (evento), así que aquí se quita de la lista al momento.
@@ -35,16 +37,19 @@ import { FormularioRapido } from "../registro/FormularioRapido";
 import { type Compresor, comprimirFoto, FotoIlegible } from "./comprimirFoto";
 
 const ESPERA_ENTRE_CONSULTAS_MS = 2000;
-const CONSULTAS_MAXIMAS = 30; // 1 minuto: la IA tarda unos 2 s
+const CONSULTAS_MAXIMAS = 10; // 20 s: la IA tarda unos 2 a 6 s
+/** A partir de cuánto un ticket que sigue PROCESANDO "tarda más de lo normal". */
+const TARDANZA_MS = 20_000;
 
 interface Props {
   cliente: ClienteApi;
   /** Fecha local de hoy (YYYY-MM-DD): la de un ticket sin fecha legible. */
   hoy: string;
-  /** Para las pruebas: el compresor (jsdom no tiene canvas), el fetch a S3 y la espera. */
+  /** Para las pruebas: el compresor (jsdom no tiene canvas), el fetch a S3, la espera y la hora. */
   comprimir?: Compresor;
   hacerFetch?: typeof fetch;
   esperar?: (ms: number) => Promise<void>;
+  ahora?: () => Date;
 }
 
 type Subida =
@@ -56,8 +61,21 @@ type Subida =
 type Lista = { estado: "cargando" } | { estado: "lista"; tickets: Ticket[] } | { estado: "error"; mensaje: string };
 
 const esperarDeVerdad = (ms: number) => new Promise<void>((seguir) => setTimeout(seguir, ms));
+const horaDeVerdad = () => new Date();
 
-export function PantallaTickets({ cliente, hoy, comprimir = comprimirFoto, hacerFetch = fetch, esperar = esperarDeVerdad }: Props) {
+/** Sigue PROCESANDO más de lo que tarda la IA: se puede rellenar a mano o descartar. */
+function tardando(ticket: Ticket, ahora: () => Date): boolean {
+  return ticket.estado === "PROCESANDO" && ahora().getTime() - Date.parse(ticket.creadoEn) > TARDANZA_MS;
+}
+
+export function PantallaTickets({
+  cliente,
+  hoy,
+  comprimir = comprimirFoto,
+  hacerFetch = fetch,
+  esperar = esperarDeVerdad,
+  ahora = horaDeVerdad,
+}: Props) {
   const [lista, setLista] = useState<Lista>({ estado: "cargando" });
   const [subida, setSubida] = useState<Subida>({ tipo: "inicial" });
   const [revisando, setRevisando] = useState<Ticket | null>(null);
@@ -112,7 +130,10 @@ export function PantallaTickets({ cliente, hoy, comprimir = comprimirFoto, hacer
       } else if (ticket?.estado === "FALLIDO") {
         setSubida({ tipo: "aviso", mensaje: "No se ha podido leer el ticket. Rellénalo a mano o descártalo." });
       } else {
-        setSubida({ tipo: "aviso", mensaje: "Sigue leyéndose. Aparecerá en la lista para revisarlo." });
+        setSubida({
+          tipo: "aviso",
+          mensaje: "Está tardando más de lo normal. Puedes rellenarlo a mano o descartarlo desde la lista.",
+        });
       }
     } catch (error) {
       setSubida({ tipo: "error", mensaje: mensajeDeError(error) });
@@ -215,8 +236,8 @@ export function PantallaTickets({ cliente, hoy, comprimir = comprimirFoto, hacer
         <ul aria-labelledby="titulo-pendientes" className="lista-tickets">
           {lista.tickets.map((ticket) => (
             <li key={ticket.id}>
-              <span>{resumenDe(ticket)}</span>
-              {ticket.estado !== "PROCESANDO" && (
+              <span>{resumenDe(ticket, ahora)}</span>
+              {(ticket.estado !== "PROCESANDO" || tardando(ticket, ahora)) && (
                 <span className="acciones">
                   <button
                     type="button"
@@ -224,7 +245,7 @@ export function PantallaTickets({ cliente, hoy, comprimir = comprimirFoto, hacer
                       setRevisando(ticket);
                     }}
                   >
-                    {ticket.estado === "FALLIDO" ? "Rellenar a mano" : "Revisar"}
+                    {ticket.estado === "PENDIENTE" ? "Revisar" : "Rellenar a mano"}
                   </button>
                   <button
                     type="button"
@@ -258,10 +279,14 @@ export function PantallaTickets({ cliente, hoy, comprimir = comprimirFoto, hacer
 }
 
 /** Lo que se ve de cada ticket en la lista: su fecha de subida y lo leído, si lo hay. */
-function resumenDe(ticket: Ticket): string {
+function resumenDe(ticket: Ticket, ahora: () => Date): string {
   const subido = `Foto del ${fechaCorta(ticket.creadoEn.slice(0, 10))}`;
-  if (ticket.estado === "PROCESANDO") return `${subido}: leyendo…`;
-  if (ticket.estado === "FALLIDO") return `${subido}: no se ha podido leer`;
+  if (ticket.estado === "PROCESANDO") {
+    return tardando(ticket, ahora) ? `${subido}: está tardando más de lo normal` : `${subido}: leyendo…`;
+  }
+  if (ticket.estado === "FALLIDO") {
+    return ticket.motivo === "PLAZO_AGOTADO" ? `${subido}: no se ha leído a tiempo` : `${subido}: no se ha podido leer`;
+  }
   const leidos = ticket.datosExtraidos ?? {};
   const partes = [
     leidos.importeCentimos == null ? null : formatearImporte(leidos.importeCentimos),

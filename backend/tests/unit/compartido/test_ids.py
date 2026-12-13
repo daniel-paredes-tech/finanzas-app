@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from compartido.ids import es_uuid_v4, id_por_hash, nuevo_id
+from compartido.ids import es_sub, es_uuid_v4, id_por_hash, nuevo_id
 
 # --- UUID v4 (IDs que genera el cliente o el servidor) ----------------------
 
@@ -82,3 +82,33 @@ def test_valor_de_referencia_fijo() -> None:
 def test_exige_al_menos_una_parte() -> None:
     with pytest.raises(ValueError):
         id_por_hash()
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "7d907754-d0c1-70df-8e10-74d30a4b8f93",  # un sub real de Cognito: no es v4
+        "0d9e8f7a-6b5c-4d3e-8f2a-1b0c9d8e7f6a",
+    ],
+)
+def test_es_sub(texto: str) -> None:
+    assert es_sub(texto) is True
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "",
+        "usuario",
+        "7D907754-D0C1-70DF-8E10-74D30A4B8F93",
+        "7d907754-d0c1-70df-8e10-74d30a4b8f93\n",
+        "7d907754-d0c1-70df-8e10-74d30a4b8f93#x",
+        "USER#7d907754-d0c1-70df-8e10-74d30a4b8f93",
+        None,
+        123,
+    ],
+)
+def test_no_es_sub(texto: object) -> None:
+    """Mantenimiento 01 (revisión de seguridad de las etapas 6, R3, y 8, R4): los lectores de
+    eventos y de S3 exigen esta forma antes de construir `USER#<sub>` o `<sub>/`."""
+    assert es_sub(texto) is False
