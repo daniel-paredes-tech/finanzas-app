@@ -14,7 +14,14 @@ from typing import Any
 import pytest
 
 from contextos.tickets.dominio.errores import TicketInvalido, TransicionNoPermitida
-from contextos.tickets.dominio.ticket import DIAS_DE_VIDA, Estado, Ticket
+from contextos.tickets.dominio.ticket import (
+    DIAS_DE_VIDA,
+    PLAZO_DE_PROCESADO,
+    Estado,
+    EstadoVisible,
+    MotivoDeFallo,
+    Ticket,
+)
 from tests.unit.tickets.fabricas import ID, INICIO, datos_leidos
 
 DESPUES = INICIO + timedelta(seconds=5)
@@ -119,3 +126,38 @@ def test_rechaza_tickets_incoherentes(cambios: dict[str, Any], campo: str) -> No
 def test_estados_abiertos() -> None:
     abiertos = {e for e in Estado if e.abierto}
     assert abiertos == {Estado.PROCESANDO, Estado.PENDIENTE, Estado.FALLIDO}
+
+
+# --- Estado visible: el plazo de procesado (mantenimiento 01, B2) --------------------------
+
+
+def test_procesando_dentro_del_plazo_se_ve_procesando() -> None:
+    ticket = Ticket.crear(ID, INICIO)
+
+    visible = ticket.estado_visible(INICIO + PLAZO_DE_PROCESADO)
+
+    assert visible == EstadoVisible(Estado.PROCESANDO, None)
+
+
+def test_procesando_pasado_el_plazo_se_ve_fallido_por_plazo() -> None:
+    """Algo se perdió (un mensaje, un error que agotó los reintentos): sin esto, el ticket se
+    quedaría PROCESANDO para siempre. No se escribe nada: si la lectura termina después, gana."""
+    assert timedelta(minutes=30) == PLAZO_DE_PROCESADO
+    ticket = Ticket.crear(ID, INICIO)
+
+    visible = ticket.estado_visible(INICIO + PLAZO_DE_PROCESADO + timedelta(seconds=1))
+
+    assert visible == EstadoVisible(Estado.FALLIDO, MotivoDeFallo.PLAZO_AGOTADO)
+    assert ticket.estado is Estado.PROCESANDO  # el ticket real no cambia
+
+
+@pytest.mark.parametrize("hacer", ["leido", "fallido", "confirmar"])
+def test_los_demas_estados_se_ven_tal_cual(hacer: str) -> None:
+    ticket = Ticket.crear(ID, INICIO)
+    otro = (
+        ticket.leido(datos_leidos(), INICIO) if hacer == "leido" else getattr(ticket, hacer)(INICIO)
+    )
+
+    visible = otro.estado_visible(INICIO + timedelta(days=5))
+
+    assert visible == EstadoVisible(otro.estado, None)

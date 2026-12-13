@@ -23,6 +23,7 @@ from contextos.importacion.aplicacion.obtener_importacion import ObtenerImportac
 from contextos.importacion.aplicacion.pedir_url_de_subida import PedirUrlDeSubida
 from contextos.importacion.aplicacion.procesar_archivo import ProcesarArchivo
 from contextos.importacion.aplicacion.proyectar_huella import ProyectarHuella
+from contextos.importacion.aplicacion.reloj import Reloj
 from contextos.importacion.infraestructura.almacen_s3 import AlmacenS3
 from contextos.importacion.infraestructura.reloj_sistema import ahora_utc
 from contextos.importacion.infraestructura.repositorio_huellas_dynamodb import (
@@ -54,6 +55,8 @@ class Dependencias:
     persistencia_idempotencia: DynamoDBPersistenceLayer
     config_idempotencia: IdempotencyConfig
     cupo: Cupo  # ADR 0019
+    # La hora para el estado que se muestra (mantenimiento 01, B2: el plazo de procesado).
+    reloj: Reloj = ahora_utc
 
     @classmethod
     def desde_entorno(cls) -> Dependencias:

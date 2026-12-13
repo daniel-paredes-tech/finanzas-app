@@ -8,6 +8,11 @@
    lo reintenta y el ticket sigue `PROCESANDO`.
 4. La transición es condicional a la versión leída: si mientras tanto la persona confirmó o
    eliminó el ticket, gana su cambio y la lectura se descarta.
+5. **La foto se borra en cuanto se ha leído** (también si queda `FALLIDO` o si ganó el cambio de
+   la persona): nadie la vuelve a usar (mantenimiento 01; revisión de seguridad de la etapa 8,
+   R2). Solo se borra **después** de la transición: si algo falla antes, la cola reintenta y la
+   foto tiene que seguir ahí. Si el borrado fallara, el ciclo de vida del bucket la quita a los
+   30 días.
 
 Dos subidas distintas a la misma URL (antes de que caduque) pueden procesarse a la vez: solo una
 transición gana y la otra se descarta, sin duplicar nada (ADR 0024).
@@ -50,6 +55,9 @@ class ProcesarFoto:
             self._almacen.borrar(clave)
             return False
         if ticket.estado is not Estado.PROCESANDO:
+            # Ya leído (evento repetido) o rellenado a mano: la foto no hace falta. Borrarla
+            # otra vez no hace nada (mantenimiento 01).
+            self._almacen.borrar(clave)
             return False
         ahora = self._reloj()
         try:
@@ -65,7 +73,9 @@ class ProcesarFoto:
         try:
             self._tickets.guardar(usuario_id, nuevo, ticket.version)
         except (VersionDistinta, TicketNoEncontrado):
+            self._almacen.borrar(clave)  # ganó el cambio de la persona: ya no hace falta
             return False
+        self._almacen.borrar(clave)
         return True
 
     def _leer(self, foto: bytes, hoy: date) -> DatosExtraidos | None:
