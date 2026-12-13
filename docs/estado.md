@@ -161,7 +161,7 @@
 ## Mantenimiento 01: plan aprobado (13/12/2026)
 - [x] **A1** Redesplegar `finanzas-publicador-eventos` con el código actual (`JAJntJBw…`).
 - [x] **A2** Alarma `finanzas-scheduler-errores` (`TargetErrorCount`) en lugar de `finanzas-contador-usos-plantillas-fallidos`.
-- [ ] **A3** Probar `apagar-app.sh` / `encender-app.sh` (lo ejecuta el usuario).
+- [x] **A3** Probar `apagar-app.sh` / `encender-app.sh` (lo ejecutó el usuario el 13/12/2026; después, endpoint, notificación de S3, los dos mapeos y las dos programaciones activos).
 - [x] **A4** Limpiar este archivo.
 - [x] **B1** Privacidad y validación (desplegado en las 20 Lambdas): borrar la foto del ticket en cuanto la IA la ha leído; `Cache-Control: no-store` en las respuestas con datos personales; caracteres de control C1 en `compartido/texto.py`; `sub` con forma de UUID en los lectores de eventos y de S3.
 - [x] **B2** (desplegado: 7 Lambdas y la web) Importaciones y tickets atascados en `PROCESANDO`: un plazo (`procesandoDesde`) tras el que la web los muestra como fallidos y se pueden descartar o reintentar.
@@ -287,7 +287,7 @@
   - ~~**Arch R11 / ADR 0024:** un ticket en `PROCESANDO` sin salida (foto que no llegó o mensaje en fallidos): un plazo (`procesandoDesde`) tras el que la web deje descartarlo.~~ **Hecho en el mantenimiento 01 (B2)**: plazo de 30 min calculado al leer y, en la web, rellenar a mano a los 20 s (ADR 0024).
   - **Segunda revisión de arquitectura (B1 resuelto):** test de que `PLANTILLA` no deja guarda (aplicado, junto con el de `TICKET`); la transacción de la prueba real desde el móvil del 10/12/2026 se creó antes de la corrección y **no tiene guarda `TXID#`** (su ticket ya está `CONFIRMADO`: riesgo nulo; si se quiere, escribir su guarda a mano).
   - **(Lo edita el usuario)** CLAUDE.md, sección 4 "Coste": "concurrencia reservada 2" → `MaximumConcurrency = 2` en el mapeo de la cola (ADR 0025).
-  - **Probar `apagar-app.sh` / `encender-app.sh`** con la cola de fotos (lo ejecuta el usuario).
+  - ~~**Probar `apagar-app.sh` / `encender-app.sh`** con la cola de fotos (lo ejecuta el usuario).~~ **Hecho en el mantenimiento 01 (A3).**
 - **De la etapa 4 (abiertos):**
   - **Editar un movimiento** desde la lista (fuera de la etapa por decisión del usuario).
   - **MFA:** la pantalla de activación y el reto TOTP existen y tienen tests, pero no se han probado contra Cognito: el propietario no quiere activarlo aún. Probarlo cuando alguien lo active.
@@ -339,7 +339,7 @@
     - **Sec R1 (con Arch R4):** una reserva con plazo (`procesandoDesde`) para que un evento duplicado del mismo archivo no procese en paralelo y una importación atascada pueda reintentarse.
   - ~~**Rol del procesador sin `s3:ListBucket`**~~ (segunda revisión de seguridad, R2): aplicado el 08/12/2026 con la aprobación del usuario, solo sobre el bucket de importaciones. Commit en la rama de la etapa 7.
   - **Factura:** a partir del 08/12/2026, comprobar si se cobraron los 401 del experimento del 07/12 (peticiones de HTTP API facturadas frente a `Count`). Cierra el bloque A.
-  - **Probar de nuevo** `apagar-app.sh` / `encender-app.sh` (lo ejecuta el usuario): ahora también la notificación de S3 y el mapeo de la cola, con sus comprobaciones.
+  - ~~**Probar de nuevo** `apagar-app.sh` / `encender-app.sh` (lo ejecuta el usuario): ahora también la notificación de S3 y el mapeo de la cola, con sus comprobaciones.~~ **Hecho en el mantenimiento 01 (A3).**
   - **Sec R8:** inyección de fórmulas en CSV: **no aplica**, la app solo lee CSV y nunca genera uno. Revisarlo si algún día exporta.
 - **Colas de fallidos sin alarma (ADR 0016):** valorar una alarma de CloudWatch sobre `ApproximateNumberOfMessagesVisible` de las tres colas `…-fallidos` (con aviso por SNS cuando exista `finanzas-avisos`, etapa 7).
 - ~~**Cost Anomaly Detection**~~: hecho en la etapa 6.
