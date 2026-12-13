@@ -1,0 +1,23 @@
+{
+  "Name": "finanzas-generador-resumen-ia",
+  "GroupName": "finanzas-app",
+  "ScheduleExpression": "cron(0 8 1 * ? *)",
+  "ScheduleExpressionTimezone": "Europe/Madrid",
+  "FlexibleTimeWindow": {
+    "Mode": "OFF"
+  },
+  "Target": {
+    "Arn": "arn:aws:lambda:eu-south-2:211107604348:function:finanzas-generador-resumen-ia",
+    "RoleArn": "arn:aws:iam::211107604348:role/finanzas-scheduler-resumen-ia",
+    "Input": "{}",
+    "RetryPolicy": {
+      "MaximumRetryAttempts": 185,
+      "MaximumEventAgeInSeconds": 86400
+    },
+    "DeadLetterConfig": {
+      "Arn": "arn:aws:sqs:eu-south-2:211107604348:finanzas-generador-resumen-ia-fallidos"
+    }
+  },
+  "State": "ENABLED",
+  "Description": "El dia 1 a las 08:00 de Madrid, el resumen con IA del mes anterior. Etapa 9, ADR 0026"
+}

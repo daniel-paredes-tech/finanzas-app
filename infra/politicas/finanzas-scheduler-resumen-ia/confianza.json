@@ -1,0 +1,21 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SoloLosSchedulesDelGrupoDelProyecto",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "scheduler.amazonaws.com"
+      },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceAccount": "211107604348"
+        },
+        "ArnEquals": {
+          "aws:SourceArn": "arn:aws:scheduler:eu-south-2:211107604348:schedule-group/finanzas-app"
+        }
+      }
+    }
+  ]
+}
