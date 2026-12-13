@@ -9,7 +9,7 @@ La solicitud sale de la imagen nueva, ya pasada por los upcasters y validada com
 - `id` = `REC-<idRecurrente>-<YYYY-MM>` (determinista: transacciones la crea una sola vez,
   guarda `TXID#`, ADR 0020);
 - `fecha` = `fechaGenerada` (la del mes, ya ajustada a los meses cortos);
-- `nota` = el `nombre` del recurrente; sin etiquetas (ADR 0023);
+- `nota` = el `nombre` del recurrente y `etiquetas` = las del recurrente (mantenimiento 02);
 - `origen` = `RECURRENTE` y `origenId` = el id del recurrente.
 
 Sin E/S ni AWS: recibe diccionarios ya deserializados.
@@ -67,7 +67,7 @@ def traducir(
         "moneda": MONEDA,
         "categoria": datos.categoria.value,
         "metodoPago": datos.metodo_pago.value,
-        "etiquetas": [],
+        "etiquetas": list(datos.etiquetas),
         "nota": datos.nombre,
         "origen": "RECURRENTE",
         "origenId": recurrente.id,

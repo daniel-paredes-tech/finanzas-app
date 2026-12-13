@@ -2,16 +2,20 @@
 
 Sin E/S: diccionarios ya deserializados (los números de DynamoDB llegan como Decimal).
 
-Formato del ítem (schemaVersion 1):
+Formato del ítem (schemaVersion 2):
     PK = USER#<usuario>, SK = REC#<id>
     GSI1PK = REC#DIA#<dd> (dos cifras), GSI1SK = USER#<usuario>#<id>: el ejecutor busca los
       recurrentes de un día entre todas las personas (ADR 0023)
     tipoEntidad = Recurrente, schemaVersion, version, creadoEn, actualizadoEn
     id, nombre, tipo, importeCentimos, moneda, categoria, metodoPago, diaDelMes, activo
     naturalezaGasto solo en gastos
+    etiquetas: lista (vacía si no tiene), desde la versión 2 (mantenimiento 02)
     ultimoMesGenerado (YYYY-MM) y fechaGenerada (YYYY-MM-DD), juntos, solo si ya se generó
       algún mes: los escribe el ejecutor; de su cambio sale `TransaccionSolicitada`
     correlationId: el de la ejecución que marcó (lo usa el publicador, ADR 0015)
+
+Historia del esquema:
+    v1 → v2: se añaden las etiquetas; un ítem v1 se lee con la lista vacía.
 """
 
 from datetime import UTC, date, datetime
@@ -28,8 +32,16 @@ from contextos.recurrentes.dominio.recurrente import Recurrente
 from contextos.recurrentes.dominio.tipo import Tipo
 
 TIPO_ENTIDAD = "Recurrente"
+
+
+def _v1_a_v2(item: dict[str, Any]) -> dict[str, Any]:
+    """v1 no tenía etiquetas: un recurrente de antes no lleva ninguna."""
+    item["etiquetas"] = []
+    return item
+
+
 # La versión actual de la forma del ítem y los pasos para llegar a ella (ADR 0006).
-CADENA = CadenaDeUpcasters(TIPO_ENTIDAD, version_actual=1, pasos={})
+CADENA = CadenaDeUpcasters(TIPO_ENTIDAD, version_actual=2, pasos={1: _v1_a_v2})
 PREFIJO_SK = "REC#"
 
 _FORMATO_INSTANTE = "%Y-%m-%dT%H:%M:%SZ"
@@ -79,6 +91,7 @@ def a_item(
         "metodoPago": datos.metodo_pago.value,
         "diaDelMes": datos.dia_del_mes,
         "activo": datos.activo,
+        "etiquetas": list(datos.etiquetas),
     }
     if datos.naturaleza_gasto is not None:
         item["naturalezaGasto"] = datos.naturaleza_gasto.value
@@ -103,6 +116,7 @@ def desde_item(item: dict[str, Any], cadena: CadenaDeUpcasters = CADENA) -> Recu
             ),
             dia_del_mes=a_entero(actual["diaDelMes"], "diaDelMes"),
             activo=actual["activo"],
+            etiquetas=tuple(actual["etiquetas"]),
         )
         if actual["moneda"] != MONEDA:
             raise ValueError("Moneda inesperada.")

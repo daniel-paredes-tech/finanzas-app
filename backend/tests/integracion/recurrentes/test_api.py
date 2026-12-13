@@ -113,7 +113,7 @@ def test_el_numero_31_es_409_de_limite(llamar: Llamar, errores_de_esquema: Error
         ({"naturalezaGasto": None}, "naturalezaGasto"),
         ({"categoria": "NOMINA"}, "categoria"),
         ({"activo": "si"}, "activo"),
-        ({"etiquetas": ["casa"]}, "etiquetas"),
+        ({"etiquetas": ["#"]}, "etiquetas[0]"),
     ],
 )
 def test_validacion_con_los_nombres_de_la_api(
@@ -123,6 +123,14 @@ def test_validacion_con_los_nombres_de_la_api(
 
     assert es_problema(respuesta, errores_de_esquema, 400, "validacion")
     assert [e["campo"] for e in respuesta.cuerpo["errores"]] == [campo]
+
+
+def test_crear_normaliza_las_etiquetas(llamar: Llamar, errores_de_esquema: Errores) -> None:
+    respuesta = crear(llamar, etiquetas=["#Casa", "casa", " Luz "])
+
+    assert respuesta.status == 201
+    assert errores_de_esquema("Recurrente", respuesta.cuerpo) == []
+    assert respuesta.cuerpo["etiquetas"] == ["casa", "luz"]
 
 
 def test_listar_por_dia(llamar: Llamar, errores_de_esquema: Errores) -> None:

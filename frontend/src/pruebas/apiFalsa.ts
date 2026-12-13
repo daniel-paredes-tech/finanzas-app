@@ -458,6 +458,7 @@ export class ApiFalsa {
       naturalezaGasto: datos.naturalezaGasto ?? null,
       diaDelMes: datos.diaDelMes,
       activo: datos.activo,
+      etiquetas: datos.etiquetas,
       ultimoMesGenerado,
       version,
       creadoEn: AHORA,

@@ -1,6 +1,6 @@
 // Crear o editar un recurrente (ADR 0023): los datos de una transacción sin fecha, más su nombre
 // (será la nota de cada movimiento), el día del mes y si está activo. Importe y método son
-// obligatorios: nadie está delante cuando se crea cada mes. Sin etiquetas.
+// obligatorios: nadie está delante cuando se crea cada mes. Las etiquetas van en cada movimiento.
 //
 // Crear es idempotente (useEnvioIdempotente); editar usa If-Match con la versión leída.
 
@@ -23,6 +23,7 @@ import {
   type Tipo,
 } from "../dominio/catalogos";
 import { importeParaEditar, leerImporte } from "../dominio/dinero";
+import { leerEtiquetas } from "../dominio/etiquetas";
 
 interface Valores {
   nombre: string;
@@ -33,6 +34,7 @@ interface Valores {
   naturalezaGasto: NaturalezaGasto;
   diaDelMes: string;
   activo: boolean;
+  etiquetas: string;
 }
 
 type Errores = Partial<Record<keyof Valores, string>>;
@@ -56,6 +58,7 @@ const CAMPOS_API: Record<string, keyof Valores> = {
   naturalezaGasto: "naturalezaGasto",
   diaDelMes: "diaDelMes",
   activo: "activo",
+  etiquetas: "etiquetas",
 };
 
 function iniciales(recurrente: Recurrente | undefined): Valores {
@@ -68,6 +71,7 @@ function iniciales(recurrente: Recurrente | undefined): Valores {
     naturalezaGasto: recurrente?.naturalezaGasto ?? "FIJO",
     diaDelMes: recurrente === undefined ? "1" : String(recurrente.diaDelMes),
     activo: recurrente?.activo ?? true,
+    etiquetas: recurrente?.etiquetas.join(", ") ?? "",
   };
 }
 
@@ -117,6 +121,7 @@ export function FormularioRecurrente({ cliente, recurrente, alGuardar, alCancela
         naturalezaGasto: valores.tipo === "GASTO" ? valores.naturalezaGasto : null,
         diaDelMes: dia,
         activo: valores.activo,
+        etiquetas: leerEtiquetas(valores.etiquetas),
       },
     };
   }
@@ -294,6 +299,21 @@ export function FormularioRecurrente({ cliente, recurrente, alGuardar, alCancela
         pasado, empieza el mes que viene.
       </span>
       {mensaje("diaDelMes")}
+
+      <label htmlFor={id("etiquetas")}>Etiquetas (separadas por comas)</label>
+      <input
+        id={id("etiquetas")}
+        type="text"
+        autoComplete="off"
+        autoCapitalize="none"
+        value={valores.etiquetas}
+        onChange={(e) => {
+          cambiar("etiquetas", e.target.value);
+        }}
+        aria-invalid={errores.etiquetas ? true : undefined}
+        aria-describedby={descripcion("etiquetas")}
+      />
+      {mensaje("etiquetas")}
 
       <label className="opcion">
         <input

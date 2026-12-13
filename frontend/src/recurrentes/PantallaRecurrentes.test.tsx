@@ -23,6 +23,7 @@ function recurrente(numero: number, cambios: Partial<Recurrente> = {}): Recurren
     naturalezaGasto: "FIJO",
     diaDelMes: numero,
     activo: true,
+    etiquetas: [],
     ultimoMesGenerado: null,
     version: 1,
     creadoEn: AHORA,
@@ -31,7 +32,7 @@ function recurrente(numero: number, cambios: Partial<Recurrente> = {}): Recurren
   };
 }
 
-const ALQUILER = recurrente(1, { nombre: "Alquiler", ultimoMesGenerado: MES, version: 2 });
+const ALQUILER = recurrente(1, { nombre: "Alquiler", ultimoMesGenerado: MES, version: 2, etiquetas: ["casa"] });
 const NOMINA = recurrente(28, {
   nombre: "Nómina",
   tipo: "INGRESO",
@@ -70,6 +71,7 @@ describe("PantallaRecurrentes", () => {
     await usuario.selectOptions(screen.getByLabelText("Método de pago"), "TARJETA");
     await usuario.clear(screen.getByLabelText("Día del mes"));
     await usuario.type(screen.getByLabelText("Día del mes"), "31");
+    await usuario.type(screen.getByLabelText("Etiquetas (separadas por comas)"), "#Salud, deporte");
     await usuario.click(screen.getByRole("button", { name: "Guardar" }));
 
     expect(await screen.findByText("Guardado: Gimnasio")).toBeInTheDocument();
@@ -84,6 +86,7 @@ describe("PantallaRecurrentes", () => {
       naturalezaGasto: "FIJO",
       diaDelMes: 31,
       activo: true,
+      etiquetas: ["#Salud", "deporte"], // las normaliza la API
     });
     expect(cuerpo.id).toMatch(/^[0-9a-f-]{36}$/);
   });
@@ -130,7 +133,8 @@ describe("PantallaRecurrentes", () => {
     expect(await screen.findByText("En pausa: Alquiler")).toBeInTheDocument();
     const [put] = api.peticionesA("PUT", /^\/v1\/recurrentes\//);
     expect(put?.cabeceras.get("if-match")).toBe('"2"');
-    expect(put?.cuerpo).toMatchObject({ activo: false, diaDelMes: 1, nombre: "Alquiler" });
+    // Un PUT sustituye el recurrente entero: las etiquetas tienen que ir, o se perderían.
+    expect(put?.cuerpo).toMatchObject({ activo: false, diaDelMes: 1, nombre: "Alquiler", etiquetas: ["casa"] });
     expect(await screen.findByRole("button", { name: "Reanudar Alquiler" })).toBeInTheDocument();
   });
 
@@ -145,7 +149,11 @@ describe("PantallaRecurrentes", () => {
 
     expect(await screen.findByText("Guardado: Alquiler")).toBeInTheDocument();
     expect(api.peticionesA("PUT", /recurrentes/)[0]?.cabeceras.get("if-match")).toBe('"2"');
-    expect(api.recurrentes.find((r) => r.nombre === "Alquiler")).toMatchObject({ diaDelMes: 5, ultimoMesGenerado: MES });
+    expect(api.recurrentes.find((r) => r.nombre === "Alquiler")).toMatchObject({
+      diaDelMes: 5,
+      ultimoMesGenerado: MES,
+      etiquetas: ["casa"],
+    });
   });
 
   it("si cambió en otro dispositivo (412), avisa y recarga", async () => {

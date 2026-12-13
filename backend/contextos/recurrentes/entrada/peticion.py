@@ -15,7 +15,7 @@ from contextos.recurrentes.dominio.datos_recurrente import DatosRecurrente
 CAMPOS_OBLIGATORIOS = frozenset(
     {"nombre", "tipo", "importeCentimos", "categoria", "metodoPago", "diaDelMes", "activo"}
 )
-CAMPOS_OPCIONALES = frozenset({"naturalezaGasto"})
+CAMPOS_OPCIONALES = frozenset({"naturalezaGasto", "etiquetas"})
 
 
 def id_de_ruta(texto: str) -> str:
@@ -35,4 +35,5 @@ def datos_de_cuerpo(cuerpo: Mapping[str, Any]) -> DatosRecurrente:
         naturaleza_gasto=cuerpo.get("naturalezaGasto"),
         dia_del_mes=cuerpo["diaDelMes"],
         activo=cuerpo["activo"],
+        etiquetas=cuerpo.get("etiquetas"),
     )

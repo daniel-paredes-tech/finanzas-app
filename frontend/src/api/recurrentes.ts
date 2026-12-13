@@ -9,6 +9,7 @@ import {
   datosOError,
   editarConRelectura,
   eliminarConReintentos,
+  mismasEtiquetas,
   type OpcionesEscritura,
 } from "./escrituras";
 import { conReintentosDeRed } from "./reintentos";
@@ -28,6 +29,8 @@ export function datosDe(r: Recurrente): DatosRecurrente {
     naturalezaGasto: r.naturalezaGasto,
     diaDelMes: r.diaDelMes,
     activo: r.activo,
+    // Un PUT sustituye el recurrente entero: sin las etiquetas, pausarlo las borraría.
+    etiquetas: r.etiquetas,
   };
 }
 
@@ -73,7 +76,10 @@ export async function editarRecurrente(
       guardado.metodoPago === datos.metodoPago &&
       guardado.naturalezaGasto === (datos.naturalezaGasto ?? null) &&
       guardado.diaDelMes === datos.diaDelMes &&
-      guardado.activo === datos.activo,
+      guardado.activo === datos.activo &&
+      // Sin esto, tras un 412 un cambio que solo tocara las etiquetas se daría por guardado
+      // (la marca del ejecutor también sube la versión).
+      mismasEtiquetas(guardado.etiquetas, datos.etiquetas),
     version,
     opciones,
   );

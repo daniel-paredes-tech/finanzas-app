@@ -39,6 +39,7 @@ def nomina(**cambios: Any) -> dict[str, Any]:
 
 def respuesta(**cambios: Any) -> dict[str, Any]:
     base = alquiler(id=ID) | {
+        "etiquetas": [],
         "ultimoMesGenerado": None,
         "version": 1,
         "creadoEn": "2026-12-09T10:00:00Z",
@@ -51,6 +52,7 @@ def test_acepta_altas_validas(errores_de_esquema: Errores) -> None:
     assert errores_de_esquema("RecurrenteNuevo", alquiler(id=ID)) == []
     assert errores_de_esquema("RecurrenteNuevo", nomina(id=ID)) == []
     assert errores_de_esquema("RecurrenteNuevo", nomina(id=ID, naturalezaGasto=None)) == []
+    assert errores_de_esquema("RecurrenteNuevo", alquiler(id=ID, etiquetas=["#Casa"])) == []
     assert errores_de_esquema("DatosRecurrente", alquiler(diaDelMes=31, activo=False)) == []
 
 
@@ -67,7 +69,7 @@ def test_acepta_altas_validas(errores_de_esquema: Errores) -> None:
         ("gasto sin naturaleza", alquiler(id=ID, naturalezaGasto=None)),
         ("gasto con categoría de ingreso", alquiler(id=ID, categoria="NOMINA")),
         ("ingreso con naturaleza", nomina(id=ID, naturalezaGasto="FIJO")),
-        ("con etiquetas", alquiler(id=ID, etiquetas=["casa"])),
+        ("11 etiquetas", alquiler(id=ID, etiquetas=[f"e{n}" for n in range(11)])),
         ("activo como texto", alquiler(id=ID, activo="true")),
         ("con la marca del mes", alquiler(id=ID, ultimoMesGenerado="2026-12")),
     ],
@@ -85,6 +87,7 @@ def test_el_put_no_admite_id(errores_de_esquema: Errores) -> None:
 def test_acepta_respuestas_validas(errores_de_esquema: Errores) -> None:
     assert errores_de_esquema("Recurrente", respuesta()) == []
     assert errores_de_esquema("Recurrente", respuesta(ultimoMesGenerado="2026-12")) == []
+    assert errores_de_esquema("Recurrente", respuesta(etiquetas=["casa", "luz"])) == []
     ingreso = nomina(id=ID, naturalezaGasto=None) | {
         k: v for k, v in respuesta().items() if k not in alquiler(id=ID)
     }
@@ -102,6 +105,8 @@ def test_acepta_respuestas_validas(errores_de_esquema: Errores) -> None:
         ("marca que no es un mes", respuesta(ultimoMesGenerado="2026-12-01")),
         ("con un atributo de DynamoDB", respuesta(GSI1PK="REC#DIA#01")),
         ("nombre de más de 40", respuesta(nombre="x" * 41)),
+        ("sin etiquetas", {k: v for k, v in respuesta().items() if k != "etiquetas"}),
+        ("etiqueta sin normalizar", respuesta(etiquetas=["#Casa"])),
     ],
 )
 def test_rechaza_respuestas_invalidas(
