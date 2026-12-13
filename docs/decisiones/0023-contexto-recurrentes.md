@@ -12,7 +12,7 @@
 ### 1. El recurrente
 - Campos: `nombre` (1 a 40, una línea, mismas reglas que una plantilla), `tipo`, `importeCentimos`, `categoria`, `metodoPago`, `naturalezaGasto` (solo gastos), `diaDelMes` (1 a 31) y `activo`. Importe y método son **obligatorios**: nadie está delante para completarlos.
 - El `nombre` viaja como `nota` de cada transacción creada ("Alquiler" en la lista de movimientos).
-- **Sin etiquetas** por ahora: copiar su normalización (90 líneas) a otro contexto no compensa; la solicitud lleva `etiquetas: []`.
+- ~~**Sin etiquetas** por ahora: copiar su normalización (90 líneas) a otro contexto no compensa; la solicitud lleva `etiquetas: []`.~~ Cambiado en el mantenimiento 02: ver "Etiquetas" al final.
 - Como mucho 30 por persona (límite blando, como las plantillas). `POST` con `Idempotency-Key` (prefijo `recurrentes-api.crear`) e id UUID v4 del cliente; `PUT` y `DELETE` con `If-Match` (D3).
 
 ### 2. Disparador: EventBridge Scheduler a las 06:00 de Madrid (D5)
@@ -62,3 +62,10 @@ que escribe `ultimoMesGenerado`, `fechaGenerada`, `correlationId`, `actualizadoE
 ## Implementación (etapa 7, 09/12/2026)
 - Código en `backend/contextos/recurrentes/`; programación en `infra/scheduler/ejecutor-recurrentes.json`; contrato productor y consumidor en `tests/contratos/test_recurrentes.py`; la cadena entera en moto en `tests/integracion/recurrentes/test_ejecutor.py`.
 - `scripts/probar-recurrentes.sh`: 0 fallos con la cadena real (dos ejecuciones el 30/11 → dos transacciones; el 31 con fecha 30/11; tras cambiar `diaDelMes`, ninguna más; las colas de fallidos vacías). Antes de invocar el ejecutor comprueba que los días 30 y 31 solo tienen recurrentes de `prueba-a`.
+
+## Etiquetas (mantenimiento 02, 13/12/2026)
+- Un recurrente lleva `etiquetas` (opcionales, como mucho 10), y cada transacción que genera las recibe en `TransaccionSolicitada` (el evento ya tenía el campo).
+- **Normalización copiada** en `recurrentes/dominio/etiquetas.py`, como en plantillas (ADR 0012): los contextos no se importan y `compartido/` no lleva reglas de negocio. El test de contrato `test_etiquetas_iguales.py` pasa la misma batería por las tres copias.
+- **Primer upcaster real del proyecto:** el ítem `REC#` pasa a `schemaVersion` 2 y el paso `v1 → v2` añade `etiquetas: []`. Los recurrentes existentes no se reescriben: se leen como v2 y se guardan como v2 en su siguiente edición. La marca del ejecutor es un `UpdateItem` que no toca `schemaVersion`, así que un ítem v1 puede seguir siéndolo tras generar.
+- **Orden de despliegue:** el publicador (que lee `REC#` con el traductor de recurrentes) se despliega a la vez que la API y el ejecutor. Si un código viejo leyera un ítem v2, lo rechazaría como "de un código más nuevo" (`VersionDeEsquemaFutura`) y el evento iría a la cola de fallidos.
+- En la web, el `PUT` (pausar o reanudar desde la lista) envía también las etiquetas, porque sustituye el recurrente entero.

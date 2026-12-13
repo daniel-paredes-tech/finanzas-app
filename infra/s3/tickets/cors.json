@@ -2,8 +2,7 @@
   "CORSRules": [
     {
       "AllowedOrigins": [
-        "https://d2p2v3xreq3qqe.cloudfront.net",
-        "http://localhost:5173"
+        "https://d2p2v3xreq3qqe.cloudfront.net"
       ],
       "AllowedMethods": [
         "POST"

@@ -88,6 +88,11 @@ ban-relative-imports = "all"
 "migraciones/__main__.py" = ["TID251"]
 "migraciones/[0-9]*.py" = ["TID251"]
 "migraciones/motor/registro_dynamodb.py" = ["TID251"]
+# La reconciliación de informes (mantenimiento 02): `diferencias.py` es puro; la lectura,
+# el caso de uso que ata los repositorios de informes y la entrada usan DynamoDB, como `[0-9]*.py`.
+"migraciones/reconciliar_informes/lectura.py" = ["TID251"]
+"migraciones/reconciliar_informes/reconciliar.py" = ["TID251"]
+"migraciones/reconciliar_informes/__main__.py" = ["TID251"]
 "tests/**" = ["TID251"]
 
 # ---------------------------------------------------------------------------

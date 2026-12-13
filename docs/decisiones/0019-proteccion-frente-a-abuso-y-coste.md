@@ -63,7 +63,7 @@ Tema SNS `finanzas-alarmas` con una suscripción por email. Ocho alarmas, todas 
 | `finanzas-datos-throttling` | `WriteMaxOnDemandThroughputThrottleEvents` de `finanzas-datos` (la métrica de esta causa concreta; la documentación no deja claro que `WriteThrottleEvents` la cuente) | ≥ 1 en 5 min | Se ha tocado el techo de escrituras |
 | ~~`finanzas-lambda-throttles`~~ (borrada en el bloque D) | `Throttles` de Lambda (toda la cuenta) | ≥ 1 en 5 min | Se agota la concurrencia (10) |
 | `finanzas-lambda-errores` | `Errors` de Lambda (toda la cuenta) | ≥ 10 en 5 min | Errores repetidos |
-| `finanzas-publicador-fallidos` | `ApproximateNumberOfMessagesVisible` | ≥ 1 | Eventos perdidos (y la reconciliación B1) |
+| `finanzas-publicador-fallidos` | `ApproximateNumberOfMessagesVisible` | ≥ 1 | Eventos perdidos: `scripts/reconciliar-informes.sh` (ADR 0017, punto 7) |
 | `finanzas-proyector-resumen-fallidos` | ídem | ≥ 1 | Resúmenes desactualizados |
 | `finanzas-proyector-etiquetas-fallidos` | ídem | ≥ 1 | Etiquetas desactualizadas |
 

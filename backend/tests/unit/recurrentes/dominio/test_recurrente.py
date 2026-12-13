@@ -113,3 +113,32 @@ def test_la_marca_va_siempre_con_una_fecha_de_su_mes(mes: Mes | None, fecha: dat
 def test_id_invalido(id_: str) -> None:
     with pytest.raises(RecurrenteInvalido):
         Recurrente.crear(id_, datos(), INICIO)
+
+
+# --- Etiquetas (mantenimiento 02) ---------------------------------------------------------
+
+
+def test_sin_etiquetas_por_defecto() -> None:
+    assert datos().etiquetas == ()
+
+
+def test_las_etiquetas_se_normalizan_y_sin_repetir() -> None:
+    assert datos(etiquetas=["#Casa", "casa", " Luz  Gas "]).etiquetas == ("casa", "luz-gas")
+
+
+@pytest.mark.parametrize(
+    ("etiquetas", "campos"),
+    [
+        (["#"], ["etiquetas[0]"]),
+        (["ok", 7], ["etiquetas[1]"]),
+        ("casa", ["etiquetas"]),  # un texto suelto no es una lista
+        ([f"e{n}" for n in range(11)], ["etiquetas"]),
+    ],
+)
+def test_etiquetas_invalidas(etiquetas: object, campos: list[str]) -> None:
+    assert campos_con_error(etiquetas=etiquetas) == campos
+
+
+def test_el_constructor_exige_etiquetas_normalizadas() -> None:
+    with pytest.raises(RecurrenteInvalido):
+        replace(datos(), etiquetas=("Casa",))

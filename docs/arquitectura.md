@@ -33,7 +33,7 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | Eventos | EventBridge, bus propio `finanzas-eventos` |
 | Frontend | React + Vite + TypeScript, `aws-amplify` (solo Auth). Sin Amplify Hosting |
 | IA | Bedrock, modelo pequeño con visión mediante perfil de inferencia `eu.` (la inferencia no sale de la UE). ID por variable de entorno |
-| IaC | Terraform al final, estado **local** |
+| IaC | Ninguna: AWS CLI, con el registro de recursos y `docs/comandos/` como fuente (ADR 0028) |
 
 ## Contextos y Lambdas
 

@@ -46,6 +46,26 @@ def test_la_marca_nueva_si() -> None:
 
     assert evento is not None
     assert evento.datos["solicitud"]["id"] == f"REC-{ID}-2026-12"
+    assert evento.datos["solicitud"]["etiquetas"] == []
+
+
+def test_la_solicitud_lleva_las_etiquetas_del_recurrente() -> None:
+    con_etiquetas = replace(MARCADO, datos=datos(etiquetas=["casa", "luz"]))
+
+    evento = traducir(TipoDeCambio.MODIFY, imagen(con_etiquetas), imagen(SIN_MARCA))
+
+    assert evento is not None
+    assert evento.datos["solicitud"]["etiquetas"] == ["casa", "luz"]
+
+
+def test_una_imagen_v1_pide_la_transaccion_sin_etiquetas() -> None:
+    """Un recurrente guardado antes de las etiquetas (schemaVersion 1) sigue generando."""
+    v1 = {k: v for k, v in imagen(MARCADO).items() if k != "etiquetas"} | {"schemaVersion": 1}
+
+    evento = traducir(TipoDeCambio.MODIFY, v1, imagen(SIN_MARCA))
+
+    assert evento is not None
+    assert evento.datos["solicitud"]["etiquetas"] == []
 
 
 @pytest.mark.parametrize(

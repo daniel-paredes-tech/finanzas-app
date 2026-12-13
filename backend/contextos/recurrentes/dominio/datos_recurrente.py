@@ -3,7 +3,8 @@
 Mismas reglas por tipo que una transacción (categoría del tipo, naturaleza solo en gastos),
 porque de un recurrente sale una transacción cada mes. Importe y método son obligatorios: nadie
 está delante para completarlos. El `nombre` (mismas reglas que el de una plantilla) será la
-`nota` de cada transacción. Sin etiquetas (ADR 0023).
+`nota` de cada transacción, y las `etiquetas` (normalizadas como en transacciones, mantenimiento
+02) irán en cada una.
 
 Como DatosPlantilla: `desde_valores(...)` lee los valores del borde y devuelve **todos** los
 errores a la vez; el constructor comprueba las mismas invariantes con tipos del dominio.
@@ -18,6 +19,12 @@ from compartido.texto import tiene_caracteres_prohibidos
 from contextos.recurrentes.dominio.calendario import DIA_MAXIMO, DIA_MINIMO
 from contextos.recurrentes.dominio.categoria import Categoria, categorias_de
 from contextos.recurrentes.dominio.errores import ErrorDeCampo, RecurrenteInvalido
+from contextos.recurrentes.dominio.etiquetas import (
+    MAX_ETIQUETAS,
+    EtiquetaInvalida,
+    es_etiqueta_normalizada,
+    normalizar_etiquetas,
+)
 from contextos.recurrentes.dominio.metodo_pago import MetodoPago
 from contextos.recurrentes.dominio.naturaleza_gasto import NaturalezaGasto
 from contextos.recurrentes.dominio.tipo import Tipo
@@ -38,6 +45,8 @@ class DatosRecurrente:
     naturaleza_gasto: NaturalezaGasto | None
     dia_del_mes: int
     activo: bool
+    # Con valor por defecto y al final: los recurrentes de antes no tenían etiquetas.
+    etiquetas: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         errores = [
@@ -48,6 +57,7 @@ class DatosRecurrente:
             *_errores_naturaleza_del_tipo(self.tipo, self.naturaleza_gasto),
             *_errores_dia(self.dia_del_mes),
             *_errores_activo(self.activo),
+            *_errores_etiquetas_normalizadas(self.etiquetas),
         ]
         if errores:
             raise RecurrenteInvalido(tuple(errores))
@@ -64,6 +74,7 @@ class DatosRecurrente:
         naturaleza_gasto: object,
         dia_del_mes: object,
         activo: object,
+        etiquetas: object = None,
     ) -> DatosRecurrente:
         errores: list[ErrorDeCampo] = []
         nombre_leido = nombre.strip() if isinstance(nombre, str) else nombre
@@ -83,6 +94,7 @@ class DatosRecurrente:
             errores.extend(_errores_naturaleza_del_tipo(tipo_leido, naturaleza_leida))
         errores.extend(_errores_dia(dia_del_mes))
         errores.extend(_errores_activo(activo))
+        etiquetas_leidas = _leer_etiquetas(etiquetas, errores)
 
         if errores:
             raise RecurrenteInvalido(tuple(errores))
@@ -99,6 +111,7 @@ class DatosRecurrente:
             naturaleza_gasto=naturaleza_leida,
             dia_del_mes=dia_del_mes,
             activo=activo,
+            etiquetas=etiquetas_leidas,
         )
 
 
@@ -170,4 +183,27 @@ def _errores_dia(dia: object) -> list[ErrorDeCampo]:
 def _errores_activo(activo: object) -> list[ErrorDeCampo]:
     if type(activo) is not bool:
         return [ErrorDeCampo("activo", "Debe ser true o false.")]
+    return []
+
+
+def _leer_etiquetas(valor: object, errores: list[ErrorDeCampo]) -> tuple[str, ...]:
+    try:
+        return normalizar_etiquetas(valor)
+    except EtiquetaInvalida as error:
+        errores.extend(error.errores)
+        return ()
+
+
+def _errores_etiquetas_normalizadas(etiquetas: object) -> list[ErrorDeCampo]:
+    if (
+        not isinstance(etiquetas, tuple)
+        or len(etiquetas) > MAX_ETIQUETAS
+        or len(set(etiquetas)) != len(etiquetas)
+        or not all(isinstance(e, str) and es_etiqueta_normalizada(e) for e in etiquetas)
+    ):
+        return [
+            ErrorDeCampo(
+                "etiquetas", f"Deben estar normalizadas, sin repetir y ser {MAX_ETIQUETAS} o menos."
+            )
+        ]
     return []

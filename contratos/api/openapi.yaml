@@ -2157,8 +2157,8 @@ components:
       type: object
       description: |
         Campos que escribe el cliente, al crear y al editar. Mismas reglas por tipo que en las
-        transacciones. El `nombre` será la `nota` de cada transacción creada. Sin etiquetas
-        (ADR 0023). Sin `additionalProperties: false` por la misma razón que `CamposTransaccion`.
+        transacciones. El `nombre` será la `nota` de cada transacción creada y las `etiquetas`,
+        las de cada una. Sin `additionalProperties: false` por la misma razón que `CamposTransaccion`.
       required: [nombre, tipo, importeCentimos, categoria, metodoPago, diaDelMes, activo]
       properties:
         nombre:
@@ -2180,6 +2180,15 @@ components:
         activo:
           type: boolean
           description: Uno pausado (`false`) no crea movimientos hasta que se reactive.
+        etiquetas:
+          type: array
+          description: |
+            Opcional (sin ella, ninguna). Como mucho 10, contadas tal como llegan; se normalizan
+            como en las transacciones y van en cada movimiento que se cree.
+          maxItems: 10
+          default: []
+          items:
+            $ref: "#/components/schemas/EtiquetaEntrada"
       allOf:
         - if:
             properties:
@@ -2241,6 +2250,7 @@ components:
         - naturalezaGasto
         - diaDelMes
         - activo
+        - etiquetas
         - ultimoMesGenerado
         - version
         - creadoEn
@@ -2266,6 +2276,12 @@ components:
           $ref: "#/components/schemas/DiaDelMes"
         activo:
           type: boolean
+        etiquetas:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Etiqueta"
         ultimoMesGenerado:
           description: El último mes en que se creó su movimiento (`null` si aún ninguno).
           oneOf:

@@ -1,13 +1,14 @@
-"""Las etiquetas se normalizan igual en plantillas y en transacciones (ADR 0012).
+"""Las etiquetas se normalizan igual en plantillas, recurrentes y transacciones (ADR 0012 y 0023).
 
-Plantillas tiene su propia copia de la normalización (los contextos no se importan). Como una
-plantilla guarda las etiquetas que luego llevará la transacción, las dos copias deben dar el
-mismo resultado, y rechazar lo mismo, para cualquier entrada.
+Plantillas y recurrentes tienen su propia copia de la normalización (los contextos no se
+importan). Como guardan las etiquetas que luego llevará la transacción, las tres copias deben
+dar el mismo resultado, y rechazar lo mismo, para cualquier entrada.
 """
 
 import pytest
 
 from contextos.plantillas.dominio import etiquetas as de_plantillas
+from contextos.recurrentes.dominio import etiquetas as de_recurrentes
 from contextos.transacciones.dominio import etiquetas as de_transacciones
 
 ENTRADAS: list[object] = [
@@ -47,9 +48,14 @@ def resultado(modulo: object, entrada: object) -> str:
 @pytest.mark.parametrize("entrada", ENTRADAS)
 def test_misma_normalizacion(entrada: object) -> None:
     assert resultado(de_plantillas, entrada) == resultado(de_transacciones, entrada)
+    assert resultado(de_recurrentes, entrada) == resultado(de_transacciones, entrada)
 
 
 def test_mismas_reglas_de_lista() -> None:
     assert de_plantillas.MAX_ETIQUETAS == de_transacciones.MAX_ETIQUETAS
+    assert de_recurrentes.MAX_ETIQUETAS == de_transacciones.MAX_ETIQUETAS
     lista = ["#Viaje", "viaje", "Lisboa"]
     assert de_plantillas.normalizar_etiquetas(lista) == de_transacciones.normalizar_etiquetas(lista)
+    assert de_recurrentes.normalizar_etiquetas(lista) == de_transacciones.normalizar_etiquetas(
+        lista
+    )

@@ -29,6 +29,7 @@ def recurrente_a_json(recurrente: Recurrente) -> dict[str, Any]:
         "naturalezaGasto": None if datos.naturaleza_gasto is None else datos.naturaleza_gasto.value,
         "diaDelMes": datos.dia_del_mes,
         "activo": datos.activo,
+        "etiquetas": list(datos.etiquetas),
         "ultimoMesGenerado": (
             None if recurrente.ultimo_mes_generado is None else str(recurrente.ultimo_mes_generado)
         ),

@@ -189,7 +189,7 @@ def test_formato_del_item(cliente_dynamodb: DynamoDBClient, tabla_datos: Table) 
         "GSI1PK": "REC#DIA#05",
         "GSI1SK": f"USER#{USUARIO}#{ID}",
         "tipoEntidad": "Recurrente",
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "version": 2,
         "creadoEn": "2026-12-09T10:00:00Z",
         "actualizadoEn": "2026-12-09T10:00:00Z",
@@ -203,6 +203,7 @@ def test_formato_del_item(cliente_dynamodb: DynamoDBClient, tabla_datos: Table) 
         "naturalezaGasto": "FIJO",
         "diaDelMes": 5,
         "activo": True,
+        "etiquetas": [],
         "ultimoMesGenerado": "2026-12",
         "fechaGenerada": "2026-12-05",
         "correlationId": "c-1",
@@ -233,26 +234,41 @@ def test_del_dia_sigue_la_paginacion(cliente_dynamodb: DynamoDBClient) -> None:
 def test_lee_con_los_upcasters(cliente_dynamodb: DynamoDBClient) -> None:
     EnDynamoDB(cliente_dynamodb).crear(USUARIO, nuevo())
 
-    def v1_a_v2(item: dict[str, Any]) -> dict[str, Any]:
-        item["dia"] = item.pop("diaDelMes")
-        return item
+    def nunca(item: dict[str, Any]) -> dict[str, Any]:
+        raise AssertionError("el ítem ya es v2")
 
     def v2_a_actual(item: dict[str, Any]) -> dict[str, Any]:
-        item["diaDelMes"] = item.pop("dia")
+        item["nombre"] = item["nombre"].upper()
         return item
 
-    cadena = CadenaDeUpcasters("Recurrente", version_actual=3, pasos={1: v1_a_v2, 2: v2_a_actual})
+    cadena = CadenaDeUpcasters("Recurrente", version_actual=3, pasos={1: nunca, 2: v2_a_actual})
 
-    assert (
-        RepositorioDeRecurrentesDynamoDB(cliente_dynamodb, TABLA, cadena).obtener(USUARIO, ID)
-        == nuevo()
+    leido = RepositorioDeRecurrentesDynamoDB(cliente_dynamodb, TABLA, cadena).obtener(USUARIO, ID)
+
+    assert leido is not None and leido.datos.nombre == "ALQUILER"
+
+
+def test_un_item_v1_se_lee_sin_etiquetas(
+    cliente_dynamodb: DynamoDBClient, tabla_datos: Table
+) -> None:
+    """Los recurrentes de antes del mantenimiento 02 (schemaVersion 1) no tenían etiquetas."""
+    EnDynamoDB(cliente_dynamodb).crear(USUARIO, nuevo())
+    clave = {"PK": f"USER#{USUARIO}", "SK": f"REC#{ID}"}
+    tabla_datos.update_item(
+        Key=clave,
+        UpdateExpression="SET schemaVersion = :v REMOVE etiquetas",
+        ExpressionAttributeValues={":v": 1},
     )
+
+    leido = EnDynamoDB(cliente_dynamodb).obtener(USUARIO, ID)
+
+    assert leido == nuevo() and leido is not None and leido.datos.etiquetas == ()
 
 
 @pytest.mark.parametrize(
     "cambio",
     [
-        {"schemaVersion": 2},
+        {"schemaVersion": 3},  # de un código más nuevo
         {"importeCentimos": 0},
         {"GSI1PK": "REC#DIA#02"},  # el índice no coincide con el día
         {"ultimoMesGenerado": "2026-12"},  # sin su fecha

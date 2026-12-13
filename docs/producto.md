@@ -17,7 +17,7 @@ Aplicación web de finanzas personales para mí y algunas personas cercanas.
 12. **Resumen mensual por email generado con IA** el día 1 de cada mes.
 
 ## Contexto
-Proyecto **temporal**: vive mientras dure mi cuenta de AWS del **plan gratuito**. Lo importante es aprender, mantener el coste bajo y que todo sea **replicable**. Estrategia: se monta con la **AWS CLI**, registrando cada recurso, y al final se **codifica en Terraform** con bloques `import`.
+Proyecto **temporal**: vive mientras dure mi cuenta de AWS del **plan gratuito**. Lo importante es aprender, mantener el coste bajo y que todo sea **replicable**. Estrategia: se monta con la **AWS CLI**, registrando cada recurso en `docs/registro-recursos.md` y cada comando en `docs/comandos/`. La codificación en Terraform se descartó (ADR 0028).
 
 ## Limitaciones conocidas
 - **Duplicados entre lo manual y lo importado.** Un gasto apuntado a mano y luego importado desde el CSV del banco tiene IDs distintos (UUID frente a hash de fila), así que queda dos veces. La importación no lo bloquea: el informe de importación marca como **"posible duplicado"** las filas con la misma fecha e importe que un movimiento manual, para que yo decida.
@@ -42,6 +42,7 @@ Son datos financieros de personas cercanas, no solo míos.
   - **Excepción conocida:** `finanzas-copia-resumen-ia-fallidos` puede guardar hasta 4 días (SSE-SQS) el `ResumenMensualRecalculado` completo (con `usuarioId` e importes por categoría) si la copia falla de forma repetida. La cola del generador solo guarda `{}` o `{"mes": ...}`.
   - **Los logs** del generador solo llevan recuentos y el mes; nunca el `sub`, las cifras ni el texto de la IA (lo comprueba `scripts/probar-resumen-ia.sh`).
 - **Derecho a borrar** (ADR 0027): `scripts/borrar-usuario.sh <sub>` simula por defecto; con `--confirmar` (y escribiendo `BORRAR`) desactiva la cuenta y cierra sus sesiones, da de baja su suscripción de email, borra sus objetos `<sub>/` en los dos buckets, borra todos sus ítems `PK = USER#<sub>` por rondas (hasta ver la partición vacía dos veces), espera 5 minutos y vuelve a comprobarlo todo (los reintentos llegan tarde), y borra su cuenta de Cognito. Después hay que **repetir la simulación** a la hora que indica (1 h y 24 h después). Comprobado con `scripts/probar-borrado.sh`.
+  - **Excepción conocida (copias continuas, ADR 0029):** los datos siguen en las copias PITR de la tabla hasta 35 días después del borrado; no se pueden borrar de forma selectiva. De una restauración nunca se recuperan los datos de una persona borrada.
   - **Limitación conocida:** el access token que ya tuviera sigue valiendo hasta que caduca (60 minutos): conviene borrar cuando la persona no está usando la app.
   - **Avisa** (sin tocarlas) de las suscripciones compartidas, sin filtro, con filtro no estándar o pendientes de confirmar, y de las colas del proyecto con mensajes (de trabajo y de fallidos).
   - **Excepción conocida:** `finanzas-idempotencia` guarda durante 24 h la respuesta de cada alta (con su importe y su nota) para poder repetirla. Su clave es un hash del usuario y la `Idempotency-Key`, así que no se puede buscar por usuario: esos registros **no se borran con el resto, caducan solos** (24 h más el retraso del borrado por TTL de DynamoDB, que puede ser de unos días). Se explica a cada persona junto con lo demás.
