@@ -7,16 +7,22 @@
 # Qué borra, en este orden: desactiva su cuenta de Cognito y cierra sus sesiones; da de baja su
 # suscripción de email a finanzas-avisos (la de filtro exacto con su sub); borra sus fotos de
 # tickets y sus CSV (<sub>/ en los dos buckets); borra sus ítems USER#<sub> por rondas, hasta ver
-# la tabla vacía dos veces (los proyectores escriben después de cada borrado); y borra la cuenta.
-# Avisa de lo que no puede borrar por persona: colas de fallidos con mensajes y suscripciones
-# compartidas, sin filtro o pendientes. finanzas-idempotencia caduca sola (24 h).
+# la tabla vacía dos veces (los proyectores escriben después de cada borrado); espera 5 minutos y
+# vuelve a mirar ítems y archivos (los reintentos llegan tarde), y si aparece algo lo borra; y
+# por último borra la cuenta. Avisa de lo que no puede borrar por persona: colas del proyecto
+# con mensajes (de trabajo y de fallidos) y suscripciones compartidas, sin filtro, no estándar
+# o pendientes. finanzas-idempotencia caduca sola (24 h).
 #
 # El <sub> es el de Cognito (UUID). Para encontrarlo a partir del email:
 #   aws cognito-idp list-users --user-pool-id <pool> --filter 'email = "<email>"' --query 'Users[].Attributes[?Name==`sub`].Value' --output text --profile finanzas
 #
-# Variables: CUENTA_AWS_ESPERADA (el ID de la cuenta del proyecto), definida en tu terminal y
-# nunca en el repositorio, como en scripts/apagar-app.sh. Si la sesión es de otra cuenta, no
-# hace nada.
+# Variables: CUENTA_AWS_ESPERADA (el ID de la cuenta del proyecto), definida en tu terminal,
+# como en scripts/apagar-app.sh. No es un secreto (aparece en los ARN de abajo y en infra/), pero
+# exigir que la definas tú impide lanzar el borrado contra otra cuenta por error: si la sesión
+# es de otra cuenta, no hace nada.
+#
+# Al terminar, el informe dice a qué hora repetir la simulación (1 h y 24 h después): cuando
+# caduca el último token de la persona y cuando acaban los reintentos de EventBridge.
 set -euo pipefail
 
 # Siempre el perfil del proyecto, también para boto3 (el guardián no ve lo que hace Python).

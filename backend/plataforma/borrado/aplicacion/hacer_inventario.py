@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from plataforma.borrado.aplicacion.archivos import ArchivosDelUsuario
-from plataforma.borrado.aplicacion.colas import ColasDeFallidos
+from plataforma.borrado.aplicacion.colas import ColasConMensajes
 from plataforma.borrado.aplicacion.cuenta import CuentaDelUsuario
 from plataforma.borrado.aplicacion.datos import DatosDelUsuario
 from plataforma.borrado.aplicacion.inventario import Inventario, por_tipo
@@ -18,7 +18,7 @@ class HacerInventario:
         archivos: Sequence[ArchivosDelUsuario],
         suscripciones: SuscripcionesDelUsuario,
         cuenta: CuentaDelUsuario,
-        colas: ColasDeFallidos,
+        colas: ColasConMensajes,
     ) -> None:
         self._datos = datos
         self._archivos = archivos

@@ -1,13 +1,17 @@
-"""Puerto: las colas de fallidos del proyecto (ADR 0016 y 0027).
+"""Puerto: las colas SQS del proyecto con mensajes pendientes (ADR 0016 y 0027).
 
-Pueden guardar eventos con datos de la persona hasta 4 días y no se pueden buscar por usuario:
-el borrado avisa si alguna tiene mensajes (docs/producto.md, "Privacidad").
+Pueden guardar datos de la persona y no se pueden buscar por usuario:
+- las de fallidos (`…-fallidos`), hasta 4 días;
+- las de trabajo (`finanzas-solicitudes-transacciones`, `finanzas-tickets-subidos`): un mensaje
+  pendiente de esa persona escribiría sus datos **después** del borrado (revisión de
+  arquitectura de la etapa 9, B1).
+El borrado avisa de todas las que tengan mensajes (docs/producto.md, "Privacidad").
 """
 
 from typing import Protocol
 
 
-class ColasDeFallidos(Protocol):
+class ColasConMensajes(Protocol):
     def con_mensajes(self) -> dict[str, int]:
-        """Nombre de cada cola de fallidos con mensajes y cuántos tiene (aproximado)."""
+        """Nombre de cada cola del proyecto con mensajes (visibles o en vuelo, aproximados)."""
         ...

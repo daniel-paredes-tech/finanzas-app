@@ -4,7 +4,7 @@ Todos apuntan sus llamadas en un mismo `Registro`, para comprobar el **orden** d
 (desactivar la cuenta lo primero y borrarla lo último).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from plataforma.borrado.aplicacion.suscripciones import SuscripcionesEncontradas
 
@@ -112,8 +112,14 @@ class ColasEnMemoria:
 
 
 class EsperaFalsa:
-    def __init__(self) -> None:
-        self.esperas: list[float] = []
+    """No espera. `al_esperar(segundos)` imita lo que pasa mientras tanto (un reintento que
+    escribe un ítem, una foto subida con un token que aún vale...)."""
 
-    def __call__(self, segundos: float) -> None:
+    def __init__(self, al_esperar: Callable[[float], None] | None = None) -> None:
+        self.esperas: list[float] = []
+        self.al_esperar = al_esperar
+
+    def __call__(self, segundos: float, /) -> None:
         self.esperas.append(segundos)
+        if self.al_esperar is not None:
+            self.al_esperar(segundos)

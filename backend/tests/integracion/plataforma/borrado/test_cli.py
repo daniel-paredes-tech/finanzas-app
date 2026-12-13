@@ -7,6 +7,7 @@ en moto sin `joserfc`). Por defecto **simula**; solo borra con `--confirmar` y e
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 
 import boto3
 import pytest
@@ -23,7 +24,7 @@ from plataforma.borrado.entrada.cli import (
     ejecutar,
 )
 from plataforma.borrado.infraestructura.archivos_s3 import ArchivosS3
-from plataforma.borrado.infraestructura.colas_sqs import ColasDeFallidosSQS
+from plataforma.borrado.infraestructura.colas_sqs import ColasDelProyectoSQS
 from plataforma.borrado.infraestructura.datos_dynamodb import DatosDelUsuarioDynamoDB
 from plataforma.borrado.infraestructura.suscripciones_sns import SuscripcionesSNS
 from tests.integracion.conftest import REGION
@@ -53,6 +54,7 @@ class Montaje:
             self.borrar,
             preguntar=lambda _: respuesta,
             escribir=self.salida.append,
+            ahora=lambda: datetime(2026, 12, 13, 12, 0),
         )
 
     def items(self, usuario: str) -> int:
@@ -97,7 +99,7 @@ def montaje(cliente_dynamodb: DynamoDBClient, tabla_datos: Table) -> Montaje:
     ]
     suscripciones = SuscripcionesSNS(sns, arn_tema)
     cuenta = CuentaEnMemoria(Registro(), {USUARIO, OTRO_USUARIO})
-    colas = ColasDeFallidosSQS(sqs)
+    colas = ColasDelProyectoSQS(sqs)
     return Montaje(
         HacerInventario(datos, archivos, suscripciones, cuenta, colas),
         BorrarUsuario(datos, archivos, suscripciones, cuenta, colas, EsperaFalsa()),
@@ -133,6 +135,8 @@ def test_confirmar_y_escribir_la_palabra_borra_todo(montaje: Montaje) -> None:
     assert "Borrado terminado" in texto
     # Lo que no se puede borrar por usuario se recuerda siempre (docs/producto.md).
     assert "finanzas-idempotencia" in texto
+    # Y cuándo repetir la simulación: al caducar su token (1 h) y sus reintentos (24 h).
+    assert "a partir del 13/12/2026 13:00 y del 14/12/2026 12:00" in texto
 
 
 @pytest.mark.parametrize("respuesta", ["", "borrar", "s", "BORRAR "])

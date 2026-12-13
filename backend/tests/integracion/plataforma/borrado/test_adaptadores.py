@@ -13,7 +13,7 @@ from mypy_boto3_dynamodb.service_resource import Table
 
 from plataforma.borrado.aplicacion.suscripciones import SuscripcionesEncontradas
 from plataforma.borrado.infraestructura.archivos_s3 import ArchivosS3
-from plataforma.borrado.infraestructura.colas_sqs import ColasDeFallidosSQS
+from plataforma.borrado.infraestructura.colas_sqs import ColasDelProyectoSQS
 from plataforma.borrado.infraestructura.cuenta_cognito import CuentaCognito
 from plataforma.borrado.infraestructura.datos_dynamodb import DatosDelUsuarioDynamoDB
 from plataforma.borrado.infraestructura.suscripciones_sns import SuscripcionesSNS
@@ -115,7 +115,7 @@ def tema(tabla_datos: Table) -> str:
     sqs = boto3.client("sqs", region_name=REGION)
     arn_tema = sns.create_topic(Name="finanzas-avisos-test")["TopicArn"]
 
-    def suscribir(nombre: str, filtro: dict[str, list[str]] | None) -> None:
+    def suscribir(nombre: str, filtro: dict[str, list[object]] | None) -> None:
         url = sqs.create_queue(QueueName=nombre)["QueueUrl"]
         arn = sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])["Attributes"][
             "QueueArn"
@@ -128,6 +128,8 @@ def tema(tabla_datos: Table) -> str:
     # La del propietario ampliada para una prueba (ADR 0022): no es solo de esta persona.
     suscribir("email-compartido", {"usuarioId": [OTRO_USUARIO, USUARIO]})
     suscribir("email-sin-filtro", None)
+    # Revisión de seguridad R1: no es una lista de textos, y dejaría pasar los avisos de todos.
+    suscribir("email-no-estandar", {"usuarioId": [{"exists": True}]})
     return arn_tema
 
 
@@ -140,6 +142,7 @@ def test_encuentra_solo_su_suscripcion_y_avisa_del_resto(tema: str) -> None:
     assert len(encontradas.propias) == 1
     assert encontradas.compartidas == 1
     assert encontradas.sin_filtro == 1
+    assert encontradas.no_estandar == 1
     [arn] = encontradas.propias
     assert arn.startswith(tema)
 
@@ -165,19 +168,22 @@ def test_sin_suscripciones(tabla_datos: Table) -> None:
 # --- SQS --------------------------------------------------------------------------------
 
 
-def test_colas_de_fallidos_con_mensajes(tabla_datos: Table) -> None:
+def test_colas_del_proyecto_con_mensajes(tabla_datos: Table) -> None:
     sqs = boto3.client("sqs", region_name=REGION)
     for nombre, mensajes in [
         ("finanzas-tickets-fallidos", 2),
         ("finanzas-publicador-fallidos", 0),
-        ("finanzas-tickets-subidos", 5),  # no es de fallidos
+        ("finanzas-tickets-subidos", 5),  # de trabajo: también avisa (revisión, B1)
         ("otra-cosa-fallidos", 1),  # no es del proyecto
     ]:
         url = sqs.create_queue(QueueName=nombre)["QueueUrl"]
         for n in range(mensajes):
             sqs.send_message(QueueUrl=url, MessageBody=str(n))
 
-    assert ColasDeFallidosSQS(sqs).con_mensajes() == {"finanzas-tickets-fallidos": 2}
+    assert ColasDelProyectoSQS(sqs).con_mensajes() == {
+        "finanzas-tickets-fallidos": 2,
+        "finanzas-tickets-subidos": 5,
+    }
 
 
 # --- Cognito (Stubber) ------------------------------------------------------------------

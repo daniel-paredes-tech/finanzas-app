@@ -10,6 +10,7 @@ notas, emails).
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta
 
 from plataforma.borrado.aplicacion.borrar_usuario import (
     BorradoIncompleto,
@@ -31,8 +32,13 @@ NOTA_IDEMPOTENCIA = (
     "nota) y no se puede buscar por persona: caduca sola (docs/producto.md, «Privacidad»)."
 )
 
+# Cuándo repetir la simulación (revisión de la etapa 9, B1 y R3): cuando caduca el último access
+# token de la persona (60 min en finanzas-web) y cuando acaban los reintentos de EventBridge.
+REPETIR_TRAS = (timedelta(hours=1), timedelta(hours=24))
+
 Preguntar = Callable[[str], str]
 Escribir = Callable[[str], None]
+Ahora = Callable[[], datetime]
 
 
 def ejecutar(
@@ -41,6 +47,7 @@ def ejecutar(
     borrar: BorrarUsuario,
     preguntar: Preguntar,
     escribir: Escribir,
+    ahora: Ahora = datetime.now,
 ) -> int:
     try:
         usuario, confirmar = _leer_argumentos(argumentos)
@@ -76,6 +83,11 @@ def ejecutar(
         )
         return ABORTADO
     _escribir_informe(escribir, informe)
+    momentos = " y del ".join((ahora() + tras).strftime("%d/%m/%Y %H:%M") for tras in REPETIR_TRAS)
+    escribir(
+        f"Repite la simulación (sin --confirmar) a partir del {momentos}: cuando caduca su último "
+        "token y cuando acaban los reintentos de EventBridge. Debe decir que no hay nada."
+    )
     return CORRECTO
 
 
@@ -103,7 +115,10 @@ def _escribir_inventario(escribir: Escribir, hay: Inventario) -> None:
 def _escribir_informe(escribir: Escribir, informe: InformeDeBorrado) -> None:
     archivos = ", ".join(f"{nombre} {n}" for nombre, n in informe.archivos_borrados.items())
     escribir("Borrado terminado:")
-    escribir(f"- {informe.items_borrados} ítems en {informe.rondas} rondas")
+    escribir(
+        f"- {informe.items_borrados} ítems en {informe.rondas} rondas y "
+        f"{informe.verificaciones} verificaciones finales"
+    )
     escribir(f"- Archivos: {archivos or 'ninguno'}")
     escribir(f"- Suscripciones dadas de baja: {informe.suscripciones_dadas_de_baja}")
     escribir(f"- Cuenta de Cognito borrada: {'sí' if informe.cuenta_borrada else 'no tenía'}")
@@ -124,6 +139,11 @@ def _escribir_avisos(
             f"AVISO: {suscripciones.sin_filtro} suscripción(es) sin filtro reciben los avisos "
             "de todos (ADR 0022). Revísalas."
         )
+    if suscripciones.no_estandar:
+        escribir(
+            f"AVISO: {suscripciones.no_estandar} suscripción(es) con un filtro no estándar "
+            "(p. ej. exists o prefix) podrían recibir los avisos de todos (ADR 0022). Revísalas."
+        )
     if suscripciones.pendientes:
         escribir(
             f"AVISO: {suscripciones.pendientes} suscripción(es) sin confirmar: no se pueden "
@@ -131,6 +151,7 @@ def _escribir_avisos(
         )
     for cola, mensajes in colas.items():
         escribir(
-            f"AVISO: {cola} tiene {mensajes} mensaje(s): pueden ser de esta persona y caducan "
-            "a los 4 días. Con datos de prueba, se puede vaciar con purge-queue."
+            f"AVISO: {cola} tiene {mensajes} mensaje(s) pendientes: pueden ser de esta persona "
+            "(los de una cola de trabajo escribirían sus datos después del borrado; los de "
+            "fallidos caducan a los 4 días y no se deben reinyectar)."
         )

@@ -1,7 +1,8 @@
-"""Adaptador: las colas de fallidos del proyecto (`finanzas-…-fallidos`, ADR 0016 y 0027).
+"""Adaptador: las colas SQS del proyecto (`finanzas-…`) con mensajes pendientes (ADR 0027).
 
-Las descubre por el nombre en vez de tener una lista: una cola de fallidos nueva entra sola.
-Cuenta los mensajes visibles y los que están en vuelo (aproximados, como los da SQS).
+Las de fallidos y las de trabajo: las descubre por el prefijo en vez de tener una lista, así
+que una cola nueva entra sola. Cuenta los mensajes visibles y los que están en vuelo
+(aproximados, como los da SQS).
 """
 
 from __future__ import annotations
@@ -12,10 +13,9 @@ if TYPE_CHECKING:
     from mypy_boto3_sqs.client import SQSClient
 
 PREFIJO = "finanzas-"
-SUFIJO = "-fallidos"
 
 
-class ColasDeFallidosSQS:
+class ColasDelProyectoSQS:
     def __init__(self, cliente: SQSClient) -> None:
         self._cliente = cliente
 
@@ -25,8 +25,6 @@ class ColasDeFallidosSQS:
         for pagina in paginador.paginate(QueueNamePrefix=PREFIJO):
             for url in pagina.get("QueueUrls", []):
                 nombre = url.rsplit("/", 1)[-1]
-                if not nombre.endswith(SUFIJO):
-                    continue
                 atributos = self._cliente.get_queue_attributes(
                     QueueUrl=url,
                     AttributeNames=[

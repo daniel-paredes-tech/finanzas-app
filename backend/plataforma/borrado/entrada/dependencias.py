@@ -15,7 +15,7 @@ import boto3
 from plataforma.borrado.aplicacion.borrar_usuario import BorrarUsuario
 from plataforma.borrado.aplicacion.hacer_inventario import HacerInventario
 from plataforma.borrado.infraestructura.archivos_s3 import ArchivosS3
-from plataforma.borrado.infraestructura.colas_sqs import ColasDeFallidosSQS
+from plataforma.borrado.infraestructura.colas_sqs import ColasDelProyectoSQS
 from plataforma.borrado.infraestructura.cuenta_cognito import CuentaCognito
 from plataforma.borrado.infraestructura.datos_dynamodb import DatosDelUsuarioDynamoDB
 from plataforma.borrado.infraestructura.suscripciones_sns import SuscripcionesSNS
@@ -37,7 +37,7 @@ def desde_entorno() -> tuple[HacerInventario, BorrarUsuario]:
     cuenta = CuentaCognito(
         boto3.client("cognito-idp", region_name=region), _variable("USER_POOL_ID")
     )
-    colas = ColasDeFallidosSQS(boto3.client("sqs", region_name=region))
+    colas = ColasDelProyectoSQS(boto3.client("sqs", region_name=region))
     return (
         HacerInventario(datos, archivos, suscripciones, cuenta, colas),
         BorrarUsuario(datos, archivos, suscripciones, cuenta, colas, time.sleep),

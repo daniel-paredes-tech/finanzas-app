@@ -10,8 +10,10 @@ import pytest
 
 from plataforma.borrado.aplicacion.borrar_usuario import (
     MAX_RONDAS,
+    MAX_VERIFICACIONES,
     RONDAS_VACIAS_SEGUIDAS,
     SEGUNDOS_ENTRE_RONDAS,
+    SEGUNDOS_VERIFICACION_FINAL,
     BorradoIncompleto,
     BorrarUsuario,
 )
@@ -198,15 +200,61 @@ def test_borra_por_rondas_lo_que_escriben_los_proyectores() -> None:
     ]
 
 
-def test_no_da_por_terminado_hasta_ver_la_tabla_vacia_dos_veces_seguidas() -> None:
+def test_no_da_por_terminado_hasta_ver_la_tabla_vacia_dos_veces_y_verificarla() -> None:
     escenario = Escenario()
 
-    escenario.borrar().ejecutar(USUARIO)
+    informe = escenario.borrar().ejecutar(USUARIO)
 
     assert RONDAS_VACIAS_SEGUIDAS == 2
-    # 1 listado con ítems + 2 vacíos; una espera tras borrar y otra entre los dos vacíos.
-    assert escenario.datos.listados == 3
-    assert escenario.espera.esperas == [SEGUNDOS_ENTRE_RONDAS] * 2
+    # 1 listado con ítems + 2 vacíos; una espera tras borrar y otra entre los dos vacíos. Luego
+    # la verificación final: 5 minutos (los reintentos asíncronos de Lambda) y otro listado.
+    assert SEGUNDOS_VERIFICACION_FINAL == 300
+    assert escenario.datos.listados == 4
+    assert escenario.espera.esperas == [SEGUNDOS_ENTRE_RONDAS] * 2 + [SEGUNDOS_VERIFICACION_FINAL]
+    assert informe.verificaciones == 1
+
+
+def test_lo_que_aparece_durante_la_verificacion_final_se_borra() -> None:
+    """Un reintento (Lambda, EventBridge, la cola de solicitudes) o una subida con el token que
+    aún vale escriben después de las rondas: la verificación final lo ve y vuelve a borrar."""
+    escenario = Escenario()
+
+    def tardio(segundos: float) -> None:
+        if (
+            segundos == SEGUNDOS_VERIFICACION_FINAL
+            and escenario.espera.esperas.count(segundos) == 1
+        ):
+            escenario.datos.items[USUARIO] |= {"TX#2026-12-13#tarde", "TXID#tarde"}
+            escenario.tickets.objetos.add(f"{USUARIO}/tarde.jpg")
+
+    escenario.espera.al_esperar = tardio
+
+    informe = escenario.borrar().ejecutar(USUARIO)
+
+    assert escenario.datos.items[USUARIO] == set()
+    assert escenario.tickets.objetos == {f"{OTRO_USUARIO}/t3.jpg"}
+    assert informe.verificaciones == 2
+    assert informe.items_borrados == 5 + 2
+    assert informe.archivos_borrados == {"tickets": 3, "importaciones": 1}
+    assert escenario.registro.llamadas[-1] == "borrar-cuenta"
+
+
+def test_si_siguen_apareciendo_tras_las_verificaciones_falla_sin_borrar_la_cuenta() -> None:
+    escenario = Escenario()
+
+    def siempre(segundos: float) -> None:
+        if segundos == SEGUNDOS_VERIFICACION_FINAL:
+            n = len(escenario.espera.esperas)
+            escenario.datos.items[USUARIO].add(f"TX#2026-12-13#{n}")
+
+    escenario.espera.al_esperar = siempre
+
+    with pytest.raises(BorradoIncompleto):
+        escenario.borrar().ejecutar(USUARIO)
+
+    assert escenario.espera.esperas.count(SEGUNDOS_VERIFICACION_FINAL) == MAX_VERIFICACIONES
+    assert USUARIO in escenario.cuenta.usuarios
+    assert "borrar-cuenta" not in escenario.registro.llamadas
 
 
 def test_si_no_se_vacia_falla_y_no_borra_la_cuenta() -> None:
