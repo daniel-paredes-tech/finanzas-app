@@ -17,7 +17,10 @@ RAIZ = Path(__file__).resolve().parents[3]
 INFRA = RAIZ / "infra"
 POLITICAS = INFRA / "politicas"
 
-REPOSITORIO = "daniel-paredes-tech/finanzas-app"
+# GitHub Actions firma el sub con los ID inmutables de la cuenta y del repositorio (hallazgo de
+# CloudTrail, 14/12/2026): repo:<cuenta>@<id>/<repo>@<id>:ref:...
+REPOSITORIO = "daniel-paredes-tech@257599433/finanzas-app@1478602538"
+REPOSITORIO_SIN_ID = "daniel-paredes-tech/finanzas-app"
 PROVEEDOR_SUB = "token.actions.githubusercontent.com:sub"
 PROVEEDOR_AUD = "token.actions.githubusercontent.com:aud"
 SUB_STAGING = f"repo:{REPOSITORIO}:ref:refs/heads/main"
@@ -265,10 +268,25 @@ def subs_de_staging_invalidos() -> list[Any]:
         )
         for descripcion, valor in [
             ("rama con comodín refs/heads/*", f"repo:{REPOSITORIO}:ref:refs/heads/*"),
-            ("otro repositorio", "repo:otra-persona/finanzas-app:ref:refs/heads/main"),
+            ("otro repositorio", "repo:otra-persona@1/finanzas-app@2:ref:refs/heads/main"),
+            ("formato antiguo sin ID", f"repo:{REPOSITORIO_SIN_ID}:ref:refs/heads/main"),
+            (
+                "ID de repositorio distinto (repositorio recreado)",
+                "repo:daniel-paredes-tech@257599433/finanzas-app@1:ref:refs/heads/main",
+            ),
+            (
+                "ID de cuenta distinto",
+                "repo:daniel-paredes-tech@1/finanzas-app@1478602538:ref:refs/heads/main",
+            ),
             ("otra rama", f"repo:{REPOSITORIO}:ref:refs/heads/develop"),
-            ("mayúsculas en usuario", "repo:Daniel-Paredes-Tech/finanzas-app:ref:refs/heads/main"),
-            ("mayúsculas en repo", "repo:daniel-paredes-tech/Finanzas-App:ref:refs/heads/main"),
+            (
+                "mayúsculas en usuario",
+                "repo:Daniel-Paredes-Tech@257599433/finanzas-app@1478602538:ref:refs/heads/main",
+            ),
+            (
+                "mayúsculas en repo",
+                "repo:daniel-paredes-tech@257599433/Finanzas-App@1478602538:ref:refs/heads/main",
+            ),
             ("mayúsculas en la rama", f"repo:{REPOSITORIO}:ref:refs/heads/Main"),
             ("environment", f"repo:{REPOSITORIO}:environment:staging"),
             ("pull_request", f"repo:{REPOSITORIO}:pull_request"),
@@ -293,12 +311,21 @@ def subs_de_produccion_invalidos() -> list[Any]:
         ("refs/tags/*", f"repo:{REPOSITORIO}:ref:refs/tags/*"),
         ("refs/*", f"repo:{REPOSITORIO}:ref:refs/*"),
         ("todo el repositorio", f"repo:{REPOSITORIO}:*"),
-        ("todos los repositorios del usuario", "repo:daniel-paredes-tech/*"),
+        ("todos los repositorios del usuario", "repo:daniel-paredes-tech@257599433/*"),
+        ("formato antiguo sin ID", f"repo:{REPOSITORIO_SIN_ID}:ref:refs/tags/v*"),
+        (
+            "ID de repositorio distinto (repositorio recreado)",
+            "repo:daniel-paredes-tech@257599433/finanzas-app@1:ref:refs/tags/v*",
+        ),
+        (
+            "ID de cuenta distinto",
+            "repo:daniel-paredes-tech@1/finanzas-app@1478602538:ref:refs/tags/v*",
+        ),
         ("environment:produccion", f"repo:{REPOSITORIO}:environment:produccion"),
         ("rama main", f"repo:{REPOSITORIO}:ref:refs/heads/main"),
         ("comodín extra en el medio", f"repo:{REPOSITORIO}:ref:refs/*/v*"),
         ("interrogación", f"repo:{REPOSITORIO}:ref:refs/tags/v?"),
-        ("otro repositorio", "repo:otra-persona/finanzas-app:ref:refs/tags/v*"),
+        ("otro repositorio", "repo:otra-persona@1/finanzas-app@2:ref:refs/tags/v*"),
         ("mayúsculas distintas", f"repo:{REPOSITORIO}:ref:refs/tags/V*"),
         ("sin comodín", f"repo:{REPOSITORIO}:ref:refs/tags/v1.0.0"),
     ]
@@ -328,6 +355,19 @@ def test_la_confianza_de_produccion_rechaza_un_comodin_en_otra_condicion() -> No
 def test_los_ejemplos_validos_de_confianza_pasan() -> None:
     assert errores_confianza_staging(CONFIANZA_STAGING) == []
     assert errores_confianza_produccion(CONFIANZA_PRODUCCION) == []
+
+
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+def test_la_confianza_real_no_usa_el_sub_sin_id(entorno: str) -> None:
+    documento = leer_json(f"politicas/finanzas-github-{entorno}/confianza.json")
+    texto = json.dumps(documento)
+    assert f"repo:{REPOSITORIO_SIN_ID}:" not in texto, (
+        "el sub no puede ir sin ID: GitHub Actions firma el token con los ID inmutables de la "
+        f"cuenta y del repositorio (repo:{REPOSITORIO}:...), y con el formato antiguo STS "
+        "devuelve AccessDenied. Los ID además protegen frente a que alguien recree un "
+        "repositorio con el mismo nombre."
+    )
+    assert f"repo:{REPOSITORIO}:" in texto, f"falta el sub con ID: repo:{REPOSITORIO}:..."
 
 
 def test_la_confianza_de_staging_real() -> None:

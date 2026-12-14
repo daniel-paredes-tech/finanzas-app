@@ -11,7 +11,7 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:daniel-paredes-tech/finanzas-app:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": "repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/heads/main"
         }
       }
     }

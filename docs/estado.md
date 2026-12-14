@@ -218,10 +218,18 @@ Rama `mejoras/02-cicd`. CI de todo en GitHub Actions; CD solo de la web: staging
   - **Preflight CORS:** API, staging con `allow-origin` y un origen ajeno sin cabecera; buckets, staging 200 con `POST` y origen ajeno 403.
   - **`cors-desarrollo.sh activar` y `desactivar`:** localhost permitido en los tres sitios y luego 403 o sin cabecera; estado final igual a `infra/`. La relectura de `get-bucket-cors` justo tras `put-bucket-cors` puede mostrar la configuración anterior unos segundos (consistencia eventual); es solo informativa.
   - **Mejora menor pendiente:** reintentar esa relectura en `cors-desarrollo.sh`.
-  - **Pendiente:** parte B tras la fusión (paso 9 del plan: staging desde GitHub, barreras OIDC, `v1.0.0`, producción y vuelta atrás) y el paso 8.
+  - La parte B, tras la fusión, está en el paso 9.
 - [x] **6** `revisor` (14/12/2026): primera pasada `SIN BLOQUEANTES` con 11 mejoras; aplicadas las 9 aprobadas (plan, sección 12) y las 2 de documentación. Segunda pasada sobre esa ronda: `SIN BLOQUEANTES`. `make contratos` 820/823 (en rojo solo los 3 de `pylock.linux.toml`). CORS real comprobado: igual a `infra/` salvo los orígenes. **Mejoras menores pendientes:** en `cors-desarrollo.sh`, distinguir un error de `jq` (o un jq sin `walk`) de "difiere de infra/"; un test de fallo de lectura de un bucket (hoy solo falla la de la API); alinear la numeración de pasos de la cabecera de `deploy-frontend.sh` con sus `echo`.
 - [x] **7** `documentador` (14/12/2026): estado, `uso.md` (publicar y volver atrás, staging y CI), CHANGELOG y borrador del PR.
-- [ ] **8** Commits (agrupados al final) y PR, el usuario.
+- [x] **8** Commits y PR #17, fusionado por el usuario el 14/12/2026 (commit de fusión `cb73840`).
+- [ ] **9** E2E parte B, tras fusionar:
+  - [x] **Staging desde GitHub** (14/12/2026). Dos fallos antes del verde:
+    - `AccessDenied` en `AssumeRoleWithWebIdentity` (CloudTrail): GitHub envía el `sub` con los ID de la cuenta y del repositorio (`repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:...`). Confianza de los dos roles corregida en AWS (con confirmación) y en el repositorio (rama `mejoras/02-cicd-oidc`: tests, `infra/`, ADR 0032, plan y registro).
+    - La variable `WEB_BUCKET_STAGING` tenía un salto de línea final y `deploy-frontend.sh` la rechazó sin llamar a AWS. Corregida en GitHub.
+    - Después: rol asumido y `CreateInvalidation` (`IAL4I77BH4Y333TJIOGYJO4MF9`) con `finanzas-github-staging`, y staging sirve el mismo asset que el despliegue local (build determinista).
+  - [ ] Barreras OIDC con la rama temporal `prueba/oidc`.
+  - [ ] `cd-produccion` a mano desde `main` falla en el paso de la ref.
+  - [ ] Etiqueta `v1.0.0`, producción desde GitHub, despliegue repetido y vuelta atrás.
 
 ## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).
