@@ -13,7 +13,7 @@
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
         },
         "StringLike": {
-          "token.actions.githubusercontent.com:sub": "repo:daniel-paredes-tech/finanzas-app:ref:refs/tags/v*"
+          "token.actions.githubusercontent.com:sub": "repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/tags/v*"
         }
       }
     }
