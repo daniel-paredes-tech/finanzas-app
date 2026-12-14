@@ -54,5 +54,10 @@ La mejora 03 cambia toda la interfaz. El usuario quiere verla publicada (en el m
 - **El registro con código de invitación también funciona en staging** (mismo User Pool, mismo tope de 8). No es un riesgo nuevo: el código es el mismo que en producción.
 - Lo que se haga en staging cuenta en los mismos cupos diarios por persona (ADR 0019), en el de fotos (10 al día) y en el coste de Bedrock.
 - Si se recrea la distribución de staging, cambia su dominio: hay que actualizar los tres CORS (la CSP no).
+- **Riesgo aceptado: orden de publicación en staging** (añadido el 14/12/2026, tras la revisión). En `cd-staging.yml`, el job `desplegar` usa `concurrency` sin cancelar:
+  - GitHub solo mantiene una ejecución pendiente por grupo: una tercera reemplaza a la pendiente;
+  - si dos fusiones seguidas en `main` llegan a `desplegar` en distinto orden que sus `construir`, la más antigua puede publicarse encima de la más nueva.
+
+  Impacto bajo: solo afecta a staging y se corrige volviendo a lanzar el workflow o fusionando de nuevo. Alternativa descartada por ahora: en `desplegar`, comprobar que `GITHUB_SHA` sigue siendo la punta de `origin/main` (con `fetch-depth: 0`) y saltar si no. En producción no aplica igual: cada versión es una etiqueta y se publica a propósito, de una en una.
 - Las dos webs se ven iguales hasta la mejora 03.
 - Nuevos recursos en el registro: el bucket, su política, el OAC, la distribución y los cambios de CORS de la API y de los dos buckets.

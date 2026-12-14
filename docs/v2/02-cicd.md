@@ -158,6 +158,7 @@ Reglas comunes, que vigilan los tests:
      - `configure-aws-credentials` con `role-to-assume: ${{ vars.AWS_ROL_ARN_STAGING }}` y `aws-region: eu-south-2`;
      - `scripts/deploy-frontend.sh` con `WEB_BUCKET: ${{ vars.WEB_BUCKET_STAGING }}`, `WEB_DISTRIBUCION: ${{ vars.WEB_DISTRIBUCION_STAGING }}`, `WEB_DIST` (el artefacto) y `AWS_PERFIL: ""`.
      - **No ejecuta `npm`.**
+     - Riesgo aceptado (14/12/2026): sin cancelar, si dos fusiones seguidas llegan a `desplegar` en distinto orden que sus `construir`, la más antigua puede publicarse encima de la más nueva; solo afecta a staging y se corrige relanzando el workflow (ADR 0033, Consecuencias).
 - **Por qué `construir` y `desplegar` son jobs separados:** el build ejecuta código de terceros (Vite y sus plugins). En otro job, que es otra máquina, ese código nunca convive con las credenciales de AWS.
 - Sin caché en `construir` ni en `desplegar`.
 
@@ -489,3 +490,15 @@ Comprobaciones de solo lectura:
   - entornos de vista previa por PR;
   - distintivo de staging (mejora 03);
   - borrar staging al terminar el proyecto (procedimiento en el ADR 0033).
+
+## 12. Mejoras tras la revisión (14/12/2026)
+Se aplican en esta ronda:
+1. `AWS_PERFIL` solo puede ser `finanzas` o vacío, y vacío solo con `GITHUB_ACTIONS=true`.
+2. Validación de los `VITE_*` en `construir`, antes del build.
+3. Ningún `${{` dentro de `run:`.
+4. `package-manager-cache: false` en `construir`, y `download-artifact` solo con `name` y `path`.
+5. `scripts/cors-desarrollo.sh` lee el estado real y aborta si algo distinto de los orígenes difiere de `infra/`.
+6. Los valores vacíos cuentan como inválidos.
+7. Paridad de hashes de las ruedas comunes entre `pylock.toml` y `pylock.linux.toml`.
+8. Subir los archivos sueltos de `dist/` (por ejemplo, `ejemplo-importacion.csv`, que hoy da error también en producción) con `no-cache`, antes de `index.html`.
+9. Riesgo de orden de publicación en staging: documentado, sin cambio de código (ADR 0033, Consecuencias; sección 3.4).

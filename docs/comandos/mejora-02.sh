@@ -66,3 +66,7 @@ aws s3api get-bucket-cors --bucket finanzas-tickets-340cec2e --profile finanzas
 aws s3api put-bucket-cors --bucket finanzas-tickets-340cec2e --cors-configuration file://infra/s3/tickets/cors.json --profile finanzas
 # Preflight: producción y staging reciben Access-Control-Allow-Origin; un origen ajeno, ninguno.
 curl -s -o /dev/null -D - -X OPTIONS https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com/v1/transacciones -H "Origin: https://ds81h50kdlr13.cloudfront.net" -H "Access-Control-Request-Method: POST"
+
+# Comprobación del rol de producción (añadida tras la revisión): solo PutObject en finanzas-web-79d2d087
+# y CreateInvalidation en E11JG4XWC1ZG0Q; nada de staging; ningún GetObject.
+A=arn:aws:iam::211107604348; aws iam simulate-principal-policy --policy-source-arn "${A}:role/finanzas-github-produccion" --action-names s3:PutObject s3:GetObject cloudfront:CreateInvalidation --resource-arns arn:aws:s3:::finanzas-web-staging-5edb5483/index.html arn:aws:s3:::finanzas-web-79d2d087/index.html arn:aws:cloudfront::211107604348:distribution/E13NVG9NCN8ZIB arn:aws:cloudfront::211107604348:distribution/E11JG4XWC1ZG0Q --profile finanzas --output json

@@ -208,13 +208,10 @@ Rama `mejoras/02-cicd`. CI de todo en GitHub Actions; CD solo de la web: staging
   - `scripts/probar-hooks-agentes.sh`: **316/316**.
   - En vivo, el revisor y el tester ejecutaron sus 16 comandos (Git de lectura, lint, Vitest, pytest y make) sin un solo bloqueo. Detalle en el ADR 0031.
   - Contrapartida: más falsos positivos del guardián con "AWS " o "Git " dentro de un texto entre comillas.
-- [ ] **1** `arquitecto`: plan en `docs/v2/02-cicd.md`, ADR 0032 (CI/CD con OIDC) y 0033 (staging contra la API de producción).
-- [ ] **2** `tester`: tests en rojo (workflows, políticas, `deploy-frontend.sh` con destino).
-- [ ] **3** `implementador`: `ci.yml`, `cd-staging.yml`, `cd-produccion.yml`, `deploy-frontend.sh` con destino, políticas en `infra/`.
 - [x] **1-3** Plan y ADRs 0032 y 0033 aceptados (D1-C privado con Free, sub por ref; D2-A `pylock.linux.toml`; E2E en dos partes). 319 tests nuevos en `backend/tests/contratos/test_ci_*.py`; código del implementador (4 workflows, `deploy-frontend.sh` con destino, `cors-desarrollo.sh` desde `infra/`, 9 JSON). `make lint test` en verde; `make contratos` 717/719 (en rojo solo los dos de `pylock.linux.toml`, hasta que el usuario lo commitee).
 - [x] **4** Recursos AWS (14/12/2026, con confirmación; `docs/comandos/mejora-02.sh` y registro): proveedor OIDC; bucket `finanzas-web-staging-5edb5483`; OAC `E1ZZNW3XYACT6Y`; distribución `E13NVG9NCN8ZIB` (**https://ds81h50kdlr13.cloudfront.net**); política del bucket; roles `finanzas-github-staging` y `finanzas-github-produccion` (aislamiento comprobado con `simulate-principal-policy`); CORS de la API y de los buckets de importaciones y tickets con el origen de staging (releído: igual a `infra/`; preflight comprobado). **Pendiente del usuario en GitHub:** variables del repositorio y ajustes de Actions (plan, sección 8).
 - [ ] **5** E2E: PR en verde y en rojo, despliegue de staging, etiqueta `v1.0.0` y despliegue de producción, rol de producción inaccesible desde otra rama.
-- [ ] **6** `revisor` hasta `SIN BLOQUEANTES`.
+- [x] **6** `revisor` (14/12/2026): primera pasada `SIN BLOQUEANTES` con 11 mejoras; aplicadas las 9 aprobadas (plan, sección 12) y las 2 de documentación. Segunda pasada sobre esa ronda: `SIN BLOQUEANTES`. `make contratos` 820/823 (en rojo solo los 3 de `pylock.linux.toml`). CORS real comprobado: igual a `infra/` salvo los orígenes. **Mejoras menores pendientes:** en `cors-desarrollo.sh`, distinguir un error de `jq` (o un jq sin `walk`) de "difiere de infra/"; un test de fallo de lectura de un bucket (hoy solo falla la de la API); alinear la numeración de pasos de la cabecera de `deploy-frontend.sh` con sus `echo`.
 - [ ] **7** `documentador`: estado, `uso.md` (publicar y volver atrás), CHANGELOG y borrador del PR.
 - [ ] **8** Commits (agrupados al final) y PR, el usuario.
 
