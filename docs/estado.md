@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
-- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora: **01, agentes** (rama `mejoras/01-agentes`, lista para commits y PR), 02, CI/CD y staging, y 03, interfaz v2. Ver "Versión 2".
+- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Mejora 01 de la versión 2, cinco agentes (PR #16). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
+- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerrada: **01, agentes** (PR #16 fusionado, 14/12/2026). Siguiente: **02, CI/CD y staging** (rama `mejoras/02-cicd`), cuyo primer paso será arreglar que los subagentes no reciben las herramientas Grep ni Glob (mejora pendiente 1 del ADR 0031). Después, 03, interfaz v2. Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -177,7 +177,7 @@ Interfaz más moderna, con un tema de color que tiña toda la app, publicada sin
 
 Orden: 01 agentes → 02 CI/CD (primera salida `v1.0.0`, la interfaz actual, como punto de vuelta atrás) → 03 interfaz (maquetas para que el usuario elija la dirección y `v2.0.0`).
 
-### Mejora 01: cinco agentes (ADR 0031)
+### Mejora 01: cinco agentes (ADR 0031) (14/12/2026, PR #16 fusionado)
 - [x] **1** Hooks de los agentes (`solo-rutas`, `bash-permitido`, `exigir-verde`, `ejecutar-test-editado`, `exigir-veredicto`, `validar-adr`, `sin-secretos`) y su prueba sin Claude, `scripts/probar-hooks-agentes.sh`: 117/117.
 - [x] **2** Los cinco agentes (`arquitecto`, `tester`, `implementador`, `revisor` y `documentador`), con su frontmatter YAML validado. `/cerrar-etapa` usa `revisor` y `documentador`.
 - [x] **3** `make lint` y `make test` divididos en `lint-backend`, `lint-frontend`, `test-backend` y `test-frontend`. ADR 0031.
@@ -193,9 +193,11 @@ Orden: 01 agentes → 02 CI/CD (primera salida `v1.0.0`, la interfaz actual, com
 - [x] **6** Revisión por el `revisor` (14/12/2026). Tres revisiones con bloqueantes (5, 3 y 2), todas puertas laterales en los hooks, los permisos y el aislamiento de credenciales, y todas corregidas de raíz. **Pasada final del revisor el 14/12/2026: `Veredicto: SIN BLOQUEANTES`.**
   - `scripts/probar-hooks-agentes.sh`: **260/260**; ahora prueba también el guardián de comandos (225/260 con los hooks anteriores).
   - Los tests del backend y `scripts/empaquetar-lambda.sh` ya no pueden usar credenciales reales de AWS.
+  - **Recuento real del 14/12/2026 con `make lint test contratos`:** 1.482 unitarios, 807 de integración, 399 de contrato y 277 del frontend, todos en verde. La documentación del cierre pasó también el revisor sin bloqueantes.
   - **8 mejoras no bloqueantes pendientes**, listadas en el ADR 0031, "Comprobado".
   - Detalle de cada revisión y de las correcciones: [ADR 0031](decisiones/0031-harness-de-cinco-agentes.md).
-- [ ] **7** Commits y PR (el usuario).
+- [x] **7** Commits y PR #16, fusionado por el usuario (14/12/2026). Commits `58fa6f3` y `d95cece`.
+- **Aprendido:** una lista negra de opciones siempre deja variantes (Git acepta abreviaturas y opciones agrupadas), la solución es una lista blanca. Los hooks de entrega van en PreToolUse de `SubagentHandback`, no en Stop. Las barreras se prueban sin Claude (script) y en vivo. Y se cierra con `/cerrar-etapa`, no a mano.
 
 ## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).
