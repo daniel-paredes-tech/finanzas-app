@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 - **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Mejora 01 de la versión 2, cinco agentes (PR #16). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
-- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerrada: **01, agentes** (PR #16 fusionado, 14/12/2026). Siguiente: **02, CI/CD y staging** (rama `mejoras/02-cicd`), cuyo primer paso será arreglar que los subagentes no reciben las herramientas Grep ni Glob (mejora pendiente 1 del ADR 0031). Después, 03, interfaz v2. Ver "Versión 2".
+- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerrada: **01, agentes** (PR #16 fusionado, 14/12/2026). En curso: **02, CI/CD y staging** (rama `mejoras/02-cicd`, desde el 14/12/2026), empezando por arreglar que los subagentes no reciben las herramientas Grep ni Glob (mejora pendiente 1 del ADR 0031). Después, 03, interfaz v2. Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -198,6 +198,25 @@ Orden: 01 agentes → 02 CI/CD (primera salida `v1.0.0`, la interfaz actual, com
   - Detalle de cada revisión y de las correcciones: [ADR 0031](decisiones/0031-harness-de-cinco-agentes.md).
 - [x] **7** Commits y PR #16, fusionado por el usuario (14/12/2026). Commits `58fa6f3` y `d95cece`.
 - **Aprendido:** una lista negra de opciones siempre deja variantes (Git acepta abreviaturas y opciones agrupadas), la solución es una lista blanca. Los hooks de entrega van en PreToolUse de `SubagentHandback`, no en Stop. Las barreras se prueban sin Claude (script) y en vivo. Y se cierra con `/cerrar-etapa`, no a mano.
+
+### Mejora 02: CI/CD y staging (en curso, plan aprobado el 14/12/2026)
+Rama `mejoras/02-cicd`. CI de todo en GitHub Actions; CD solo de la web: staging al fusionar en `main`, producción con una etiqueta `vX.Y.Z` (primera, `v1.0.0`). Credenciales por OIDC, sin claves en GitHub.
+- [x] **0** Harness: mejoras pendientes 1 a 4 del ADR 0031 (14/12/2026). Las movió el usuario.
+  - Grep y Glob **no llegan a quien tiene Bash**: ni al hilo principal ni a `revisor`, `tester` e `implementador`. El `arquitecto` (sin Bash) sí los usó en el paso 1 (26 y 4 llamadas, sin errores). Por eso los agentes con Bash buscan con `git grep -n --untracked` y listan con `git ls-files -co --exclude-standard`. Corregido el 14/12/2026: antes se creyó que no existían.
+  - `solo-rutas.sh` bloquea Git anidado (`.git`, `.gitattributes`, `.gitmodules`).
+  - El guardián bloquea `:.env`, `~/.aws` y `~/.ssh`, y no distingue mayúsculas en los comandos (sí en las opciones de Git).
+  - `scripts/probar-hooks-agentes.sh`: **316/316**.
+  - En vivo, el revisor y el tester ejecutaron sus 16 comandos (Git de lectura, lint, Vitest, pytest y make) sin un solo bloqueo. Detalle en el ADR 0031.
+  - Contrapartida: más falsos positivos del guardián con "AWS " o "Git " dentro de un texto entre comillas.
+- [ ] **1** `arquitecto`: plan en `docs/v2/02-cicd.md`, ADR 0032 (CI/CD con OIDC) y 0033 (staging contra la API de producción).
+- [ ] **2** `tester`: tests en rojo (workflows, políticas, `deploy-frontend.sh` con destino).
+- [ ] **3** `implementador`: `ci.yml`, `cd-staging.yml`, `cd-produccion.yml`, `deploy-frontend.sh` con destino, políticas en `infra/`.
+- [x] **1-3** Plan y ADRs 0032 y 0033 aceptados (D1-C privado con Free, sub por ref; D2-A `pylock.linux.toml`; E2E en dos partes). 319 tests nuevos en `backend/tests/contratos/test_ci_*.py`; código del implementador (4 workflows, `deploy-frontend.sh` con destino, `cors-desarrollo.sh` desde `infra/`, 9 JSON). `make lint test` en verde; `make contratos` 717/719 (en rojo solo los dos de `pylock.linux.toml`, hasta que el usuario lo commitee).
+- [x] **4** Recursos AWS (14/12/2026, con confirmación; `docs/comandos/mejora-02.sh` y registro): proveedor OIDC; bucket `finanzas-web-staging-5edb5483`; OAC `E1ZZNW3XYACT6Y`; distribución `E13NVG9NCN8ZIB` (**https://ds81h50kdlr13.cloudfront.net**); política del bucket; roles `finanzas-github-staging` y `finanzas-github-produccion` (aislamiento comprobado con `simulate-principal-policy`); CORS de la API y de los buckets de importaciones y tickets con el origen de staging (releído: igual a `infra/`; preflight comprobado). **Pendiente del usuario en GitHub:** variables del repositorio y ajustes de Actions (plan, sección 8).
+- [ ] **5** E2E: PR en verde y en rojo, despliegue de staging, etiqueta `v1.0.0` y despliegue de producción, rol de producción inaccesible desde otra rama.
+- [ ] **6** `revisor` hasta `SIN BLOQUEANTES`.
+- [ ] **7** `documentador`: estado, `uso.md` (publicar y volver atrás), CHANGELOG y borrador del PR.
+- [ ] **8** Commits (agrupados al final) y PR, el usuario.
 
 ## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).
