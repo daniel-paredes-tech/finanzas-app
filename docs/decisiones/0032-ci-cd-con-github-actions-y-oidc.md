@@ -6,6 +6,7 @@
 - **Modifica:**
   - ADR 0014, punto 7: el despliegue ya no lo hace solo la identidad humana, también un rol por entorno desde GitHub.
   - ADR 0010, consecuencia "un CI en Linux necesitaría su propio bloqueo": resuelta con `pylock.linux.toml`.
+- **Corrección (14/12/2026, parte B de la prueba):** GitHub envía el `sub` con los ID inmutables de la cuenta y del repositorio (`repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:...`), no solo con los nombres. Con el formato sin ID, STS devolvía `AccessDenied` (visto en CloudTrail) y se cambió la confianza de los dos roles. Es más seguro: si el repositorio se borrara y alguien creara otro con el mismo nombre, sus ID no encajarían. Los ID no son secretos. Con staging ya se ha visto funcionar; con producción se comprobará al publicar `v1.0.0`.
 
 ## Contexto
 Hasta ahora, los tests se ejecutan solo en el equipo del usuario, y la web la despliega a mano `scripts/deploy-frontend.sh` con `finanzas-admin`. La versión 2 cambia la interfaz de una app con datos y personas reales, así que hace falta:
@@ -31,8 +32,8 @@ El repositorio es **privado** y la cuenta es **GitHub Free**. En esa combinació
    Los dos CD reutilizan el CI antes de desplegar. Las Lambdas siguen desplegándose a mano.
 2. **Credenciales por OIDC, con la confianza por ref** (sin entornos de GitHub):
    - Proveedor `token.actions.githubusercontent.com`, audiencia `sts.amazonaws.com`.
-   - `finanzas-github-staging`: `aud` y `sub` con `StringEquals`. El `sub` es exactamente `repo:daniel-paredes-tech/finanzas-app:ref:refs/heads/main`.
-   - `finanzas-github-produccion`: `aud` con `StringEquals` y `sub` con `StringLike` `repo:daniel-paredes-tech/finanzas-app:ref:refs/tags/v*`.
+   - `finanzas-github-staging`: `aud` y `sub` con `StringEquals`. El `sub` es exactamente `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/heads/main`.
+   - `finanzas-github-produccion`: `aud` con `StringEquals` y `sub` con `StringLike` `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/tags/v*`.
    - **Ese es el único comodín, y está justificado:** el `sub` lleva la etiqueta exacta (`refs/tags/v1.0.0`) y cada versión es una etiqueta nueva. Sin comodín, habría que cambiar la confianza en cada versión. El `*` de IAM admite cualquier texto, así que el workflow exige además el formato `vN.N.N`.
    - **Ningún job declara `environment`:** con él, el `sub` pasaría a ser `environment:<nombre>` y no encajaría.
    - **Qué impide que una rama asuma un rol:**

@@ -43,8 +43,8 @@ cambio de dependencias ─► bloqueo-linux.yml ─► artefacto pylock.linux.to
 ### 3.2 Confianza OIDC (por ref)
 | Rol | `aud` (`StringEquals`) | `sub` |
 |---|---|---|
-| `finanzas-github-staging` | `sts.amazonaws.com` | `StringEquals` `repo:daniel-paredes-tech/finanzas-app:ref:refs/heads/main` |
-| `finanzas-github-produccion` | `sts.amazonaws.com` | `StringLike` `repo:daniel-paredes-tech/finanzas-app:ref:refs/tags/v*` |
+| `finanzas-github-staging` | `sts.amazonaws.com` | `StringEquals` `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/heads/main` |
+| `finanzas-github-produccion` | `sts.amazonaws.com` | `StringLike` `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/tags/v*` |
 
 **Por qué un comodín en producción.** Es el único de las dos políticas. El `sub` de un job lleva la ref exacta (`refs/tags/v1.0.0`), y cada versión nueva es otra etiqueta. Sin el comodín, habría que cambiar la confianza del rol en cada versión.
 - El comodín solo cubre lo que va detrás de `refs/tags/v`.
@@ -342,11 +342,11 @@ Viven en `backend/tests/contratos/` y corren con `make contratos` (también en e
    - `Action` exactamente `sts:AssumeRoleWithWebIdentity`;
    - `StringEquals` con `aud` = `sts.amazonaws.com`.
    - Límites: sin `aud`, `aud` con comodín o `ForAnyValue` fallan.
-2. **Staging:** `sub` en `StringEquals`, exactamente `repo:daniel-paredes-tech/finanzas-app:ref:refs/heads/main`, y ningún `StringLike`. Límites: `refs/heads/*`, otro repositorio, mayúsculas distintas.
-3. **Producción:** `sub` en `StringLike`, exactamente `repo:daniel-paredes-tech/finanzas-app:ref:refs/tags/v*`.
+2. **Staging:** `sub` en `StringEquals`, exactamente `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/heads/main`, y ningún `StringLike`. Límites: `refs/heads/*`, otro repositorio, mayúsculas distintas, el formato sin ID, otro ID de repositorio u otro ID de cuenta, `environment` y `pull_request`.
+3. **Producción:** `sub` en `StringLike`, exactamente `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/tags/v*`.
    - Es el **único** comodín de las dos confianzas: un `*` o un `?` en cualquier otro sitio falla.
    - El `sub` no está además en `StringEquals`.
-   - Límites: `refs/tags/*`, `refs/*`, `repo:daniel-paredes-tech/*` y `...:environment:produccion` fallan.
+   - Límites: `refs/tags/*`, `refs/*`, `repo:daniel-paredes-tech@257599433/*`, el formato sin ID, otro ID de repositorio u otro ID de cuenta y `...:environment:produccion` fallan.
 4. Ninguna confianza nombra `environment:`.
 5. Permisos:
    - ni `*` ni `?` en `Action` ni en `Resource`;
@@ -502,3 +502,7 @@ Se aplican en esta ronda:
 7. Paridad de hashes de las ruedas comunes entre `pylock.toml` y `pylock.linux.toml`.
 8. Subir los archivos sueltos de `dist/` (por ejemplo, `ejemplo-importacion.csv`, que hoy da error también en producción) con `no-cache`, antes de `index.html`.
 9. Riesgo de orden de publicación en staging: documentado, sin cambio de código (ADR 0033, Consecuencias; sección 3.4).
+
+## 13. Correcciones de la parte B (14/12/2026)
+1. **Formato del `sub`.** GitHub incluye los ID inmutables de la cuenta y del repositorio: `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:...`. La confianza de los dos roles, sus JSON de `infra/` y los tests pasan a ese formato, y un test rechaza el formato sin ID (ADR 0032, "Corrección").
+2. **Variables con salto de línea.** `WEB_BUCKET_STAGING` se guardó en GitHub con un salto de línea final y `deploy-frontend.sh` la rechazó antes de llamar a AWS. Al crear o editar una variable, escribir el valor sin pulsar Enter.
