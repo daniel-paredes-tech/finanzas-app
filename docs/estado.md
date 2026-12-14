@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 - **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Mejora 01 de la versión 2, cinco agentes (PR #16). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
-- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerradas: **01, agentes** (PR #16 fusionado, 14/12/2026) y **02, CI/CD y staging** (cerrada el 14/12/2026: PR #17 y #18 fusionados, `v1.0.0` publicada en producción desde GitHub el 14/12/2026 y PR de cierre desde `mejoras/02-cierre`). Siguiente: **03, interfaz v2** (sin empezar; se empieza con `/empezar-etapa`). Ver "Versión 2".
+- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerradas: **01, agentes** (PR #16 fusionado, 14/12/2026) y **02, CI/CD y staging** (cerrada el 14/12/2026: PR #17 y #18 fusionados, `v1.0.0` publicada en producción desde GitHub el 14/12/2026 y PR de cierre desde `mejoras/02-cierre`). **En curso: 03, interfaz v2** (empezada el 14/12/2026, rama `mejoras/03-interfaz`). Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -238,6 +238,19 @@ Ramas `mejoras/02-cicd`, `mejoras/02-cicd-oidc` y `mejoras/02-cierre`. CI de tod
   - El `sub` de GitHub lleva los ID inmutables de la cuenta y del repositorio. Solo lo destapó la prueba real, y CloudTrail fue la herramienta clave.
   - Validar las entradas al principio del script hizo evidente el salto de línea de una variable, antes de llamar a AWS.
   - Build determinista: el mismo asset en staging y en producción.
+
+### Mejora 03: interfaz v2 (en curso, empezada el 14/12/2026)
+Rama `mejoras/03-interfaz`. Interfaz más moderna con un tema que tiña toda la app (no solo el acento), distintivo visual en staging, publicación como `v2.0.0` y ensayo real de la vuelta atrás a `v1.0.0`. Plan aprobado por el usuario el 14/12/2026.
+- [x] **0** Pendientes de la mejora 02 (14/12/2026): `cors-desarrollo.sh` distingue un error de `jq` (código distinto de 1: "No he podido comparar") de una diferencia, y relee hasta 5 veces con `sleep 2` (informativa: avisa y sale con 0); test de fallo de lectura de cada bucket; cabecera de `deploy-frontend.sh` numerada 1-6 como sus `echo`. `test_ci_cors.py` y `test_ci_deploy_frontend.py` 189/189, `make lint` en verde, `make contratos` 872/872. Fricción: el implementador heredó `backend/` como directorio de trabajo y su lista blanca no le dejó ejecutar nada; los tests los pasó el hilo principal.
+- [x] **1** `arquitecto` (15/12/2026): tres maquetas en `docs/v2/maquetas/` (A Libreta, B Hucha, C Cuadro); **el usuario eligió B · Hucha**. Plan `docs/v2/03-interfaz.md`, ADR 0034 y enmiendas a 0013 y 0033, **aceptados por el usuario el 15/12/2026**. Decisiones por defecto, reversibles: fuente del sistema (D2) y sin "Hoy puedes gastar" en Inicio (D3). **Siguiente:** paso 0 del plan (regla de ESLint contra `style=` en JSX, hilo principal) y tanda 1 (tokens y capas) con `tester` e `implementador`. Lanzar los agentes desde la raíz del repo.
+- [ ] **2** `tester`: contraste WCAG (4,5:1 o más) por tema en claro y oscuro, distintivo solo con `VITE_ENTORNO=staging`, navegación accesible; los tests actuales siguen valiendo.
+- [ ] **3** `implementador`: `estilos.css` en tokens, base y componentes; marcado mínimo; `cd-staging` pasa `VITE_ENTORNO`; sin dependencias nuevas si es posible.
+- [ ] **4** AWS: ningún recurso nuevo previsto (CSP, cabeceras, CORS y roles sin cambios).
+- [ ] **5** E2E: staging en móvil y ordenador (tres temas, claro, oscuro y alto contraste, distintivo); `v2.0.0` en producción con el mismo asset y sin distintivo; vuelta atrás con *Run workflow* desde `v1.0.0` (la lanza el usuario) y de nuevo a `v2.0.0`.
+- [ ] **6** `revisor` hasta `SIN BLOQUEANTES`.
+- [ ] **7** `documentador`: estado, `uso.md`, CHANGELOG y borrador del PR.
+- [ ] **8** Commits (agrupados al final) y PR, los hace el usuario.
+- **ADRs previstos:** 0034 (sistema de diseño de la v2), enmienda al 0013 (tema como paleta completa) y al 0033 (distintivo de staging).
 
 ### Pendiente para la mejora 03
 - Ensayar la vuelta atrás real `v2.0.0` → `v1.0.0` con Run workflow desde la etiqueta.
