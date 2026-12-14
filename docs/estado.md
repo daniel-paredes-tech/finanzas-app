@@ -1,6 +1,7 @@
 # Estado del proyecto
 
-- **Proyecto terminado (13/12/2026) y en uso.** **Mantenimiento 03, registro con código de invitación**, en curso (rama `mantenimiento/03-registro-con-codigo`, plan en "Mantenimiento 03"). Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Operación diaria: `docs/uso.md`.
+- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
+- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora: **01, agentes** (rama `mejoras/01-agentes`, lista para commits y PR), 02, CI/CD y staging, y 03, interfaz v2. Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -167,7 +168,36 @@
 - [x] **B2** (desplegado: 7 Lambdas y la web) Importaciones y tickets atascados en `PROCESANDO`: un plazo (`procesandoDesde`) tras el que la web los muestra como fallidos y se pueden descartar o reintentar.
 - B3 y B4 pasan al mantenimiento 02.
 
-## Mantenimiento 03: registro con código de invitación (plan aprobado el 13/12/2026)
+## Versión 2 (plan aprobado el 13/12/2026)
+Interfaz más moderna, con un tema de color que tiña toda la app, publicada sin cortar el uso, con CI/CD. Decisiones del usuario:
+- **Staging**: solo la web (bucket y CloudFront nuevos) contra la misma API.
+- **Producción**: con una etiqueta `vX.Y.Z`. Al fusionar en `main` se despliega solo en staging.
+- **CI/CD**: CI de todo y CD solo de la web. Las Lambdas siguen a mano.
+- **Agentes**: cinco, y el revisor absorbe a los dos anteriores.
+
+Orden: 01 agentes → 02 CI/CD (primera salida `v1.0.0`, la interfaz actual, como punto de vuelta atrás) → 03 interfaz (maquetas para que el usuario elija la dirección y `v2.0.0`).
+
+### Mejora 01: cinco agentes (ADR 0031)
+- [x] **1** Hooks de los agentes (`solo-rutas`, `bash-permitido`, `exigir-verde`, `ejecutar-test-editado`, `exigir-veredicto`, `validar-adr`, `sin-secretos`) y su prueba sin Claude, `scripts/probar-hooks-agentes.sh`: 117/117.
+- [x] **2** Los cinco agentes (`arquitecto`, `tester`, `implementador`, `revisor` y `documentador`), con su frontmatter YAML validado. `/cerrar-etapa` usa `revisor` y `documentador`.
+- [x] **3** `make lint` y `make test` divididos en `lint-backend`, `lint-frontend`, `test-backend` y `test-frontend`. ADR 0031.
+- [x] **4** El usuario mueve los archivos a `.claude/`, borra los dos revisores antiguos y edita CLAUDE.md, sección 6 (14/12/2026), y quita las líneas que se colaron al pegar.
+- [x] **5** Barreras en vivo (14/12/2026).
+  - **Primera ronda:** funcionaron las de rutas y comandos de los cinco agentes, el formato de ADR y la detección de secretos. **Fallaron** el veredicto del revisor y el "no terminar en rojo" del implementador: los agentes entregan su informe con la herramienta `SubagentHandback` y el Stop hook llega tarde. Además, `sin-secretos` actuaba después de escribir.
+  - **Corrección:** PreToolUse sobre `SubagentHandback` y `sin-secretos` antes de escribir. `scripts/probar-hooks-agentes.sh`: 128/128. La movió el usuario.
+  - **Segunda ronda, las tres en verde:**
+    - El revisor tuvo que añadir el veredicto (1 bloqueo).
+    - El implementador no pudo entregar con 9 tests en rojo; volvió a `"verde"` sin tocar tests (1 bloqueo; 277/277 después).
+    - El documentador no llegó a escribir ni la clave falsa ni el email real.
+  - **Fricción encontrada:** el implementador no pudo pasar los tests por su cuenta. Probó `make -C`, rutas absolutas y tuberías, que la lista blanca no admite. Y el clasificador del modo auto le denegó `npm --prefix frontend run test`.
+- [x] **6** Revisión por el `revisor` (14/12/2026). Tres revisiones con bloqueantes (5, 3 y 2), todas puertas laterales en los hooks, los permisos y el aislamiento de credenciales, y todas corregidas de raíz. **Pasada final del revisor el 14/12/2026: `Veredicto: SIN BLOQUEANTES`.**
+  - `scripts/probar-hooks-agentes.sh`: **260/260**; ahora prueba también el guardián de comandos (225/260 con los hooks anteriores).
+  - Los tests del backend y `scripts/empaquetar-lambda.sh` ya no pueden usar credenciales reales de AWS.
+  - **8 mejoras no bloqueantes pendientes**, listadas en el ADR 0031, "Comprobado".
+  - Detalle de cada revisión y de las correcciones: [ADR 0031](decisiones/0031-harness-de-cinco-agentes.md).
+- [ ] **7** Commits y PR (el usuario).
+
+## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).
 - [x] **1** Ejemplos de los eventos de los triggers de Cognito (`contratos/cognito/`).
 - [x] **2** `backend/plataforma/alta/`: dominio (hash y tope), casos de uso, adaptadores (SSM, Cognito, SNS) y handlers `finanzas-pre-registro` y `finanzas-tras-confirmar`, con tests.
@@ -175,7 +205,7 @@ Pasar el enlace de la app y un código, y que la persona se dé de alta sola (AD
 - [x] **4** AWS (con confirmación, 13/12/2026; `docs/comandos/mantenimiento-03.sh`): parámetro SSM del hash, las dos Lambdas con roles, logs y permisos, triggers y registro abierto en el User Pool (leer y reenviar la configuración completa), `email` escribible en el cliente, acción de Budgets y `apagar`/`encender`.
 - [x] **5** E2E: alta real de una persona invitada (con su consentimiento; cuenta, suscripción con su filtro y logs limpios) y tope (bajado a 2 un momento: "no quedan plazas", ninguna cuenta nueva; vuelto a 8). Sin código configurado, rechazo comprobado invocando la Lambda.
 - [x] **6** Docs (ADR 0030, producto, uso, arquitectura, registro, comandos) y revisores (13/12/2026). **Arquitectura:** sin bloqueantes; aplicadas las recomendaciones (origen en el caso de uso, `TypeGuard` en vez de `assert`, filtro SNS compacto, reenviar el código al volver otro día, mensaje de cuenta sin confirmar, `codigo-invitacion.sh` respeta el apagado, test que une los mensajes de la web y del backend). **Seguridad:** 1 bloqueante corregido (la nota de privacidad prometía que solo la persona ve sus datos; ahora dice que el administrador podría, y avisa de la IA de los tickets en la UE; `producto.md` al día). Riesgos aceptados en el ADR 0030 (enumeración de emails, cupo de emails de Cognito, cuentas sin confirmar, `ListUsers`, cambio de email). Hash 60 s en memoria. Alarma `finanzas-lambda-errores` con expresión (~0,20 $/mes, decidido por el usuario); contraseña mínima de 8 (decidido por el usuario).
-- [ ] **7** Commits, PR y fusión (los hace el usuario). CLAUDE.md, sección 4: el usuario cambia "Cognito con auto-registro desactivado" (ADR 0030).
+- [x] **7** Commits, PR #15 y fusión (el usuario); CLAUDE.md, sección 4, actualizado por el usuario (ADR 0030).
 Decisiones del usuario: **un solo código de invitación, el mismo para todas las personas** (el código de 6 cifras de verificación del email lo envía Cognito a cada una; el usuario no lo comparte); **tope de 8 personas** (`MAX_PERSONAS=8`); el código se da aparte, nunca en el enlace.
 
 ## Mantenimiento 02: cierre del proyecto (13/12/2026, PR #13 fusionado)

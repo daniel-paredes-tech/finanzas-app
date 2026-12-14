@@ -178,31 +178,37 @@ El harness es lo que convierte a Claude Code en un colaborador fiable: reglas (e
 
 | Pieza | Archivo | Qué garantiza |
 |---|---|---|
-| Permisos | `.claude/settings.json` | Bloquea leer secretos y editar el harness; permite sin preguntar las lecturas de AWS más comunes |
+| Permisos | `.claude/settings.json` | Bloquea leer secretos y editar el harness; permite sin preguntar las lecturas de AWS más comunes y los comandos exactos de lint y tests (sin `:*`, para que no se les puedan añadir opciones) |
 | Hook guardián | `.claude/hooks/guardia-comandos.sh` | Antes de cada comando: exige `--profile finanzas` en **cada** `aws`, bloquea servicios prohibidos, Git/GitHub que no sea de lectura, acceso a `.env`/`tfstate`/`tfvars` y escrituras en `.claude/`. Si no puede analizar el comando, lo bloquea |
 | Hook de calidad | `.claude/hooks/calidad-tras-editar.sh` | Tras editar: en Python, que `dominio/` y `aplicacion/` no importen AWS, que un contexto no importe otro y `ruff`; en el frontend, `eslint`. Los errores vuelven a Claude para que los corrija |
 | Hook de contexto | `.claude/hooks/contexto-sesion.sh` | Al empezar, reanudar o compactar: inyecta `docs/estado.md` |
 | Skill | `/empezar-etapa` | Lee el estado, propone el plan de la etapa y espera aprobación (solo la lanzo yo) |
 | Skill | `/cerrar-etapa` | Ejecuta la *Definition of Done* completa (solo la lanzo yo) |
 | Skill | `/registrar-recurso` | Añade un recurso al registro con el formato correcto |
-| Subagente | `revisor-arquitectura` | Revisa SRP, acoplamiento, propiedad de ítems, idempotencia y versionado (solo lectura) |
-| Subagente | `revisor-seguridad` | Revisa IAM, validación de entrada, fugas de datos y secretos en `docs/` (solo lectura) |
+| Hooks de agentes | `.claude/hooks/agentes/` | Cada agente lleva los suyos en su frontmatter: rutas en las que puede escribir, lista blanca de comandos (ninguno ejecuta `aws`), no terminar en rojo (implementador), veredicto obligatorio (revisor), formato de ADR (arquitecto) y sin secretos (los cuatro que escriben). Se prueban con `scripts/probar-hooks-agentes.sh` (ADR 0031) |
+| Subagente | `arquitecto` | Plan de cada tarea, contratos, ADRs, sistema de diseño y maquetas. Solo escribe en `docs/decisiones/`, `docs/v2/` y `contratos/` |
+| Subagente | `tester` | Tests en rojo antes del código, casos límite, contraste de los temas y pruebas de staging. Solo escribe tests |
+| Subagente | `implementador` | Código mínimo hasta poner los tests en verde. No toca tests, docs ni AWS, y no puede terminar con lint o tests en rojo |
+| Subagente | `revisor` | Solo lectura. Tres listas (arquitectura, seguridad e interfaz) y una última línea `Veredicto: ...` |
+| Subagente | `documentador` | `docs/estado.md`, `CHANGELOG.md`, guías y borrador del PR. No toca código, ADRs ni CLAUDE.md |
 
-### Bucle de trabajo por tarea
-1. **Contrato primero**: actualizar `openapi.yaml` o el esquema del evento.
-2. **Test que falla** del dominio o caso de uso.
-3. **Implementación mínima** hasta que pase.
-4. `make lint test`.
-5. Crear o actualizar los recursos AWS (con confirmación), registrarlos con `/registrar-recurso`.
-6. Prueba de extremo a extremo con `curl` o desde la web.
-7. Avisarme de que es buen momento para un commit (sección 4). **Lo hago yo.**
+### Bucle de trabajo por tarea (ADR 0031)
+El hilo principal orquesta a los agentes y es el único que habla conmigo y toca AWS.
+1. **`arquitecto`**: plan en `docs/v2/`, contrato primero (`openapi.yaml` o el esquema del evento) y ADR si hay decisión. **Apruebo el plan.**
+2. **`tester`**: tests que fallan por el motivo correcto.
+3. **`implementador`**: implementación mínima hasta que pasen (`make lint test` en la parte tocada).
+4. Hilo principal: crear o actualizar los recursos AWS (con mi confirmación), registrarlos con `/registrar-recurso`.
+5. Prueba de extremo a extremo con `curl` o desde la web (staging antes que producción).
+6. **`revisor`**: si su veredicto tiene bloqueantes, vuelta al paso 3 (o al 2 si falta un test).
+7. **`documentador`**: estado, CHANGELOG y guías.
+8. Avisarme de que es buen momento para un commit (sección 4). **Lo hago yo.**
 
 ### Definition of Done (la comprueba `/cerrar-etapa`)
 - [ ] `make lint test contratos` en verde.
 - [ ] Prueba de extremo a extremo superada, incluido **repetir la misma petición con la misma `Idempotency-Key`** y **editar con un `If-Match` antiguo** (debe dar 412) cuando aplique.
 - [ ] Todos los recursos nuevos en `docs/registro-recursos.md` y comandos en `docs/comandos/etapa-N.sh`, **sin secretos**.
 - [ ] ADR escrito para cada decisión nueva.
-- [ ] Ambos subagentes revisores sin hallazgos bloqueantes.
+- [ ] El `revisor` termina con `Veredicto: SIN BLOQUEANTES`.
 - [ ] `docs/estado.md` actualizado.
 - [ ] Todo commiteado por mí y pull request de la etapa propuesto (título y descripción). Lo creo y lo fusiono yo.
 
