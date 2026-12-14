@@ -58,10 +58,11 @@ if ! [[ "$CMD" =~ ^[[:space:]]*terraform[[:space:]] ]]; then
   fi
 fi
 
-# 4. El harness no se modifica desde Bash (los 'deny' de Edit no cubren Bash).
-if [[ "$CMD" == *".claude/settings"* || "$CMD" == *".claude/hooks"* ]]; then
-  if [[ "$CMD" =~ (\>|sed[[:space:]]+-i|perl[[:space:]]+-[a-z]*i|(^|[[:space:];&|])(rm|mv|cp|tee|chmod|chown|truncate|ln|install|dd|python3?|node)[[:space:]]) ]]; then
-    bloquear "el harness (.claude/settings*, .claude/hooks) solo lo modifica el usuario. Propón el cambio y que lo haga él."
+# 4. El harness no se modifica desde Bash (los 'deny' de Edit no cubren Bash). Incluye los agentes
+#    y las skills: las barreras de cada agente viven en su frontmatter (tercera revisión, ADR 0031).
+if [[ "$CMD" =~ \.claude/(settings|hooks|agents|skills) ]]; then
+  if [[ "$CMD" =~ (\>|sed[[:space:]]+-i|perl[[:space:]]+-[a-z]*i|--output|(^|[[:space:];&|])(rm|mv|cp|tee|chmod|chown|truncate|ln|install|dd|rsync|python3?|node)[[:space:]]) ]]; then
+    bloquear "el harness (.claude/settings*, hooks, agents y skills) solo lo modifica el usuario. Propón el cambio y que lo haga él."
   fi
 fi
 
@@ -75,7 +76,14 @@ while IFS= read -r INVOC; do
   SUB=${RESTO%%[[:space:]]*}
   ARGS=$(printf '%s' "${RESTO#"$SUB"}" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
   case "$SUB" in
-    status|diff|log|show|blame|rev-parse|ls-files|shortlog|describe|grep) ;;
+    status|diff|log|show|blame|rev-parse|ls-files|shortlog|describe|grep)
+      # Opciones de estos subcomandos que escriben (--output), ejecutan programas (--open-files-in-pager,
+      # -O, --ext-diff, --textconv) o leen fuera del repositorio (--no-index, --contents, --no-exclude*),
+      # también abreviadas (Git acepta --op, --cont...) o agrupadas (-lObash). Tercera revisión, ADR 0031.
+      if [[ " $ARGS" =~ [[:space:]](--o([[:space:]=]|$)|--ou|--op|--no-i|--ext|--textc|--con|--no-exc|-[A-Za-z]*O) ]]; then
+        bloquear "'git $SUB $ARGS' usa una opción que escribe, ejecuta un programa o lee fuera del repositorio. Si de verdad hace falta, que lo ejecute el usuario."
+      fi
+      ;;
     branch)
       [[ -z "$ARGS" || "$ARGS" =~ ^(--show-current|-a|-r|-v|-vv|--list|--all|--merged|--no-merged)([[:space:]]|$) ]] \
         || bloquear "'git branch $ARGS' modifica ramas; lo ejecuta el usuario. Solo puedes listar ramas."

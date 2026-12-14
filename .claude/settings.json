@@ -1,14 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git status:*)",
-      "Bash(git diff:*)",
-      "Bash(git log:*)",
-      "Bash(git show:*)",
       "Bash(git branch --show-current)",
-      "Bash(make lint:*)",
-      "Bash(make test:*)",
-      "Bash(make contratos:*)",
       "Bash(aws sts get-caller-identity:*)",
       "Bash(aws dynamodb describe-table:*)",
       "Bash(aws dynamodb describe-time-to-live:*)",
@@ -55,7 +48,28 @@
       "Bash(aws cloudfront get-distribution-config:*)",
       "Bash(aws bedrock list-foundation-models:*)",
       "Bash(aws budgets describe-budgets:*)",
-      "Bash(aws resourcegroupstaggingapi get-resources:*)"
+      "Bash(aws resourcegroupstaggingapi get-resources:*)",
+      "Bash(make lint-frontend)",
+      "Bash(make lint-backend)",
+      "Bash(make test-frontend)",
+      "Bash(make test-backend)",
+      "Bash(make test-unit)",
+      "Bash(make lint-frontend test-frontend)",
+      "Bash(make lint-backend test-unit)",
+      "Bash(npm --prefix frontend test)",
+      "Bash(npm --prefix frontend run lint)",
+      "Bash(git status)",
+      "Bash(git status --short)",
+      "Bash(git diff)",
+      "Bash(git diff --stat)",
+      "Bash(git diff --merge-base main)",
+      "Bash(git diff --merge-base main --stat)",
+      "Bash(git log --oneline -10)",
+      "Bash(git show --stat)",
+      "Bash(make lint)",
+      "Bash(make test)",
+      "Bash(make contratos)",
+      "Bash(make lint test contratos)"
     ],
     "deny": [
       "Read(./.env)",
@@ -68,9 +82,13 @@
       "Read(./infra/terraform.tfstate)",
       "Read(./**/*.tfstate)",
       "Read(./**/*.tfstate.*)",
+      "Read(~/.aws/**)",
+      "Read(~/.ssh/**)",
       "Edit(./.claude/settings.json)",
       "Edit(./.claude/settings.local.json)",
-      "Edit(./.claude/hooks/**)"
+      "Edit(./.claude/hooks/**)",
+      "Edit(./.claude/agents/**)",
+      "Edit(./.claude/skills/**)"
     ]
   },
   "hooks": {
@@ -78,7 +96,10 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guardia-comandos.sh" }
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guardia-comandos.sh"
+          }
         ]
       }
     ],
@@ -86,7 +107,10 @@
       {
         "matcher": "Edit|Write",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/calidad-tras-editar.sh" }
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/calidad-tras-editar.sh"
+          }
         ]
       }
     ],
@@ -94,7 +118,10 @@
       {
         "matcher": "startup|resume|compact",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/contexto-sesion.sh" }
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/contexto-sesion.sh"
+          }
         ]
       }
     ]

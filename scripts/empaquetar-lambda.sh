@@ -82,10 +82,17 @@ rm -f "$destino"
 
 # 3. Prueba de humo: importar el handler desde el zip, con las bibliotecas del entorno de
 #    desarrollo (las mismas versiones que el runtime y la capa, ADR 0010). -I aísla de
-#    PYTHONPATH y del directorio actual; la ruta del paquete se añade a mano.
+#    PYTHONPATH y del directorio actual; la ruta del paquete se añade a mano. Sin credenciales
+#    de AWS (ADR 0031): importar un handler no debe poder llamar a la cuenta real.
 mkdir "$temporal/prueba"
 unzip -q "$destino" -d "$temporal/prueba"
-"$python" -I -c "
+# La misma lista que backend/tests/conftest.py: perfiles, claves, rol por identidad web y
+# credenciales de contenedor (con AWS_ROLE_ARN y el token web, botocore las obtendría igual).
+env -u AWS_PROFILE -u AWS_DEFAULT_PROFILE -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+  -u AWS_SECURITY_TOKEN -u AWS_WEB_IDENTITY_TOKEN_FILE -u AWS_ROLE_ARN \
+  -u AWS_CONTAINER_CREDENTIALS_RELATIVE_URI -u AWS_CONTAINER_CREDENTIALS_FULL_URI -u AWS_CONTAINER_AUTHORIZATION_TOKEN \
+  AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true \
+  "$python" -I -c "
 import sys
 sys.path.insert(0, '$temporal/prueba')
 import pkgutil, importlib
