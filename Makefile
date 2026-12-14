@@ -2,8 +2,8 @@
 #   make instalar   → crea backend/.venv con Python 3.13 e instala las herramientas
 #                     desde backend/pylock.toml (versiones y hashes bloqueados)
 #   make bloquear   → regenera backend/pylock.toml tras cambiar el grupo dev de pyproject
-#   make lint       → ruff (estilo e imports) + mypy estricto
-#   make test       → tests unitarios y de integración
+#   make lint       → ruff (estilo e imports) + mypy estricto (lint-backend | lint-frontend)
+#   make test       → tests unitarios y de integración (test-backend | test-frontend)
 #   make test-unit  → solo unitarios (rápidos, sin AWS)
 #   make contratos  → eventos y API contra sus esquemas
 #   make empaquetar → dist/<contexto>.zip para Lambda (CONTEXTO=transacciones por defecto)
@@ -44,10 +44,10 @@ define pytest
 endef
 
 .DEFAULT_GOAL := ayuda
-.PHONY: ayuda instalar bloquear lint test test-unit contratos empaquetar frontend-dev
+.PHONY: ayuda instalar bloquear lint lint-backend lint-frontend test test-backend test-frontend test-unit contratos empaquetar frontend-dev
 
 ayuda: ## Lista las tareas disponibles
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 $(VENV)/bin/python:
 	$(PYTHON) -m venv $(VENV)
@@ -66,14 +66,24 @@ bloquear: $(VENV)/bin/python ## Regenera pylock.toml desde el grupo dev de pypro
 	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --require-hashes -r requirements-pip.txt
 	cd $(BACKEND) && $(BIN)/python -m pip lock --quiet --group dev -o pylock.toml
 
-lint: ## ruff + mypy --strict (backend) y ESLint + tsc (frontend)
+# lint y test se dividen en backend y frontend para que el hook del implementador (ADR 0031)
+# compruebe solo la parte que ha cambiado, y el CI pueda lanzarlas en trabajos separados.
+lint: lint-backend lint-frontend ## ruff + mypy --strict (backend) y ESLint + tsc (frontend)
+
+lint-backend: ## ruff + mypy --strict
 	cd $(BACKEND) && $(BIN)/ruff check .
 	cd $(BACKEND) && $(BIN)/ruff format --check .
 	cd $(BACKEND) && $(BIN)/mypy $(CODIGO)
+
+lint-frontend: ## ESLint + tsc
 	cd $(FRONTEND) && npm run --silent lint
 
-test: ## Tests unitarios y de integración (backend) y Vitest (frontend)
+test: test-backend test-frontend ## Tests unitarios y de integración (backend) y Vitest (frontend)
+
+test-backend: ## Tests unitarios y de integración del backend
 	$(call pytest,tests/unit tests/integracion)
+
+test-frontend: ## Vitest
 	cd $(FRONTEND) && npm test --silent
 
 test-unit: ## Solo tests unitarios

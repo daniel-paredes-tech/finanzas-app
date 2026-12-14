@@ -7,9 +7,16 @@
 Los fixtures de los contratos están aquí, y no en contratos/, porque también los usan otros
 tests: los del handler (integracion/) validan sus respuestas contra el contrato de la API, y los
 de los traductores y consumidores validan los eventos contra sus esquemas.
+
+Ningún test puede usar las credenciales reales de AWS (ADR 0031): este conftest se carga antes
+que cualquier test (y que el código que importan, con boto3), y apunta los archivos de
+configuración y credenciales a /dev/null y quita el perfil. Así, un test que llame a AWS por error
+falla con "sin credenciales" en vez de tocar la cuenta con datos reales. Los de integración ponen
+además credenciales falsas para moto.
 """
 
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -19,6 +26,24 @@ import yaml
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
+
+os.environ["AWS_CONFIG_FILE"] = os.devnull
+os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.devnull
+os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
+for _variable in (
+    "AWS_PROFILE",
+    "AWS_DEFAULT_PROFILE",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_SECURITY_TOKEN",
+    "AWS_WEB_IDENTITY_TOKEN_FILE",
+    "AWS_ROLE_ARN",
+    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+    "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+):
+    os.environ.pop(_variable, None)
 
 RUTA_CONTRATOS = Path(__file__).resolve().parents[2] / "contratos"
 RUTA_OPENAPI = RUTA_CONTRATOS / "api" / "openapi.yaml"
