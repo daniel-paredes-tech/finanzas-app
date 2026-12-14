@@ -1,0 +1,7 @@
+{
+  "Name": "finanzas-web-staging-oac",
+  "Description": "Acceso de la distribucion de staging al bucket finanzas-web-staging (mejora 02, ADR 0033)",
+  "SigningProtocol": "sigv4",
+  "SigningBehavior": "always",
+  "OriginAccessControlOriginType": "s3"
+}

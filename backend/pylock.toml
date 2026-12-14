@@ -201,14 +201,14 @@ sha256 = "a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64"
 
 [[packages]]
 name = "jsonpath-ng"
-version = "1.17.0"
+version = "1.18.0"
 
 [[packages.wheels]]
-name = "jsonpath_ng-1.17.0-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/4e/07/f775b290a5708098c6555454b3a2525b6836c566866879c073efb52d4af5/jsonpath_ng-1.17.0-py3-none-any.whl"
+name = "jsonpath_ng-1.18.0-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/d6/77/626489efc6c6773bea612b93f9b8b4e817789c47251ec43a140948bb44f5/jsonpath_ng-1.18.0-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "5a44c1d0a02d3f83228256a4a87fcab017f843bf3e0c091a5bb0054fa89431db"
+sha256 = "9ac6c390bb4119d82504c047d430fb8785cb135458e5a1c2874a4246fa900f6a"
 
 [[packages]]
 name = "jsonschema"

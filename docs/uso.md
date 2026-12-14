@@ -120,6 +120,36 @@ resto. Detalle en el ADR 0027.
   Reglas (ADR 0029): de ella **nunca** se copian ítems de una persona borrada (mira tus notas), y se
   borra ese mismo día (cuesta como una tabla más y no lleva las etiquetas del proyecto).
 
+## CI y staging (ADR 0032 y 0033)
+
+- **El CI** (`ci.yml`) corre en cada push a una rama y en cada PR hacia `main`: `make lint test contratos` y las pruebas del frontend. Un test roto da el CI en rojo y no se fusiona.
+- **Staging:** cada fusión en `main` despliega la web en https://ds81h50kdlr13.cloudfront.net (`cd-staging.yml`).
+  - Usa **la API, Cognito y los datos de producción**: no guardes nada de prueba ahí.
+  - Aún no tiene distintivo visual (queda para la mejora 03).
+- Las Lambdas se siguen desplegando a mano.
+
+## Publicar una versión
+
+La web de producción se despliega con una etiqueta `vX.Y.Z` sobre `main` (`cd-produccion.yml`). La primera es `v1.0.0`.
+
+1. Comprueba que no hay etiquetas `v*` inesperadas: `git ls-remote --tags origin`.
+2. Asegúrate de que el commit está en `main` y el CI en verde.
+3. Crea y sube la etiqueta (lo haces tú).
+4. En GitHub → Actions → `cd-produccion`, comprueba que termina en verde.
+
+El workflow solo acepta etiquetas con formato `vN.N.N` sobre un commit de `main`. Una etiqueta sobre un commit sin `cd-produccion.yml` no dispara nada.
+
+## Volver atrás
+
+1. GitHub → Actions → `cd-produccion` → **Run workflow** → **Use workflow from** → la etiqueta anterior. Reconstruye y sube esa versión con su propio script y workflow.
+2. **Plan B sin GitHub:** cambia a la etiqueta en tu copia y pide que se ejecute, con `finanzas-admin`:
+
+   ```zsh
+   WEB_BUCKET=finanzas-web-79d2d087 WEB_DISTRIBUCION=E11JG4XWC1ZG0Q scripts/deploy-frontend.sh
+   ```
+
+Volver atrás la web es seguro mientras la API `/v1` siga siendo compatible con la versión anterior.
+
 ## Volver a desarrollar
 
 ```zsh

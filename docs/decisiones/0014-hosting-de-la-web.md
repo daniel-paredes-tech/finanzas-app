@@ -3,6 +3,8 @@
 - **Estado:** aceptada
 - **Fecha:** 2026-12-07
 - **Decidida por:** Claude, con la aprobación del usuario
+- **Modificada por el ADR 0032** (14/12/2026), punto 7: además de la identidad humana, despliegan la web los roles `finanzas-github-staging` y `finanzas-github-produccion` desde GitHub Actions (OIDC), y `scripts/deploy-frontend.sh` recibe el destino por variables.
+- **Modificada por el ADR 0033** (14/12/2026), punto 8: el CORS de la API y de los buckets de importaciones y tickets admite también el origen de la web de staging. Hay una segunda distribución, con su bucket y su OAC, que usa la misma política de cabeceras.
 
 ## Contexto
 La web (ADR 0013) es un sitio estático: un `index.html`, un JavaScript y una hoja de estilos con *hash* en el nombre. `docs/arquitectura.md` fija CloudFront delante de un S3 privado con OAC, sin Amplify Hosting. Condiciones:

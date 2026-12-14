@@ -1,0 +1,23 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListarElBucketParaSync",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::finanzas-web-staging-5edb5483"
+    },
+    {
+      "Sid": "SubirYBorrarLaWeb",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::finanzas-web-staging-5edb5483/*"
+    },
+    {
+      "Sid": "InvalidarSuDistribucion",
+      "Effect": "Allow",
+      "Action": ["cloudfront:CreateInvalidation", "cloudfront:GetDistribution"],
+      "Resource": "arn:aws:cloudfront::211107604348:distribution/E13NVG9NCN8ZIB"
+    }
+  ]
+}

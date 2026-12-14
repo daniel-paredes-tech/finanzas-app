@@ -1,24 +1,49 @@
 #!/usr/bin/env bash
-# Despliega la web en S3 + CloudFront (ADR 0014).
+# Despliega la web en S3 + CloudFront (ADR 0014 y ADR 0032).
 #
-#   scripts/deploy-frontend.sh
+#   scripts/deploy-frontend.sh                                     # producción, desde el equipo
+#   WEB_BUCKET=... WEB_DISTRIBUCION=... scripts/deploy-frontend.sh   # otro destino (staging)
 #
-# 1. Lee de AWS (solo lectura) la configuración de la web, el bucket y la distribución: nada
-#    de IDs escritos a mano.
-# 2. Construye la web (tsc + vite build) con esa configuración.
-# 3. Sube primero los archivos con hash (assets/) con caché de un año, `immutable`: su nombre
+# Variables (sus nombres quedan fijos desde v1.0.0: volver atrás ejecuta el script de la etiqueta):
+#   WEB_BUCKET y WEB_DISTRIBUCION  las dos o ninguna. Sin ellas, descubre el bucket de producción
+#                                  (finanzas-web-<8 hex>) y su distribución, como siempre.
+#   WEB_DIST                       carpeta ya construida (el CD): no construye, sube esa carpeta.
+#   VITE_API_URL, VITE_COGNITO_USER_POOL_ID y VITE_COGNITO_CLIENTE_ID
+#                                  las tres o ninguna, y solo cuentan si construye. Sin ellas,
+#                                  las lee de AWS con scripts/config-frontend.sh.
+#   AWS_PERFIL                     sin definir o `finanzas`: --profile finanzas. Vacía: ningún
+#                                  --profile (el CI, con las credenciales del entorno), y solo
+#                                  con GITHUB_ACTIONS=true. Cualquier otro valor es un error.
+# Todo se valida antes de llamar a AWS; un valor vacío, a medias o raro sale con código 2.
+#
+# Pasos:
+# 1. Construye la web (tsc + vite build), salvo con WEB_DIST.
+# 2. Sube primero los archivos con hash (assets/) con caché de un año, `immutable`: su nombre
 #    cambia cuando cambia su contenido, así que nunca hay que invalidarlos.
+# 3. Los archivos sueltos de la raíz de dist/ (los de frontend/public/, como
+#    ejemplo-importacion.csv) con `no-cache`: su nombre no lleva hash.
 # 4. Después, index.html con `no-cache`: el navegador y CloudFront lo revalidan siempre, y así
 #    apunta enseguida a los assets nuevos. Va después para que nunca apunte a algo que aún no
 #    está subido.
 # 5. Borra los assets viejos que ya no usa ningún index.html, e invalida "/" e "/index.html"
 #    en CloudFront (las 1.000 primeras rutas al mes son gratis).
-#
-# Necesita la AWS CLI con una sesión vigente (aws login --profile finanzas) y frontend/
-# instalado (make instalar).
 set -euo pipefail
 
+# Rangos como [a-z] solo en ASCII, sea cual sea el idioma del sistema.
+LC_ALL=C
+
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+error() { # <mensaje>: error de uso, antes de tocar AWS
+  echo "$1" >&2
+  exit 2
+}
+
+definida() { [ -n "${!1+x}" ]; }
+
+encaja() { # <nombre de la variable> <regex>
+  [[ "${!1}" =~ $2 ]] || error "$1 no tiene un valor válido."
+}
 
 uno() { # <descripción> <valor>: exactamente un valor, o error
   local cuantos
@@ -30,30 +55,99 @@ uno() { # <descripción> <valor>: exactamente un valor, o error
   printf '%s' "$2"
 }
 
-echo "1. Configuración, bucket y distribución (lectura de AWS)"
-eval "$("$raiz/scripts/config-frontend.sh")"
-bucket="$(aws s3api list-buckets --profile finanzas --query "Buckets[?starts_with(Name, 'finanzas-web-')].Name" --output text)"
-bucket="$(uno "el bucket finanzas-web-*" "$bucket")"
-origen="$bucket.s3.eu-south-2.amazonaws.com"
-distribucion="$(aws cloudfront list-distributions --profile finanzas --query "DistributionList.Items[?Origins.Items[0].DomainName=='$origen'].Id" --output text)"
-distribucion="$(uno "la distribución de $bucket" "$distribucion")"
-dominio="$(aws cloudfront get-distribution --id "$distribucion" --profile finanzas --query 'Distribution.DomainName' --output text)"
+# --- Validación (sin llamadas a AWS) ---
+con_destino=0
+if definida WEB_BUCKET || definida WEB_DISTRIBUCION; then
+  definida WEB_BUCKET && definida WEB_DISTRIBUCION || error "WEB_BUCKET y WEB_DISTRIBUCION van juntas: las dos o ninguna."
+  encaja WEB_BUCKET '^finanzas-web-[a-z0-9-]{3,40}$'
+  encaja WEB_DISTRIBUCION '^E[A-Z0-9]{8,20}$'
+  con_destino=1
+fi
+
+if definida WEB_DIST; then
+  [ -f "$WEB_DIST/index.html" ] && [ -d "$WEB_DIST/assets" ] || error "WEB_DIST ($WEB_DIST) debe tener index.html y assets/."
+else
+  vite=0
+  for variable in VITE_API_URL VITE_COGNITO_USER_POOL_ID VITE_COGNITO_CLIENTE_ID; do
+    definida "$variable" && vite=$((vite + 1))
+  done
+  case "$vite" in
+    0) ;;
+    3)
+      encaja VITE_API_URL '^https://[a-z0-9]+\.execute-api\.eu-south-2\.amazonaws\.com$'
+      encaja VITE_COGNITO_USER_POOL_ID '^eu-south-2_[A-Za-z0-9]+$'
+      encaja VITE_COGNITO_CLIENTE_ID '^[a-z0-9]{20,32}$'
+      ;;
+    *) error "VITE_API_URL, VITE_COGNITO_USER_POOL_ID y VITE_COGNITO_CLIENTE_ID van juntas: las tres o ninguna." ;;
+  esac
+fi
+
+# Sin --profile solo en GitHub Actions: en un equipo, un AWS_PERFIL vacío usaría las credenciales
+# por defecto, que pueden ser de otra cuenta.
+perfil=(--profile finanzas)
+if definida AWS_PERFIL && [ "$AWS_PERFIL" != finanzas ]; then
+  if [ -z "$AWS_PERFIL" ] && [ "${GITHUB_ACTIONS-}" = true ]; then
+    perfil=()
+  else
+    error "AWS_PERFIL solo puede ser 'finanzas' o, en GitHub Actions (GITHUB_ACTIONS=true), vacía."
+  fi
+fi
+# Con bash 3.2 (macOS) y set -u, "${perfil[@]}" falla si el array está vacío.
+aws_() { aws "$@" ${perfil[@]+"${perfil[@]}"}; }
+
+# --- Destino ---
+echo "1. Bucket y distribución"
+if [ "$con_destino" = 1 ]; then
+  bucket="$WEB_BUCKET"
+  distribucion="$WEB_DISTRIBUCION"
+else
+  # Solo el bucket de producción: el de staging (finanzas-web-staging-*) no encaja.
+  nombres="$(aws_ s3api list-buckets --query 'Buckets[].Name' --output text)"
+  candidatos=""
+  for nombre in $nombres; do
+    [[ "$nombre" =~ ^finanzas-web-[0-9a-f]{8}$ ]] && candidatos="${candidatos:+$candidatos }$nombre"
+  done
+  bucket="$(uno "el bucket de producción finanzas-web-<8 hex>" "$candidatos")"
+  origen="$bucket.s3.eu-south-2.amazonaws.com"
+  distribucion="$(aws_ cloudfront list-distributions --query "DistributionList.Items[?Origins.Items[0].DomainName=='$origen'].Id" --output text)"
+  distribucion="$(uno "la distribución de $bucket" "$distribucion")"
+fi
+dominio="$(aws_ cloudfront get-distribution --id "$distribucion" --query 'Distribution.DomainName' --output text)"
 echo "   bucket $bucket · distribución $distribucion · https://$dominio"
 
-echo "2. Construir la web"
-(cd "$raiz/frontend" && npm run --silent build)
-dist="$raiz/frontend/dist"
-[ -f "$dist/index.html" ] && [ -d "$dist/assets" ] || { echo "El build no ha dejado index.html y assets/." >&2; exit 1; }
+if definida WEB_DIST; then
+  echo "2. Web ya construida en $WEB_DIST"
+  dist="$WEB_DIST"
+else
+  echo "2. Construir la web"
+  if [ "$vite" = 0 ]; then
+    eval "$("$raiz/scripts/config-frontend.sh")"
+  fi
+  export VITE_API_URL VITE_COGNITO_USER_POOL_ID VITE_COGNITO_CLIENTE_ID
+  (cd "$raiz/frontend" && npm run --silent build)
+  dist="$raiz/frontend/dist"
+  [ -f "$dist/index.html" ] && [ -d "$dist/assets" ] || { echo "El build no ha dejado index.html y assets/." >&2; exit 1; }
+fi
 
 echo "3. Assets con hash: caché de un año"
-aws s3 sync "$dist/assets" "s3://$bucket/assets" --cache-control "public, max-age=31536000, immutable" --only-show-errors --profile finanzas
+aws_ s3 sync "$dist/assets" "s3://$bucket/assets" --cache-control "public, max-age=31536000, immutable" --only-show-errors
 
-echo "4. index.html: siempre revalidado"
-aws s3 cp "$dist/index.html" "s3://$bucket/index.html" --cache-control "no-cache" --content-type "text/html; charset=utf-8" --only-show-errors --profile finanzas
+echo "4. Archivos sueltos (sin hash): siempre revalidados"
+# Uno a uno y sin --delete: así nunca se toca index.html ni assets/.
+for ruta in "$dist"/*; do
+  nombre="${ruta##*/}"
+  [ "$nombre" = index.html ] || [ "$nombre" = assets ] && continue
+  recursivo=()
+  [ -d "$ruta" ] && recursivo=(--recursive)
+  aws_ s3 cp "$ruta" "s3://$bucket/$nombre" ${recursivo[@]+"${recursivo[@]}"} --cache-control "no-cache" --only-show-errors
+done
 
-echo "5. Borrar assets viejos e invalidar index.html en CloudFront"
-aws s3 sync "$dist/assets" "s3://$bucket/assets" --delete --only-show-errors --profile finanzas
-invalidacion="$(aws cloudfront create-invalidation --distribution-id "$distribucion" --paths "/" "/index.html" --profile finanzas --query 'Invalidation.Id' --output text)"
+echo "5. index.html: siempre revalidado"
+aws_ s3 cp "$dist/index.html" "s3://$bucket/index.html" --cache-control "no-cache" --content-type "text/html; charset=utf-8" --only-show-errors
+
+echo "6. Borrar assets viejos e invalidar index.html en CloudFront"
+aws_ s3 sync "$dist/assets" "s3://$bucket/assets" --delete --only-show-errors
+invalidacion="$(aws_ cloudfront create-invalidation --distribution-id "$distribucion" --paths "/" "/index.html" --query 'Invalidation.Id' --output text)"
 echo "   invalidación $invalidacion (tarda unos segundos)"
 
 echo

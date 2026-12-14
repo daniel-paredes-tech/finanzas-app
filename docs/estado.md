@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
-- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora: **01, agentes** (rama `mejoras/01-agentes`, lista para commits y PR), 02, CI/CD y staging, y 03, interfaz v2. Ver "Versión 2".
+- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Mejora 01 de la versión 2, cinco agentes (PR #16). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
+- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerrada: **01, agentes** (PR #16 fusionado, 14/12/2026). En curso: **02, CI/CD y staging** (rama `mejoras/02-cicd`, desde el 14/12/2026), empezando por arreglar que los subagentes no reciben las herramientas Grep ni Glob (mejora pendiente 1 del ADR 0031). Después, 03, interfaz v2. Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -177,7 +177,7 @@ Interfaz más moderna, con un tema de color que tiña toda la app, publicada sin
 
 Orden: 01 agentes → 02 CI/CD (primera salida `v1.0.0`, la interfaz actual, como punto de vuelta atrás) → 03 interfaz (maquetas para que el usuario elija la dirección y `v2.0.0`).
 
-### Mejora 01: cinco agentes (ADR 0031)
+### Mejora 01: cinco agentes (ADR 0031) (14/12/2026, PR #16 fusionado)
 - [x] **1** Hooks de los agentes (`solo-rutas`, `bash-permitido`, `exigir-verde`, `ejecutar-test-editado`, `exigir-veredicto`, `validar-adr`, `sin-secretos`) y su prueba sin Claude, `scripts/probar-hooks-agentes.sh`: 117/117.
 - [x] **2** Los cinco agentes (`arquitecto`, `tester`, `implementador`, `revisor` y `documentador`), con su frontmatter YAML validado. `/cerrar-etapa` usa `revisor` y `documentador`.
 - [x] **3** `make lint` y `make test` divididos en `lint-backend`, `lint-frontend`, `test-backend` y `test-frontend`. ADR 0031.
@@ -193,9 +193,35 @@ Orden: 01 agentes → 02 CI/CD (primera salida `v1.0.0`, la interfaz actual, com
 - [x] **6** Revisión por el `revisor` (14/12/2026). Tres revisiones con bloqueantes (5, 3 y 2), todas puertas laterales en los hooks, los permisos y el aislamiento de credenciales, y todas corregidas de raíz. **Pasada final del revisor el 14/12/2026: `Veredicto: SIN BLOQUEANTES`.**
   - `scripts/probar-hooks-agentes.sh`: **260/260**; ahora prueba también el guardián de comandos (225/260 con los hooks anteriores).
   - Los tests del backend y `scripts/empaquetar-lambda.sh` ya no pueden usar credenciales reales de AWS.
+  - **Recuento real del 14/12/2026 con `make lint test contratos`:** 1.482 unitarios, 807 de integración, 399 de contrato y 277 del frontend, todos en verde. La documentación del cierre pasó también el revisor sin bloqueantes.
   - **8 mejoras no bloqueantes pendientes**, listadas en el ADR 0031, "Comprobado".
   - Detalle de cada revisión y de las correcciones: [ADR 0031](decisiones/0031-harness-de-cinco-agentes.md).
-- [ ] **7** Commits y PR (el usuario).
+- [x] **7** Commits y PR #16, fusionado por el usuario (14/12/2026). Commits `58fa6f3` y `d95cece`.
+- **Aprendido:** una lista negra de opciones siempre deja variantes (Git acepta abreviaturas y opciones agrupadas), la solución es una lista blanca. Los hooks de entrega van en PreToolUse de `SubagentHandback`, no en Stop. Las barreras se prueban sin Claude (script) y en vivo. Y se cierra con `/cerrar-etapa`, no a mano.
+
+### Mejora 02: CI/CD y staging (en curso, plan aprobado el 14/12/2026)
+Rama `mejoras/02-cicd`. CI de todo en GitHub Actions; CD solo de la web: staging al fusionar en `main`, producción con una etiqueta `vX.Y.Z` (primera, `v1.0.0`). Credenciales por OIDC, sin claves en GitHub.
+- [x] **0** Harness: mejoras pendientes 1 a 4 del ADR 0031 (14/12/2026). Las movió el usuario.
+  - Grep y Glob **no llegan a quien tiene Bash**: ni al hilo principal ni a `revisor`, `tester` e `implementador`. El `arquitecto` (sin Bash) sí los usó en el paso 1 (26 y 4 llamadas, sin errores). Por eso los agentes con Bash buscan con `git grep -n --untracked` y listan con `git ls-files -co --exclude-standard`. Corregido el 14/12/2026: antes se creyó que no existían.
+  - `solo-rutas.sh` bloquea Git anidado (`.git`, `.gitattributes`, `.gitmodules`).
+  - El guardián bloquea `:.env`, `~/.aws` y `~/.ssh`, y no distingue mayúsculas en los comandos (sí en las opciones de Git).
+  - `scripts/probar-hooks-agentes.sh`: **316/316**.
+  - En vivo, el revisor y el tester ejecutaron sus 16 comandos (Git de lectura, lint, Vitest, pytest y make) sin un solo bloqueo. Detalle en el ADR 0031.
+  - Contrapartida: más falsos positivos del guardián con "AWS " o "Git " dentro de un texto entre comillas.
+- [x] **1-3** Plan y ADRs 0032 y 0033 aceptados (D1-C privado con Free, sub por ref; D2-A `pylock.linux.toml`; E2E en dos partes). 319 tests nuevos en `backend/tests/contratos/test_ci_*.py`; código del implementador (4 workflows, `deploy-frontend.sh` con destino, `cors-desarrollo.sh` desde `infra/`, 9 JSON). `make lint test` en verde; `make contratos` 717/719 (en rojo solo los dos de `pylock.linux.toml`, hasta que el usuario lo commitee).
+- [x] **4** Recursos AWS (14/12/2026, con confirmación; `docs/comandos/mejora-02.sh` y registro): proveedor OIDC; bucket `finanzas-web-staging-5edb5483`; OAC `E1ZZNW3XYACT6Y`; distribución `E13NVG9NCN8ZIB` (**https://ds81h50kdlr13.cloudfront.net**); política del bucket; roles `finanzas-github-staging` y `finanzas-github-produccion` (aislamiento comprobado con `simulate-principal-policy`); CORS de la API y de los buckets de importaciones y tickets con el origen de staging (releído: igual a `infra/`; preflight comprobado). **Pendiente del usuario en GitHub:** variables del repositorio y ajustes de Actions (plan, sección 8).
+- [x] **5** E2E parte A, antes de fusionar (14/12/2026):
+  - **`bloqueo-linux`:** no se disparó al publicar la rama (filtro `paths`); se forzó con el commit `c2d25bc`, que toca el workflow. Su artefacto, al compararlo, fijaba jsonpath-ng 1.18.0 frente a 1.17.0 de `pylock.toml` (transitiva de `moto[events]`, solo desarrollo): lo detectó el test de paridad. Se regeneró `pylock.toml` en macOS con 1.18.0 y se commitearon los dos bloqueos en `e74f65b`. `make lint-backend`, test-unit (1.482), integración (807) y contratos (823/823) en verde.
+  - **CI en verde** en `e74f65b`: 2 min 12 s.
+  - **CI en rojo:** rama temporal `prueba/ci-rojo` con un test roto; falló el job de backend. Rama borrada en local y en GitHub.
+  - **Despliegue local a staging** (`finanzas-admin`, invalidación `IEMQHVOZTDGW1B6VDAI9OPZC7Y`): 4 objetos (assets con `max-age` de un año e `immutable`; `ejemplo-importacion.csv` e `index.html` con `no-cache`). Cabeceras de seguridad idénticas a producción (diff). El usuario entró en staging y Inicio y Resumen funcionan. Rutas como `/resumen` dan 403 igual que en producción (la web no tiene router).
+  - **Preflight CORS:** API, staging con `allow-origin` y un origen ajeno sin cabecera; buckets, staging 200 con `POST` y origen ajeno 403.
+  - **`cors-desarrollo.sh activar` y `desactivar`:** localhost permitido en los tres sitios y luego 403 o sin cabecera; estado final igual a `infra/`. La relectura de `get-bucket-cors` justo tras `put-bucket-cors` puede mostrar la configuración anterior unos segundos (consistencia eventual); es solo informativa.
+  - **Mejora menor pendiente:** reintentar esa relectura en `cors-desarrollo.sh`.
+  - **Pendiente:** parte B tras la fusión (paso 9 del plan: staging desde GitHub, barreras OIDC, `v1.0.0`, producción y vuelta atrás) y el paso 8.
+- [x] **6** `revisor` (14/12/2026): primera pasada `SIN BLOQUEANTES` con 11 mejoras; aplicadas las 9 aprobadas (plan, sección 12) y las 2 de documentación. Segunda pasada sobre esa ronda: `SIN BLOQUEANTES`. `make contratos` 820/823 (en rojo solo los 3 de `pylock.linux.toml`). CORS real comprobado: igual a `infra/` salvo los orígenes. **Mejoras menores pendientes:** en `cors-desarrollo.sh`, distinguir un error de `jq` (o un jq sin `walk`) de "difiere de infra/"; un test de fallo de lectura de un bucket (hoy solo falla la de la API); alinear la numeración de pasos de la cabecera de `deploy-frontend.sh` con sus `echo`.
+- [x] **7** `documentador` (14/12/2026): estado, `uso.md` (publicar y volver atrás, staging y CI), CHANGELOG y borrador del PR.
+- [ ] **8** Commits (agrupados al final) y PR, el usuario.
 
 ## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).

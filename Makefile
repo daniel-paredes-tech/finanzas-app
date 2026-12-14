@@ -44,7 +44,7 @@ define pytest
 endef
 
 .DEFAULT_GOAL := ayuda
-.PHONY: ayuda instalar bloquear lint lint-backend lint-frontend test test-backend test-frontend test-unit contratos empaquetar frontend-dev
+.PHONY: ayuda instalar instalar-backend instalar-frontend bloquear lint lint-backend lint-frontend test test-backend test-frontend test-unit contratos empaquetar frontend-dev
 
 ayuda: ## Lista las tareas disponibles
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -52,19 +52,27 @@ ayuda: ## Lista las tareas disponibles
 $(VENV)/bin/python:
 	$(PYTHON) -m venv $(VENV)
 
-# pip comprueba el hash de cada paquete de pylock.toml y se niega a instalar uno alterado.
-# El bloqueo vale para macOS arm64 y Python 3.13 (el equipo de desarrollo): las Lambdas no
-# lo usan, porque sus dependencias llegan en el runtime y en la capa de Powertools (ADR 0010).
-instalar: $(VENV)/bin/python ## Crea backend/.venv e instala las herramientas desde pylock.toml
+# pip comprueba el hash de cada paquete del bloqueo y se niega a instalar uno alterado.
+# pylock.toml vale para macOS arm64 y Python 3.13 (el equipo de desarrollo); el CI, en Linux,
+# usa pylock.linux.toml (BLOQUEO=pylock.linux.toml, ADR 0032), que genera el workflow
+# bloqueo-linux.yml. Las Lambdas no usan ninguno: sus dependencias llegan en el runtime y en la
+# capa de Powertools (ADR 0010).
+BLOQUEO ?= pylock.toml
+
+instalar: instalar-backend instalar-frontend ## Instala el backend y el frontend
+
+instalar-backend: $(VENV)/bin/python ## Crea backend/.venv e instala las herramientas desde $(BLOQUEO)
 	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --require-hashes -r requirements-pip.txt
-	cd $(BACKEND) && $(BIN)/python -m pip install --quiet -r pylock.toml
-	# npm ci instala exactamente package-lock.json (con sus hashes) y nunca lo cambia.
-	# .npmrc: sin scripts de instalación (ignore-scripts), por la cadena de suministro.
+	cd $(BACKEND) && $(BIN)/python -m pip install --quiet -r $(BLOQUEO)
+
+# npm ci instala exactamente package-lock.json (con sus hashes) y nunca lo cambia.
+# .npmrc: sin scripts de instalación (ignore-scripts), por la cadena de suministro.
+instalar-frontend: ## npm ci del frontend
 	cd $(FRONTEND) && npm ci --no-fund
 
-bloquear: $(VENV)/bin/python ## Regenera pylock.toml desde el grupo dev de pyproject.toml
+bloquear: $(VENV)/bin/python ## Regenera $(BLOQUEO) desde el grupo dev de pyproject.toml
 	cd $(BACKEND) && $(BIN)/python -m pip install --quiet --require-hashes -r requirements-pip.txt
-	cd $(BACKEND) && $(BIN)/python -m pip lock --quiet --group dev -o pylock.toml
+	cd $(BACKEND) && $(BIN)/python -m pip lock --quiet --group dev -o $(BLOQUEO)
 
 # lint y test se dividen en backend y frontend para que el hook del implementador (ADR 0031)
 # compruebe solo la parte que ha cambiado, y el CI pueda lanzarlas en trabajos separados.

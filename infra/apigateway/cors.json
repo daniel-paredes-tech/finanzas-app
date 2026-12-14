@@ -1,0 +1,23 @@
+{
+  "AllowOrigins": [
+    "https://d2p2v3xreq3qqe.cloudfront.net",
+    "https://ds81h50kdlr13.cloudfront.net"
+  ],
+  "AllowHeaders": [
+    "authorization",
+    "content-type",
+    "idempotency-key",
+    "if-match"
+  ],
+  "AllowMethods": [
+    "GET",
+    "POST",
+    "PUT",
+    "DELETE"
+  ],
+  "ExposeHeaders": [
+    "etag",
+    "location"
+  ],
+  "MaxAge": 300
+}

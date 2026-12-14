@@ -2,6 +2,7 @@
 
 - **Estado:** aceptada
 - **Fecha:** 2026-12-03
+- **Modificada por el ADR 0032** (14/12/2026): la consecuencia "un CI en Linux necesitaría su propio bloqueo" se resuelve con un segundo bloqueo, `backend/pylock.linux.toml`, generado por el workflow `bloqueo-linux.yml` y vigilado por un test que exige las mismas versiones que `pylock.toml`.
 
 ## Contexto
 La etapa 2 despliega la primera Lambda (`finanzas-transacciones-api`). Hay que decidir:
