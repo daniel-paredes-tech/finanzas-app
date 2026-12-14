@@ -21,6 +21,14 @@ Fotos:      Navegador ─(presigned URL)─► S3 tickets ─► procesador-tick
 Importar:   Navegador ─(presigned POST)─► S3 importaciones ─► procesador-importacion ─► SOLICITUDTX# (outbox)
             ─► publicador ─► TransaccionSolicitada ─► cola SQS ─► solicitudes-transacciones (ADR 0020)
 Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generador-resumen-ia (día 1)
+
+Staging:    Navegador ─► CloudFront E13NVG9NCN8ZIB (ds81h50kdlr13.cloudfront.net) ─► S3 finanzas-web-staging-5edb5483 (vía OAC)
+            └─► el mismo Cognito y la misma API que producción (mismos datos), ADR 0033
+
+CI/CD:      push o PR ─► GitHub Actions ci.yml (make lint test contratos, frontend)
+            fusión en main ─► cd-staging.yml ──► OIDC ─► rol finanzas-github-staging ─────► bucket y CloudFront de staging
+            etiqueta vX.Y.Z ─► cd-produccion.yml ─► OIDC ─► rol finanzas-github-produccion ─► bucket y CloudFront de producción
+            (solo la web; las Lambdas se despliegan a mano), ADR 0032
 ```
 
 | Pieza | Elección |
@@ -33,6 +41,8 @@ Programado: EventBridge Scheduler ─► ejecutor-recurrentes (diario), generado
 | Eventos | EventBridge, bus propio `finanzas-eventos` |
 | Frontend | React + Vite + TypeScript, `aws-amplify` (solo Auth). Sin Amplify Hosting |
 | IA | Bedrock, modelo pequeño con visión mediante perfil de inferencia `eu.` (la inferencia no sale de la UE). ID por variable de entorno |
+| CI/CD | GitHub Actions (ADR 0032): CI en cada push y PR; la web se despliega a staging al fusionar en `main` y a producción con una etiqueta `vX.Y.Z`. Sin claves: OIDC y un rol por entorno (`finanzas-github-staging`, `finanzas-github-produccion`), cada uno limitado a su bucket y su distribución |
+| Staging | Bucket `finanzas-web-staging-5edb5483` y CloudFront `E13NVG9NCN8ZIB` (OAC propio) contra la API, Cognito y datos de producción (ADR 0033). Su origen está en el CORS de la API y de los buckets de importaciones y tickets |
 | IaC | Ninguna: AWS CLI, con el registro de recursos y `docs/comandos/` como fuente (ADR 0028) |
 
 ## Contextos y Lambdas

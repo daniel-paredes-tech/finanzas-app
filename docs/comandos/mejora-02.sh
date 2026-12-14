@@ -70,3 +70,22 @@ curl -s -o /dev/null -D - -X OPTIONS https://z95mnpns7e.execute-api.eu-south-2.a
 # Comprobación del rol de producción (añadida tras la revisión): solo PutObject en finanzas-web-79d2d087
 # y CreateInvalidation en E11JG4XWC1ZG0Q; nada de staging; ningún GetObject.
 A=arn:aws:iam::211107604348; aws iam simulate-principal-policy --policy-source-arn "${A}:role/finanzas-github-produccion" --action-names s3:PutObject s3:GetObject cloudfront:CreateInvalidation --resource-arns arn:aws:s3:::finanzas-web-staging-5edb5483/index.html arn:aws:s3:::finanzas-web-79d2d087/index.html arn:aws:cloudfront::211107604348:distribution/E13NVG9NCN8ZIB arn:aws:cloudfront::211107604348:distribution/E11JG4XWC1ZG0Q --profile finanzas --output json
+
+# --- Paso 5, E2E parte A (14/12/2026) ---
+# Preflight de CORS a los dos buckets: staging recibe POST; un origen ajeno, 403.
+curl -s -o /dev/null -D - -X OPTIONS https://finanzas-importaciones-48109cfd.s3.eu-south-2.amazonaws.com/x -H "Origin: https://ds81h50kdlr13.cloudfront.net" -H "Access-Control-Request-Method: POST"
+curl -s -o /dev/null -D - -X OPTIONS https://finanzas-tickets-340cec2e.s3.eu-south-2.amazonaws.com/x -H "Origin: https://ds81h50kdlr13.cloudfront.net" -H "Access-Control-Request-Method: POST"
+
+# Primer despliegue de staging, desde el equipo con finanzas-admin (invalidación IEMQHVOZTDGW1B6VDAI9OPZC7Y).
+WEB_BUCKET=finanzas-web-staging-5edb5483 WEB_DISTRIBUCION=E13NVG9NCN8ZIB scripts/deploy-frontend.sh
+
+# Cabeceras de seguridad de staging, idénticas a las de producción.
+curl -sI https://ds81h50kdlr13.cloudfront.net/
+
+# Ensayo de cors-desarrollo.sh: activar añade localhost en los tres sitios; desactivar deja
+# exactamente infra/ (producción y staging). Ojo: la relectura de get-bucket-cors justo después de
+# put-bucket-cors puede devolver todavía la configuración anterior (la de los buckets es de
+# consistencia eventual); unos segundos después ya es la nueva.
+scripts/cors-desarrollo.sh activar
+scripts/cors-desarrollo.sh desactivar
+aws s3api get-bucket-cors --bucket finanzas-importaciones-48109cfd --profile finanzas
