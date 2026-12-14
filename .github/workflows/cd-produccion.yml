@@ -37,6 +37,18 @@ jobs:
           package-manager-cache: false
       - run: npm ci --no-fund
         working-directory: frontend
+      # Una variable vacía o mal copiada daría una web que no habla con la API: mejor parar aquí.
+      # Los valores llegan por env: y nunca con expresiones dentro de run (inyección de órdenes).
+      - name: Validar la configuración de la web
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_COGNITO_USER_POOL_ID: ${{ vars.VITE_COGNITO_USER_POOL_ID }}
+          VITE_COGNITO_CLIENTE_ID: ${{ vars.VITE_COGNITO_CLIENTE_ID }}
+        run: |
+          fallar() { echo "La variable $1 está vacía o no tiene un formato válido." >&2; exit 1; }
+          [[ "$VITE_API_URL" =~ ^https://[a-z0-9]+\.execute-api\.eu-south-2\.amazonaws\.com$ ]] || fallar VITE_API_URL
+          [[ "$VITE_COGNITO_USER_POOL_ID" =~ ^eu-south-2_[A-Za-z0-9]+$ ]] || fallar VITE_COGNITO_USER_POOL_ID
+          [[ "$VITE_COGNITO_CLIENTE_ID" =~ ^[a-z0-9]{20,32}$ ]] || fallar VITE_COGNITO_CLIENTE_ID
       - run: npm run build
         working-directory: frontend
         env:

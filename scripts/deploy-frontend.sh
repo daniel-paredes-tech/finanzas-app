@@ -11,18 +11,21 @@
 #   VITE_API_URL, VITE_COGNITO_USER_POOL_ID y VITE_COGNITO_CLIENTE_ID
 #                                  las tres o ninguna, y solo cuentan si construye. Sin ellas,
 #                                  las lee de AWS con scripts/config-frontend.sh.
-#   AWS_PERFIL                     sin definir: --profile finanzas. Vacía: ningún --profile (el
-#                                  CI, con las credenciales del entorno).
-# Todo se valida antes de llamar a AWS; un valor a medias o raro sale con código 2.
+#   AWS_PERFIL                     sin definir o `finanzas`: --profile finanzas. Vacía: ningún
+#                                  --profile (el CI, con las credenciales del entorno), y solo
+#                                  con GITHUB_ACTIONS=true. Cualquier otro valor es un error.
+# Todo se valida antes de llamar a AWS; un valor vacío, a medias o raro sale con código 2.
 #
 # Pasos:
 # 1. Construye la web (tsc + vite build), salvo con WEB_DIST.
 # 2. Sube primero los archivos con hash (assets/) con caché de un año, `immutable`: su nombre
 #    cambia cuando cambia su contenido, así que nunca hay que invalidarlos.
-# 3. Después, index.html con `no-cache`: el navegador y CloudFront lo revalidan siempre, y así
+# 3. Los archivos sueltos de la raíz de dist/ (los de frontend/public/, como
+#    ejemplo-importacion.csv) con `no-cache`: su nombre no lleva hash.
+# 4. Después, index.html con `no-cache`: el navegador y CloudFront lo revalidan siempre, y así
 #    apunta enseguida a los assets nuevos. Va después para que nunca apunte a algo que aún no
 #    está subido.
-# 4. Borra los assets viejos que ya no usa ningún index.html, e invalida "/" e "/index.html"
+# 5. Borra los assets viejos que ya no usa ningún index.html, e invalida "/" e "/index.html"
 #    en CloudFront (las 1.000 primeras rutas al mes son gratis).
 set -euo pipefail
 
@@ -79,13 +82,14 @@ else
   esac
 fi
 
+# Sin --profile solo en GitHub Actions: en un equipo, un AWS_PERFIL vacío usaría las credenciales
+# por defecto, que pueden ser de otra cuenta.
 perfil=(--profile finanzas)
-if definida AWS_PERFIL; then
-  if [ -z "$AWS_PERFIL" ]; then
+if definida AWS_PERFIL && [ "$AWS_PERFIL" != finanzas ]; then
+  if [ -z "$AWS_PERFIL" ] && [ "${GITHUB_ACTIONS-}" = true ]; then
     perfil=()
   else
-    encaja AWS_PERFIL '^[A-Za-z0-9_-]+$'
-    perfil=(--profile "$AWS_PERFIL")
+    error "AWS_PERFIL solo puede ser 'finanzas' o, en GitHub Actions (GITHUB_ACTIONS=true), vacía."
   fi
 fi
 # Con bash 3.2 (macOS) y set -u, "${perfil[@]}" falla si el array está vacío.
@@ -128,10 +132,20 @@ fi
 echo "3. Assets con hash: caché de un año"
 aws_ s3 sync "$dist/assets" "s3://$bucket/assets" --cache-control "public, max-age=31536000, immutable" --only-show-errors
 
-echo "4. index.html: siempre revalidado"
+echo "4. Archivos sueltos (sin hash): siempre revalidados"
+# Uno a uno y sin --delete: así nunca se toca index.html ni assets/.
+for ruta in "$dist"/*; do
+  nombre="${ruta##*/}"
+  [ "$nombre" = index.html ] || [ "$nombre" = assets ] && continue
+  recursivo=()
+  [ -d "$ruta" ] && recursivo=(--recursive)
+  aws_ s3 cp "$ruta" "s3://$bucket/$nombre" ${recursivo[@]+"${recursivo[@]}"} --cache-control "no-cache" --only-show-errors
+done
+
+echo "5. index.html: siempre revalidado"
 aws_ s3 cp "$dist/index.html" "s3://$bucket/index.html" --cache-control "no-cache" --content-type "text/html; charset=utf-8" --only-show-errors
 
-echo "5. Borrar assets viejos e invalidar index.html en CloudFront"
+echo "6. Borrar assets viejos e invalidar index.html en CloudFront"
 aws_ s3 sync "$dist/assets" "s3://$bucket/assets" --delete --only-show-errors
 invalidacion="$(aws_ cloudfront create-invalidation --distribution-id "$distribucion" --paths "/" "/index.html" --query 'Invalidation.Id' --output text)"
 echo "   invalidación $invalidacion (tarda unos segundos)"
