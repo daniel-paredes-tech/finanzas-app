@@ -8,6 +8,7 @@ que el build falso deje su `dist/` allí y no en el repositorio. Ningún test ll
 import os
 import shutil
 import subprocess
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,8 @@ BUCKET_PRODUCCION = "finanzas-web-79d2d087"
 URL_API = "https://abc123def4.execute-api.eu-south-2.amazonaws.com"
 POOL = "eu-south-2_AbCdEf123"
 CLIENTE = "abcdefghij0123456789klmnop"
+SUELTO = "ejemplo-importacion.csv"  # archivo de la raíz de dist/ (viene de frontend/public/)
+OTRO_SUELTO = "favicon.svg"
 
 AWS_FALSO = r"""#!/usr/bin/env bash
 dir="${FAKE_DIR:?}"
@@ -69,6 +72,7 @@ dir="${FAKE_DIR:?}"
 mkdir -p dist/assets
 echo '<html></html>' >dist/index.html
 echo 'console.log(1)' >dist/assets/x.js
+echo 'fecha,importe,concepto' >dist/ejemplo-importacion.csv
 """
 
 CONFIG_CENTINELA = """#!/usr/bin/env bash
@@ -140,11 +144,13 @@ class Entorno:
             "FAKE_BUCKETS": buckets,
         }
 
-    def dist_completo(self) -> Path:
+    def dist_completo(self, sueltos: tuple[str, ...] = (SUELTO,)) -> Path:
         dist = self.tmp / "dist-listo"
         (dist / "assets").mkdir(parents=True)
         (dist / "index.html").write_text("<html></html>", encoding="utf-8")
         (dist / "assets" / "x.js").write_text("console.log(1)", encoding="utf-8")
+        for nombre in sueltos:
+            (dist / nombre).write_text("contenido", encoding="utf-8")
         return dist.resolve()
 
     def ejecutar(self, variables: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -191,6 +197,77 @@ def subidas_o_invalidaciones(llamadas: list[list[str]]) -> list[list[str]]:
     return [a for a in llamadas if orden(a)[0] == "s3" or orden(a) == invalidar]
 
 
+ETAPAS = ["assets", "sueltos", "index", "borrar", "invalidar"]
+CI = {"GITHUB_ACTIONS": "true", "AWS_PERFIL": ""}  # el CD: credenciales del entorno, sin perfil
+
+
+def etapa(llamada: list[str], dist: Path) -> str:
+    """Qué paso del despliegue es una llamada a aws (el origen es el 3.er argumento)."""
+    comando = orden(llamada)
+    if comando == ("cloudfront", "create-invalidation"):
+        return "invalidar"
+    if comando[0] != "s3":
+        return "consulta"
+    origen = Path(llamada[2]).resolve()
+    if comando[1] == "cp" and origen == dist / "index.html":
+        return "index"
+    if comando[1] == "sync" and origen == dist / "assets":
+        return "borrar" if "--delete" in llamada else "assets"
+    if origen == dist or (comando[1] == "cp" and origen.parent == dist):
+        return "sueltos"
+    return "ajena"
+
+
+def secuencia(llamadas: list[list[str]], dist: Path) -> list[str]:
+    """Los pasos del despliegue en orden, juntando los consecutivos del mismo tipo."""
+    pasos = [etapa(a, dist) for a in llamadas]
+    pasos = [paso for paso in pasos if paso != "consulta"]
+    return [paso for i, paso in enumerate(pasos) if i == 0 or paso != pasos[i - 1]]
+
+
+def unica(llamadas: list[list[str]], dist: Path, nombre: str) -> list[str]:
+    elegidas = [a for a in llamadas if etapa(a, dist) == nombre]
+    assert len(elegidas) == 1, f"debe haber una sola llamada de tipo {nombre}: {elegidas}"
+    return elegidas[0]
+
+
+def excluye(llamada: list[str], ruta: str) -> bool:
+    return any(fnmatch(ruta, patron) for patron in valores_de(llamada, "--exclude"))
+
+
+def valores_de(argumentos: list[str], opcion: str) -> list[str]:
+    """Todos los valores de una opción repetida (`--exclude a --exclude b`)."""
+    return [argumentos[i + 1] for i, a in enumerate(argumentos) if a == opcion]
+
+
+def archivos_sueltos_subidos(
+    llamadas: list[list[str]], dist: Path, bucket: str = BUCKET
+) -> dict[str, list[str]]:
+    """Archivo de la raíz de dist/ (salvo index.html) -> la llamada que lo sube.
+
+    Vale tanto un `s3 cp` por archivo como un `s3 sync` de la raíz (con --exclude de index.html
+    y de assets/, que tienen su propio paso).
+    """
+    subidos: dict[str, list[str]] = {}
+    for llamada in llamadas:
+        if etapa(llamada, dist) != "sueltos":
+            continue
+        if orden(llamada)[1] == "cp":
+            nombre = Path(llamada[2]).name
+            assert llamada[3] == f"s3://{bucket}/{nombre}", f"destino inesperado: {llamada}"
+            subidos[nombre] = llamada
+            continue
+        assert llamada[3] in (f"s3://{bucket}", f"s3://{bucket}/"), f"destino raro: {llamada}"
+        assert excluye(llamada, "index.html"), f"el sync de la raíz excluye index.html: {llamada}"
+        assert excluye(llamada, "assets/x.js"), f"el sync de la raíz excluye assets/: {llamada}"
+        for archivo in dist.iterdir():
+            if not archivo.is_file() or archivo.name == "index.html":
+                continue
+            if not excluye(llamada, archivo.name):
+                subidos[archivo.name] = llamada
+    return subidos
+
+
 # ---------------------------------------------------------------------------
 # 1. Con destino y carpeta ya construida: solo sube e invalida
 # ---------------------------------------------------------------------------
@@ -201,7 +278,7 @@ def test_con_destino_y_dist_solo_sube_e_invalida_en_orden(tmp_path: Path) -> Non
         "WEB_BUCKET": BUCKET,
         "WEB_DISTRIBUCION": DISTRIBUCION,
         "WEB_DIST": str(dist),
-        "AWS_PERFIL": "",
+        **CI,
     }
 
     resultado = entorno.ejecutar(variables)
@@ -220,14 +297,14 @@ def test_con_destino_y_dist_solo_sube_e_invalida_en_orden(tmp_path: Path) -> Non
     assert not con_perfil, f"con AWS_PERFIL vacío ninguna llamada lleva --profile: {con_perfil}"
     assert entorno.npm() == [], "con WEB_DIST no debe ejecutar npm (no construye)"
 
-    principales = [a for a in llamadas if orden(a) != ("cloudfront", "get-distribution")]
-    assert [orden(a) for a in principales] == [
-        ("s3", "sync"),
-        ("s3", "cp"),
-        ("s3", "sync"),
-        ("cloudfront", "create-invalidation"),
-    ], "orden esperado: sync de assets, cp de index.html, sync --delete, invalidación"
-    assets, index, borrar, invalidar = principales
+    assert secuencia(llamadas, dist) == ETAPAS, (
+        "orden esperado: assets, archivos sueltos, index.html, borrar assets viejos, invalidación"
+        f"\nllamadas: {[orden(a) for a in llamadas]}"
+    )
+    assets = unica(llamadas, dist, "assets")
+    index = unica(llamadas, dist, "index")
+    borrar = unica(llamadas, dist, "borrar")
+    invalidar = unica(llamadas, dist, "invalidar")
     assert f"s3://{BUCKET}/assets" in assets
     assert "immutable" in (valor_de(assets, "--cache-control") or "")
     assert "--delete" not in assets, "el primer sync no debe borrar"
@@ -235,7 +312,7 @@ def test_con_destino_y_dist_solo_sube_e_invalida_en_orden(tmp_path: Path) -> Non
     assert f"s3://{BUCKET}/index.html" in index
     assert valor_de(index, "--cache-control") == "no-cache"
     assert Path(index[2]).resolve() == dist / "index.html"
-    assert "--delete" in borrar, "el segundo sync debe llevar --delete"
+    assert "--delete" in borrar, "el sync de assets viejos debe llevar --delete"
     assert f"s3://{BUCKET}/assets" in borrar
     assert valor_de(invalidar, "--distribution-id") == DISTRIBUCION
     assert valores_tras(invalidar, "--paths") == ["/", "/index.html"]
@@ -284,6 +361,8 @@ VALORES_INVALIDOS = [
     pytest.param(BUCKET, "E11JG4XWC1ZG0Q;ls", id="distribución con punto y coma"),
     pytest.param(BUCKET, "E1", id="distribución demasiado corta"),
     pytest.param(BUCKET, "X11JG4XWC1ZG0Q", id="distribución que no empieza por E"),
+    pytest.param("", DISTRIBUCION, id="bucket vacío"),
+    pytest.param(BUCKET, "", id="distribución vacía"),
 ]
 
 
@@ -296,7 +375,7 @@ def test_un_valor_invalido_falla_antes_de_llamar_a_aws(
         "WEB_BUCKET": bucket,
         "WEB_DISTRIBUCION": distribucion,
         "WEB_DIST": str(entorno.dist_completo()),
-        "AWS_PERFIL": "",
+        **CI,
     }
 
     resultado = entorno.ejecutar(variables)
@@ -329,7 +408,7 @@ def test_un_web_dist_incompleto_falla_sin_subir_nada(tmp_path: Path, caso: str) 
         "WEB_BUCKET": BUCKET,
         "WEB_DISTRIBUCION": DISTRIBUCION,
         "WEB_DIST": dist_incompleto(tmp_path, caso),
-        "AWS_PERFIL": "",
+        **CI,
     }
 
     resultado = entorno.ejecutar(variables)
@@ -385,7 +464,7 @@ def test_el_modo_local_con_dos_buckets_de_produccion_falla(tmp_path: Path) -> No
 # ---------------------------------------------------------------------------
 # 7. VITE_* : las tres o ninguna, solo si construye
 # ---------------------------------------------------------------------------
-DESTINO = {"WEB_BUCKET": BUCKET, "WEB_DISTRIBUCION": DISTRIBUCION, "AWS_PERFIL": ""}
+DESTINO = {"WEB_BUCKET": BUCKET, "WEB_DISTRIBUCION": DISTRIBUCION, **CI}
 VITE = {
     "VITE_API_URL": URL_API,
     "VITE_COGNITO_USER_POOL_ID": POOL,
@@ -458,3 +537,158 @@ def test_con_las_tres_vite_construye_con_ellas_sin_llamar_a_config_frontend(
     )
     consultas = [orden(a) for a in entorno.aws() if orden(a)[0] in ("apigatewayv2", "cognito-idp")]
     assert not consultas, f"no debe consultar la API ni Cognito: {consultas}"
+
+
+# ---------------------------------------------------------------------------
+# 8. AWS_PERFIL: sin definir o `finanzas`; vacío solo en GitHub Actions
+# ---------------------------------------------------------------------------
+def con_dist(entorno: Entorno, **extra: str) -> dict[str, str]:
+    return {
+        "WEB_BUCKET": BUCKET,
+        "WEB_DISTRIBUCION": DISTRIBUCION,
+        "WEB_DIST": str(entorno.dist_completo()),
+        **extra,
+    }
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        pytest.param({}, id="sin definir"),
+        pytest.param({"AWS_PERFIL": "finanzas"}, id="finanzas"),
+        pytest.param({"AWS_PERFIL": "finanzas", "GITHUB_ACTIONS": "true"}, id="finanzas en CI"),
+        pytest.param({"GITHUB_ACTIONS": "true"}, id="sin definir en CI"),
+    ],
+)
+def test_aws_perfil_sin_definir_o_finanzas_usa_el_perfil_finanzas(
+    tmp_path: Path, extra: dict[str, str]
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar(con_dist(entorno, **extra))
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    llamadas = entorno.aws()
+    assert llamadas, "debe llamar a aws"
+    sin_perfil = [a for a in llamadas if valor_de(a, "--profile") != "finanzas"]
+    assert not sin_perfil, f"toda llamada lleva --profile finanzas: {sin_perfil}"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        pytest.param({"AWS_PERFIL": "otro"}, id="otro perfil"),
+        pytest.param({"AWS_PERFIL": "default"}, id="default"),
+        pytest.param({"AWS_PERFIL": "FINANZAS"}, id="finanzas en mayúsculas"),
+        pytest.param({"AWS_PERFIL": "finanzas "}, id="finanzas con espacio"),
+        pytest.param({"AWS_PERFIL": ""}, id="vacío fuera de GitHub Actions"),
+        pytest.param({"AWS_PERFIL": "", "GITHUB_ACTIONS": "false"}, id="vacío con false"),
+        pytest.param({"AWS_PERFIL": "", "GITHUB_ACTIONS": "1"}, id="vacío con GITHUB_ACTIONS=1"),
+        pytest.param({"AWS_PERFIL": "", "GITHUB_ACTIONS": "TRUE"}, id="vacío con TRUE"),
+        pytest.param({"AWS_PERFIL": "", "GITHUB_ACTIONS": ""}, id="vacío con GITHUB_ACTIONS vacío"),
+        pytest.param({"AWS_PERFIL": "otro", "GITHUB_ACTIONS": "true"}, id="otro perfil en CI"),
+        pytest.param({"AWS_PERFIL": "default", "GITHUB_ACTIONS": "true"}, id="default en CI"),
+    ],
+)
+def test_aws_perfil_no_admitido_falla_con_2_sin_llamar_a_aws(
+    tmp_path: Path, extra: dict[str, str]
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar(con_dist(entorno, **extra))
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert entorno.aws() == [], "un AWS_PERFIL no admitido debe fallar antes de llamar a aws"
+    assert entorno.npm() == []
+
+
+# ---------------------------------------------------------------------------
+# 9. Valores vacíos
+# ---------------------------------------------------------------------------
+def test_un_web_dist_vacio_falla_con_2_sin_llamar_a_aws_ni_construir(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    variables = {"WEB_BUCKET": BUCKET, "WEB_DISTRIBUCION": DISTRIBUCION, "WEB_DIST": "", **CI}
+
+    resultado = entorno.ejecutar(variables)
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert entorno.aws() == [], "WEB_DIST vacío no es 'sin definir': debe fallar sin llamar a aws"
+    assert entorno.npm() == [], "WEB_DIST vacío no debe caer en construir la web"
+
+
+@pytest.mark.parametrize("vacia", sorted(VITE))
+def test_una_vite_vacia_falla_antes_de_construir(tmp_path: Path, vacia: str) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar({**DESTINO, **VITE, vacia: ""})
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert entorno.npm() == [], f"{vacia} vacía no debe llegar a construir"
+    assert entorno.aws() == []
+
+
+# ---------------------------------------------------------------------------
+# 10. Archivos sueltos de la raíz de dist/ (los de frontend/public/)
+# ---------------------------------------------------------------------------
+def test_los_archivos_sueltos_se_suben_sin_hash_con_no_cache_antes_de_index(
+    tmp_path: Path,
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo((SUELTO, OTRO_SUELTO))
+
+    resultado = entorno.ejecutar({**DESTINO, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    llamadas = entorno.aws()
+    subidos = archivos_sueltos_subidos(llamadas, dist)
+    assert sorted(subidos) == sorted([SUELTO, OTRO_SUELTO]), f"se suben: {sorted(subidos)}"
+    for nombre, llamada in subidos.items():
+        cache = valor_de(llamada, "--cache-control") or ""
+        assert cache == "no-cache", f"{nombre}: su nombre no lleva hash, `no-cache`, no `{cache}`"
+        assert "immutable" not in cache
+    assert secuencia(llamadas, dist) == ETAPAS, f"orden: {secuencia(llamadas, dist)}"
+
+
+def test_el_borrado_de_assets_viejos_no_toca_index_ni_assets_nuevos(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo((SUELTO,))
+
+    resultado = entorno.ejecutar({**DESTINO, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    for llamada in entorno.aws():
+        if "--delete" not in llamada:
+            continue
+        origen = Path(llamada[2]).resolve()
+        destino = llamada[3]
+        if origen == dist / "assets":
+            assert destino == f"s3://{BUCKET}/assets", f"borra fuera de assets/: {llamada}"
+        else:
+            assert excluye(llamada, "index.html"), f"--delete podría borrar index.html: {llamada}"
+            assert excluye(llamada, "assets/x.js"), f"--delete podría borrar assets/: {llamada}"
+
+
+def test_sin_archivos_sueltos_no_hay_paso_extra(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo(())
+
+    resultado = entorno.ejecutar({**DESTINO, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    llamadas = entorno.aws()
+    assert secuencia(llamadas, dist) == ["assets", "index", "borrar", "invalidar"]
+    assert archivos_sueltos_subidos(llamadas, dist) == {}
+
+
+def test_el_modo_local_sube_tambien_los_archivos_sueltos_del_build(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar({})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    dist = (entorno.repo / "frontend" / "dist").resolve()
+    llamadas = entorno.aws()
+    subidos = archivos_sueltos_subidos(llamadas, dist, BUCKET_PRODUCCION)
+    assert list(subidos) == [SUELTO], f"el build deja {SUELTO} en dist/: {sorted(subidos)}"
+    assert valor_de(subidos[SUELTO], "--cache-control") == "no-cache"
+    assert secuencia(llamadas, dist) == ETAPAS, f"orden: {secuencia(llamadas, dist)}"

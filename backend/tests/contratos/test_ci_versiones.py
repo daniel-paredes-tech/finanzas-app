@@ -216,6 +216,30 @@ def errores_ruedas(bloqueo: dict[str, Any]) -> list[str]:
     return errores
 
 
+def hashes_por_archivo(bloqueo: dict[str, Any]) -> dict[str, str]:
+    return {
+        rueda["name"]: (rueda.get("hashes") or {}).get("sha256", "")
+        for paquete in bloqueo.get("packages", [])
+        for rueda in paquete.get("wheels") or []
+    }
+
+
+def archivos_comunes(macos: dict[str, Any], linux: dict[str, Any]) -> list[str]:
+    return sorted(set(hashes_por_archivo(macos)) & set(hashes_por_archivo(linux)))
+
+
+def errores_hashes(macos: dict[str, Any], linux: dict[str, Any]) -> list[str]:
+    """Una rueda con el mismo nombre de archivo en los dos bloqueos debe tener el mismo sha256."""
+    en_macos = hashes_por_archivo(macos)
+    en_linux = hashes_por_archivo(linux)
+    return [
+        f"{archivo}: pylock.toml fija sha256 {en_macos[archivo]} y pylock.linux.toml "
+        f"{en_linux[archivo]}"
+        for archivo in archivos_comunes(macos, linux)
+        if en_macos[archivo] != en_linux[archivo]
+    ]
+
+
 def rueda(nombre: str, sha: str = "a" * 64) -> dict[str, Any]:
     return {"name": nombre, "hashes": {"sha256": sha}}
 
@@ -239,6 +263,18 @@ def test_pylock_linux_existe_y_fija_lo_mismo_que_pylock() -> None:
     assert not errores, (
         "pylock.linux.toml y pylock.toml deben fijar los mismos paquetes y versiones "
         "(regenerar con bloqueo-linux.yml):\n" + "\n".join(errores)
+    )
+
+
+def test_las_ruedas_comunes_tienen_el_mismo_hash_en_los_dos_bloqueos() -> None:
+    macos = leer_toml("backend/pylock.toml")
+    linux = leer_toml("backend/pylock.linux.toml")
+    comunes = archivos_comunes(macos, linux)
+    assert comunes, "ninguna rueda con el mismo nombre en los dos bloqueos: nada que comparar"
+    errores = errores_hashes(macos, linux)
+    assert not errores, (
+        "una misma rueda no puede tener dos hashes (regenerar con bloqueo-linux.yml):\n"
+        + "\n".join(errores)
     )
 
 
@@ -288,6 +324,28 @@ def test_la_paridad_detecta_las_diferencias(
     linux: dict[str, Any], solo_macos: set[str], solo_linux: set[str]
 ) -> None:
     assert errores_paridad(MACOS, linux, solo_macos, solo_linux)
+
+
+def test_los_hashes_iguales_de_una_rueda_comun_pasan() -> None:
+    assert errores_hashes(MACOS, LINUX) == []
+    # Ruedas de cada plataforma (nombres distintos) con hashes distintos: no son la misma rueda.
+    solo_macos = bloqueo(("x", "1.0", [rueda("x-1.0-cp313-macosx_11_0_arm64.whl", "b" * 64)]))
+    solo_linux = bloqueo(("x", "1.0", [rueda("x-1.0-cp313-manylinux_2_17_x86_64.whl", "c" * 64)]))
+    assert errores_hashes(solo_macos, solo_linux) == []
+
+
+def test_el_mismo_archivo_con_otro_hash_se_detecta() -> None:
+    en_macos = bloqueo(
+        ("pytest", "9.2.0", [rueda("pytest-9.2.0-py3-none-any.whl", "a" * 64)]),
+        ("attrs", "26.1.0", [rueda("attrs-26.1.0-py3-none-any.whl", "d" * 64)]),
+    )
+    otro_hash = bloqueo(
+        ("pytest", "9.2.0", [rueda("pytest-9.2.0-py3-none-any.whl", "b" * 64)]),
+        ("attrs", "26.1.0", [rueda("attrs-26.1.0-py3-none-any.whl", "d" * 64)]),
+    )
+    errores = errores_hashes(en_macos, otro_hash)
+    assert len(errores) == 1, "debe detectar solo la rueda cuyo hash cambia"
+    assert "pytest-9.2.0-py3-none-any.whl" in errores[0]
 
 
 def test_las_excepciones_explicitas_se_respetan() -> None:

@@ -210,15 +210,28 @@ def regla_runner_y_tiempo(nombre: str, texto: str, documento: Documento) -> list
     return errores
 
 
-INYECCION = re.compile(r"\$\{\{[^}]*(github\.event|github\.head_ref|inputs\.)[^}]*\}\}")
-
-
-def regla_sin_inyeccion(nombre: str, texto: str, documento: Documento) -> list[str]:
+def regla_sin_expresiones_en_run(nombre: str, texto: str, documento: Documento) -> list[str]:
+    """Ningún `${{ }}` dentro de un `run:`: lo que necesite el script llega por `env:`."""
     return [
-        f"{nombre}: un `run:` del job {clave} interpola datos del evento (pásalos por env:)"
+        f"{nombre}: un `run:` del job {clave} lleva `${{{{` (pasa el valor por env:)"
         for clave, paso in todos_los_pasos(documento)
-        if isinstance(paso.get("run"), str) and INYECCION.search(paso["run"])
+        if isinstance(paso.get("run"), str) and "${{" in paso["run"]
     ]
+
+
+def regla_download_artifact_minimo(nombre: str, texto: str, documento: Documento) -> list[str]:
+    """`download-artifact` solo con `name` y `path` (ni `run-id`, ni token, ni repositorio)."""
+    errores = []
+    for clave, paso in todos_los_pasos(documento):
+        if not usa(paso, "actions/download-artifact"):
+            continue
+        con = paso.get("with") or {}
+        de_mas = sorted(set(con) - {"name", "path"})
+        if de_mas:
+            errores.append(f"{nombre}: download-artifact del job {clave} lleva {de_mas}")
+        if "name" not in con:
+            errores.append(f"{nombre}: download-artifact del job {clave} necesita `name`")
+    return errores
 
 
 def regla_sin_secretos(nombre: str, texto: str, documento: Documento) -> list[str]:
@@ -289,7 +302,8 @@ REGLAS_GENERALES: dict[str, Regla] = {
     "acciones fijadas por SHA": regla_acciones_fijadas,
     "checkout sin credenciales": regla_checkout_sin_credenciales,
     "runner y timeout": regla_runner_y_tiempo,
-    "sin inyeccion en run": regla_sin_inyeccion,
+    "sin expresiones en run": regla_sin_expresiones_en_run,
+    "download-artifact solo con name y path": regla_download_artifact_minimo,
     "sin secretos": regla_sin_secretos,
     "npm solo fuera de desplegar": regla_npm_solo_sin_credenciales,
     "versiones y cache": regla_versiones_y_cache,
@@ -426,6 +440,55 @@ def regla_construir_y_credenciales(nombre: str, texto: str, documento: Documento
     return errores
 
 
+VARIABLES_VITE = ("VITE_API_URL", "VITE_COGNITO_USER_POOL_ID", "VITE_COGNITO_CLIENTE_ID")
+SALE_CON_ERROR = re.compile(r"\bexit\s+[1-9]|:\?")
+
+
+def regla_validar_vite(nombre: str, texto: str, documento: Documento) -> list[str]:
+    """`construir` valida las tres VITE_* antes del build, recibidas por env: y sin `${{` en run."""
+    lista = pasos((trabajos(documento).get("construir")) or {})
+    build = buscar(lista, ejecuta("npm run build"))
+    if build < 0:
+        return [f"{nombre}: `construir` no ejecuta `npm run build`"]
+    antes = [
+        paso
+        for paso in lista[:build]
+        if any(variable in str(paso.get("run", "")) for variable in VARIABLES_VITE)
+    ]
+    if not antes:
+        return [f"{nombre}: falta, antes del build, el paso que valida VITE_API_URL y las otras"]
+    paso = antes[0]
+    orden = str(paso.get("run", ""))
+    entorno = paso.get("env") or {}
+    errores = []
+    for variable in VARIABLES_VITE:
+        if variable not in orden:
+            errores.append(f"{nombre}: el paso de validación no comprueba {variable}")
+        if entorno.get(variable) != "${{ vars." + variable + " }}":
+            errores.append(f"{nombre}: {variable} debe llegar al paso de validación por `env:`")
+    if "${{" in orden:
+        errores.append(f"{nombre}: el paso de validación lleva `${{{{` dentro de `run:`")
+    if not SALE_CON_ERROR.search(orden):
+        errores.append(f"{nombre}: el paso de validación debe salir con error (exit 1 o :?)")
+    for fragmento in ("execute-api", "eu-south-2"):
+        if fragmento not in orden:
+            errores.append(f"{nombre}: la validación no comprueba el formato (falta {fragmento})")
+    return errores
+
+
+def regla_sin_cache_al_construir(nombre: str, texto: str, documento: Documento) -> list[str]:
+    """El setup-node de `construir` lleva `package-manager-cache: false` (sin caché al publicar)."""
+    lista = pasos((trabajos(documento).get("construir")) or {})
+    nodos = [paso for paso in lista if usa(paso, "actions/setup-node")]
+    if not nodos:
+        return [f"{nombre}: `construir` no usa setup-node"]
+    return [
+        f"{nombre}: setup-node de `construir` necesita `package-manager-cache: false`"
+        for paso in nodos
+        if (paso.get("with") or {}).get("package-manager-cache") is not False
+    ]
+
+
 def regla_bloqueo(nombre: str, texto: str, documento: Documento) -> list[str]:
     errores = []
     disparo = disparadores(documento)
@@ -463,11 +526,15 @@ REGLAS_ESPECIFICAS: dict[str, dict[str, Regla]] = {
         "disparadores": regla_disparadores_despliegue,
         "jobs, ref, rol, script y concurrencia": regla_despliegue,
         "construir, region y script": regla_construir_y_credenciales,
+        "validar VITE antes del build": regla_validar_vite,
+        "sin cache al construir": regla_sin_cache_al_construir,
     },
     PRODUCCION: {
         "disparadores": regla_disparadores_despliegue,
         "jobs, ref, rol, script y concurrencia": regla_despliegue,
         "construir, region y script": regla_construir_y_credenciales,
+        "validar VITE antes del build": regla_validar_vite,
+        "sin cache al construir": regla_sin_cache_al_construir,
     },
     BLOQUEO: {"disparadores, permisos y artefacto": regla_bloqueo},
 }
@@ -498,6 +565,7 @@ COMUN = {
     "SETUP_PYTHON": referencia("actions/setup-python"),
     "SETUP_NODE": referencia("actions/setup-node"),
     "UPLOAD": referencia("actions/upload-artifact"),
+    "DOWNLOAD": referencia("actions/download-artifact"),
     "CREDENCIALES": referencia("aws-actions/configure-aws-credentials"),
 }
 
@@ -610,8 +678,10 @@ jobs:
       - uses: @SETUP_NODE@
         with:
           node-version-file: frontend/.nvmrc
+          package-manager-cache: false
       - run: npm ci
         working-directory: frontend
+@VALIDAR@
       - run: npm run build
         working-directory: frontend
   desplegar:
@@ -626,6 +696,10 @@ jobs:
       cancel-in-progress: false
     steps:
 @ANTES@
+      - uses: @DOWNLOAD@
+        with:
+          name: web-dist
+          path: web-dist
       - uses: @CREDENCIALES@
         with:
           role-to-assume: ${{ vars.AWS_ROL_ARN_@MAYUS@ }}
@@ -658,6 +732,25 @@ CREDENCIALES = """\
 """
 
 
+PASO_VALIDAR = (
+    "      - name: Validar la configuración de la web\n"
+    "        env:\n"
+    "          VITE_API_URL: ${{ vars.VITE_API_URL }}\n"
+    "          VITE_COGNITO_USER_POOL_ID: ${{ vars.VITE_COGNITO_USER_POOL_ID }}\n"
+    "          VITE_COGNITO_CLIENTE_ID: ${{ vars.VITE_COGNITO_CLIENTE_ID }}\n"
+    "        run: |\n"
+    '          fallar() { echo "$1 no es válida." >&2; exit 1; }\n'
+    r'          [[ "$VITE_API_URL" =~ '
+    r"^https://[a-z0-9]+\.execute-api\.eu-south-2\.amazonaws\.com$ ]]"
+    " || fallar VITE_API_URL\n"
+    r'          [[ "$VITE_COGNITO_USER_POOL_ID" =~ ^eu-south-2_[A-Za-z0-9]+$ ]]'
+    " || fallar VITE_COGNITO_USER_POOL_ID\n"
+    r'          [[ "$VITE_COGNITO_CLIENTE_ID" =~ ^[a-z0-9]{20,32}$ ]]'
+    " || fallar VITE_COGNITO_CLIENTE_ID"
+)
+PASO_COMPILAR = "      - run: npm run build\n        working-directory: frontend\n"
+
+
 def despliegue_yaml(entorno: str, credenciales_primero: bool = False) -> str:
     staging = entorno == "staging"
     texto = DESPLIEGUE
@@ -668,6 +761,7 @@ def despliegue_yaml(entorno: str, credenciales_primero: bool = False) -> str:
         texto,
         {
             **COMUN,
+            "VALIDAR": PASO_VALIDAR,
             "ENTORNO": entorno,
             "MAYUS": entorno.upper(),
             "DISPARO": DISPARO_STAGING if staging else DISPARO_PRODUCCION,
@@ -857,22 +951,76 @@ MUTACIONES_GENERALES = [
         id="sin timeout",
     ),
     pytest.param(
-        regla_sin_inyeccion,
+        regla_sin_expresiones_en_run,
         "      - run: npm run build\n",
         '      - run: echo "${{ github.event.pull_request.title }}"\n',
         id="github.event en run",
     ),
     pytest.param(
-        regla_sin_inyeccion,
+        regla_sin_expresiones_en_run,
         "      - run: npm run build\n",
         '      - run: echo "${{ github.head_ref }}"\n',
         id="github.head_ref en run",
     ),
     pytest.param(
-        regla_sin_inyeccion,
+        regla_sin_expresiones_en_run,
         "      - run: npm run build\n",
         '      - run: echo "${{ inputs.etiqueta }}"\n',
         id="inputs en run",
+    ),
+    pytest.param(
+        regla_sin_expresiones_en_run,
+        "      - run: npm run build\n",
+        '      - run: echo "${{ vars.WEB_BUCKET_STAGING }}"\n',
+        id="vars en run",
+    ),
+    pytest.param(
+        regla_sin_expresiones_en_run,
+        "      - run: npm run build\n",
+        '      - run: echo "${{ github.ref_name }}"\n',
+        id="github.ref_name en run",
+    ),
+    pytest.param(
+        regla_sin_expresiones_en_run,
+        "      - run: npm run build\n",
+        '      - run: echo "${{ github.sha }}"\n',
+        id="github.sha en run",
+    ),
+    pytest.param(
+        regla_sin_expresiones_en_run,
+        "      - run: npm run build\n",
+        '      - run: |\n          echo uno\n          echo "${{ github.sha }}"\n',
+        id="github.sha en un run de varias líneas",
+    ),
+    pytest.param(
+        regla_download_artifact_minimo,
+        "          path: web-dist\n",
+        "          path: web-dist\n          run-id: 123456\n",
+        id="download-artifact con run-id",
+    ),
+    pytest.param(
+        regla_download_artifact_minimo,
+        "          path: web-dist\n",
+        "          path: web-dist\n          github-token: ${{ vars.TOKEN }}\n",
+        id="download-artifact con github-token",
+    ),
+    pytest.param(
+        regla_download_artifact_minimo,
+        "          path: web-dist\n",
+        "          path: web-dist\n          repository: otro/repositorio\n",
+        id="download-artifact con repository",
+    ),
+    pytest.param(
+        regla_download_artifact_minimo,
+        "          path: web-dist\n",
+        "          path: web-dist\n          pattern: web-*\n",
+        id="download-artifact con pattern",
+    ),
+    pytest.param(
+        regla_download_artifact_minimo,
+        "          name: web-dist\n          path: web-dist\n",
+        "          path: web-dist\n",
+        id="download-artifact sin name",
     ),
     pytest.param(
         regla_sin_secretos,
@@ -1144,6 +1292,82 @@ MUTACIONES_ESPECIFICAS = [
         id="bloqueo: retención de 90 días",
     ),
 ]
+
+
+CLIENTE_ENV = "          VITE_COGNITO_CLIENTE_ID: ${{ vars.VITE_COGNITO_CLIENTE_ID }}\n"
+CLIENTE_COMPROBACION = (
+    r'          [[ "$VITE_COGNITO_CLIENTE_ID" =~ ^[a-z0-9]{20,32}$ ]]'
+    " || fallar VITE_COGNITO_CLIENTE_ID"
+)
+
+MUTACIONES_DE_LOS_DOS_DESPLIEGUES = [
+    (
+        regla_validar_vite,
+        PASO_VALIDAR + "\n",
+        "",
+        "sin el paso de validación",
+    ),
+    (
+        regla_validar_vite,
+        PASO_VALIDAR + "\n" + PASO_COMPILAR,
+        PASO_COMPILAR + PASO_VALIDAR + "\n",
+        "validación después del build",
+    ),
+    (
+        regla_validar_vite,
+        CLIENTE_ENV,
+        "",
+        "una variable sin llegar por env",
+    ),
+    (
+        regla_validar_vite,
+        "\n" + CLIENTE_COMPROBACION,
+        "",
+        "una variable sin comprobar",
+    ),
+    (
+        regla_validar_vite,
+        "exit 1",
+        "return 0",
+        "la validación no sale con error",
+    ),
+    (
+        regla_validar_vite,
+        "execute-api",
+        "lambda-url",
+        "la validación no comprueba el formato de la URL",
+    ),
+    (
+        regla_validar_vite,
+        "run: |\n          fallar() {",
+        'run: |\n          echo "${{ vars.VITE_API_URL }}"\n          fallar() {',
+        "expresión dentro de run en la validación",
+    ),
+    (
+        regla_sin_cache_al_construir,
+        "          package-manager-cache: false\n",
+        "",
+        "sin package-manager-cache",
+    ),
+    (
+        regla_sin_cache_al_construir,
+        "package-manager-cache: false",
+        "package-manager-cache: true",
+        "package-manager-cache: true",
+    ),
+]
+
+
+@pytest.mark.parametrize("nombre", [STAGING, PRODUCCION])
+@pytest.mark.parametrize(
+    ("regla", "antes", "despues"),
+    [pytest.param(r, a, d, id=i) for r, a, d, i in MUTACIONES_DE_LOS_DOS_DESPLIEGUES],
+)
+def test_los_dos_despliegues_detectan_el_caso_limite(
+    nombre: str, regla: Regla, antes: str, despues: str
+) -> None:
+    texto = mutar(nombre, antes, despues)
+    assert errores_de(regla, texto, nombre), "la regla no ha detectado el caso límite"
 
 
 @pytest.mark.parametrize(("nombre", "regla", "antes", "despues"), MUTACIONES_ESPECIFICAS)

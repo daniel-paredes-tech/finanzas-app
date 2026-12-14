@@ -261,22 +261,57 @@ for arg in "$@"; do
     file://*) cp "${arg#file://}" "$dir/copia-$n" ;;
   esac
 done
+consulta=""
+bucket=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[$i]}" in
+    --query) consulta="${args[$((i + 1))]}" ;;
+    --bucket) bucket="${args[$((i + 1))]}" ;;
+  esac
+done
+# Las lecturas devuelven siempre JSON; `--query` se aplica como ruta simple (Clave.Otra[0]).
+leer() { # <documento JSON>
+  if [ -e "$dir/fallo-lectura" ]; then echo "fallo simulado de lectura" >&2; exit 255; fi
+  if [ -n "$consulta" ]; then jq ".$consulta" <<<"$1"; else echo "$1"; fi
+}
 case "$*" in
-  *get-api*) cat "$dir/cors-actual.json" ;;
+  *get-api*) leer "$(jq '{ApiId: "z95mnpns7e", CorsConfiguration: .}' "$dir/api-real.json")" ;;
+  *get-bucket-cors*) leer "$(cat "$dir/bucket-real-$bucket.json")" ;;
   *) echo "ok" ;;
 esac
 """
 
-CORS_ACTUAL = {
-    "AllowHeaders": ["authorization", "content-type", "idempotency-key", "if-match"],
-    "AllowMethods": ["GET", "POST", "PUT", "DELETE"],
-    "AllowOrigins": [PRODUCCION],
-    "ExposeHeaders": ["etag", "location"],
-    "MaxAge": 300,
-}
+ESCRITURAS = ("update-api", "put-bucket-cors", "delete-bucket-cors")
 
 
-def preparar_entorno(tmp_path: Path) -> tuple[dict[str, str], Path]:
+def con_origenes_api(documento: dict[str, Any], origenes: list[str]) -> dict[str, Any]:
+    copia = copy.deepcopy(documento)
+    copia["AllowOrigins"] = list(origenes)
+    return copia
+
+
+def con_origenes_s3(documento: dict[str, Any], origenes: list[str]) -> dict[str, Any]:
+    copia = copy.deepcopy(documento)
+    copia["CORSRules"][0]["AllowedOrigins"] = list(origenes)
+    return copia
+
+
+def preparar_entorno(
+    tmp_path: Path,
+    repo: Path | None = None,
+    origenes: list[str] | None = None,
+    api_real: dict[str, Any] | None = None,
+    buckets_reales: dict[str, dict[str, Any]] | None = None,
+    fallo_de_lectura: bool = False,
+) -> tuple[dict[str, str], Path]:
+    """Un `aws` falso cuyo estado real es el de infra/ del repo con esos orígenes.
+
+    Por defecto el estado real solo tiene la web de producción (lo que había antes de staging).
+    `api_real` y `buckets_reales` (por carpeta) sustituyen el estado entero de esa pieza.
+    """
+    infra = (repo or RAIZ) / "infra"
+    reales = [PRODUCCION] if origenes is None else origenes
     bin_falso = tmp_path / "bin"
     bin_falso.mkdir()
     aws = bin_falso / "aws"
@@ -284,7 +319,17 @@ def preparar_entorno(tmp_path: Path) -> tuple[dict[str, str], Path]:
     aws.chmod(0o755)
     registro = tmp_path / "registro"
     registro.mkdir()
-    (registro / "cors-actual.json").write_text(json.dumps(CORS_ACTUAL), encoding="utf-8")
+    api = api_real or con_origenes_api(leer_json(infra / "apigateway" / "cors.json"), reales)
+    (registro / "api-real.json").write_text(json.dumps(api), encoding="utf-8")
+    for bucket, carpeta in BUCKETS.items():
+        documento = (buckets_reales or {}).get(carpeta) or con_origenes_s3(
+            leer_json(infra / "s3" / carpeta / "cors.json"), reales
+        )
+        (registro / f"bucket-real-{bucket}.json").write_text(
+            json.dumps(documento), encoding="utf-8"
+        )
+    if fallo_de_lectura:
+        (registro / "fallo-lectura").write_text("1", encoding="utf-8")
     entorno = {
         "PATH": f"{bin_falso}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(tmp_path),
@@ -355,6 +400,49 @@ def origenes_enviados(registro: Path) -> dict[str, list[str]]:
     return enviados
 
 
+def configuracion_enviada(registro: Path) -> dict[str, dict[str, Any]]:
+    """Configuración COMPLETA que el script manda a la API ("api") y a cada bucket (por nombre)."""
+    enviadas: dict[str, dict[str, Any]] = {}
+    for posicion, argumentos in enumerate(llamadas(registro), start=1):
+        if "update-api" in argumentos:
+            clave = "api"
+        elif "put-bucket-cors" in argumentos:
+            clave = argumentos[argumentos.index("--bucket") + 1]
+        else:
+            continue
+        datos = json.loads((registro / f"copia-{posicion}").read_text(encoding="utf-8"))
+        enviadas[clave] = datos["CorsConfiguration"] if clave == "api" else datos
+    return enviadas
+
+
+def sin_origenes_api(documento: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in documento.items() if k != "AllowOrigins"}
+
+
+def sin_origenes_s3(documento: dict[str, Any]) -> dict[str, Any]:
+    copia = copy.deepcopy(documento)
+    for regla in copia["CORSRules"]:
+        regla.pop("AllowedOrigins", None)
+    return copia
+
+
+def escrituras(registro: Path) -> list[list[str]]:
+    return [a for a in llamadas(registro) if any(escritura in a for escritura in ESCRITURAS)]
+
+
+def lecturas_antes_de_escribir(registro: Path) -> bool:
+    """Lee la API y los dos buckets antes de la primera escritura."""
+    vistas: set[str] = set()
+    for argumentos in llamadas(registro):
+        if any(escritura in argumentos for escritura in ESCRITURAS):
+            break
+        if "get-api" in argumentos:
+            vistas.add("api")
+        elif "get-bucket-cors" in argumentos:
+            vistas.add(argumentos[argumentos.index("--bucket") + 1])
+    return vistas == {"api", *BUCKETS}
+
+
 DESTINOS = ["api", *BUCKETS]
 
 
@@ -373,6 +461,14 @@ def test_desactivar_envia_los_origenes_del_repositorio_con_staging(tmp_path: Pat
             f"{destino}: desactivar debe enviar exactamente los orígenes de infra/ {esperado}, "
             f"no {enviados[destino]}"
         )
+    completas = configuracion_enviada(registro)
+    assert completas["api"] == leer_json(repo / "infra" / "apigateway" / "cors.json"), (
+        "la API debe recibir la configuración completa de infra/apigateway/cors.json"
+    )
+    for bucket, carpeta in BUCKETS.items():
+        assert completas[bucket] == leer_json(repo / "infra" / "s3" / carpeta / "cors.json"), (
+            f"{bucket} debe recibir la configuración completa de infra/s3/{carpeta}/cors.json"
+        )
 
 
 def test_activar_anade_localhost_sin_perder_ninguno(tmp_path: Path) -> None:
@@ -389,6 +485,16 @@ def test_activar_anade_localhost_sin_perder_ninguno(tmp_path: Path) -> None:
         assert sorted(enviados[destino]) == esperado, (
             f"{destino}: activar debe enviar producción, staging y {LOCAL}, no {enviados[destino]}"
         )
+    completas = configuracion_enviada(registro)
+    api = leer_json(repo / "infra" / "apigateway" / "cors.json")
+    assert sin_origenes_api(completas["api"]) == sin_origenes_api(api), (
+        "al activar, la API debe conservar todo lo demás de infra/apigateway/cors.json"
+    )
+    for bucket, carpeta in BUCKETS.items():
+        documento = leer_json(repo / "infra" / "s3" / carpeta / "cors.json")
+        assert sin_origenes_s3(completas[bucket]) == sin_origenes_s3(documento), (
+            f"al activar, {bucket} debe conservar todo lo demás de infra/s3/{carpeta}/cors.json"
+        )
 
 
 @pytest.mark.parametrize("argumento", [[], ["borrar"], ["ACTIVAR"]])
@@ -399,3 +505,164 @@ def test_un_argumento_invalido_da_2_y_no_llama_a_aws(tmp_path: Path, argumento: 
 
     assert resultado.returncode == 2, resultado.stderr
     assert llamadas(registro) == [], "con un argumento inválido no debe haber ninguna llamada a aws"
+
+
+# ---------------------------------------------------------------------------
+# El script lee el estado real y aborta, sin escribir, si difiere en algo más que los orígenes
+# ---------------------------------------------------------------------------
+ACCIONES = ["activar", "desactivar"]
+
+
+def mutar_api_real(repo: Path, **cambios: Any) -> dict[str, Any]:
+    """El CORS real de la API: el de infra/ con otros orígenes y estos cambios."""
+    real = con_origenes_api(leer_json(repo / "infra" / "apigateway" / "cors.json"), [PRODUCCION])
+    real.update(cambios)
+    return real
+
+
+def mutar_bucket_real(repo: Path, carpeta: str, **cambios: Any) -> dict[str, Any]:
+    real = con_origenes_s3(leer_json(repo / "infra" / "s3" / carpeta / "cors.json"), [PRODUCCION])
+    real["CORSRules"][0].update(cambios)
+    return real
+
+
+def estado_real_extra(repo: Path, nombre: str) -> dict[str, Any]:
+    """Los casos en los que lo real difiere de infra/ en algo que no son los orígenes."""
+    api = leer_json(repo / "infra" / "apigateway" / "cors.json")
+    mutaciones: dict[str, dict[str, Any]] = {
+        "api: una cabecera permitida más": {
+            "api_real": mutar_api_real(repo, AllowHeaders=[*api["AllowHeaders"], "x-extra"])
+        },
+        "api: falta una cabecera permitida": {
+            "api_real": mutar_api_real(repo, AllowHeaders=api["AllowHeaders"][:-1])
+        },
+        "api: un método más": {
+            "api_real": mutar_api_real(repo, AllowMethods=[*api["AllowMethods"], "PATCH"])
+        },
+        "api: otra ExposeHeaders": {"api_real": mutar_api_real(repo, ExposeHeaders=["etag"])},
+        "api: otro MaxAge": {"api_real": mutar_api_real(repo, MaxAge=600)},
+        "api: una clave más": {"api_real": mutar_api_real(repo, AllowCredentials=True)},
+    }
+    for carpeta in BUCKETS.values():
+        mutaciones[f"{carpeta}: otro MaxAgeSeconds"] = {
+            "buckets_reales": {carpeta: mutar_bucket_real(repo, carpeta, MaxAgeSeconds=600)}
+        }
+        mutaciones[f"{carpeta}: otros AllowedHeaders"] = {
+            "buckets_reales": {carpeta: mutar_bucket_real(repo, carpeta, AllowedHeaders=["x"])}
+        }
+        mutaciones[f"{carpeta}: un método más"] = {
+            "buckets_reales": {
+                carpeta: mutar_bucket_real(repo, carpeta, AllowedMethods=["POST", "PUT"])
+            }
+        }
+        mutaciones[f"{carpeta}: ExposeHeaders"] = {
+            "buckets_reales": {carpeta: mutar_bucket_real(repo, carpeta, ExposeHeaders=["etag"])}
+        }
+        doble = mutar_bucket_real(repo, carpeta)
+        doble["CORSRules"].append(copy.deepcopy(doble["CORSRules"][0]))
+        mutaciones[f"{carpeta}: una segunda regla"] = {"buckets_reales": {carpeta: doble}}
+    return mutaciones[nombre]
+
+
+def nombres_de_diferencias() -> list[str]:
+    nombres = [
+        "api: una cabecera permitida más",
+        "api: falta una cabecera permitida",
+        "api: un método más",
+        "api: otra ExposeHeaders",
+        "api: otro MaxAge",
+        "api: una clave más",
+    ]
+    for carpeta in BUCKETS.values():
+        nombres += [
+            f"{carpeta}: otro MaxAgeSeconds",
+            f"{carpeta}: otros AllowedHeaders",
+            f"{carpeta}: un método más",
+            f"{carpeta}: ExposeHeaders",
+            f"{carpeta}: una segunda regla",
+        ]
+    return nombres
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+@pytest.mark.parametrize("diferencia", nombres_de_diferencias())
+def test_si_lo_real_difiere_en_algo_que_no_son_los_origenes_aborta_sin_escribir(
+    tmp_path: Path, accion: str, diferencia: str
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, **estado_real_extra(repo, diferencia))
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode != 0, f"{diferencia}: debe abortar\n{resultado.stdout}"
+    assert resultado.stderr.strip(), f"{diferencia}: debe explicar por qué aborta (stderr vacío)"
+    escritas = escrituras(registro)
+    assert escritas == [], f"{diferencia}: no debe escribir nada: {escritas}"
+    leidas = [a for a in llamadas(registro) if "get-api" in a or "get-bucket-cors" in a]
+    assert leidas, "debe haber leído el estado real antes de decidir"
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+def test_si_no_puede_leer_el_estado_real_aborta_sin_escribir(tmp_path: Path, accion: str) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, fallo_de_lectura=True)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode != 0, "sin poder leer lo real no debe escribir"
+    assert escrituras(registro) == []
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+def test_con_lo_real_igual_a_infra_lee_todo_antes_de_escribir_y_escribe(
+    tmp_path: Path, accion: str
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, origenes=[PRODUCCION, STAGING_DE_PRUEBA])
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode == 0, resultado.stderr
+    assert sorted(configuracion_enviada(registro)) == sorted(DESTINOS), "debe escribir los tres"
+    assert lecturas_antes_de_escribir(registro), (
+        "debe leer la API y los dos buckets ANTES de la primera escritura (todo o nada)"
+    )
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+@pytest.mark.parametrize(
+    "origenes",
+    [
+        pytest.param([PRODUCCION], id="solo producción (antes de staging)"),
+        pytest.param([PRODUCCION, LOCAL], id="con localhost"),
+        pytest.param([PRODUCCION, STAGING_DE_PRUEBA, LOCAL], id="con staging y localhost"),
+        pytest.param([PRODUCCION, "https://otro0000000.cloudfront.net"], id="otro staging"),
+    ],
+)
+def test_si_lo_real_solo_difiere_en_los_origenes_escribe(
+    tmp_path: Path, accion: str, origenes: list[str]
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, origenes=origenes)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode == 0, resultado.stderr
+    assert sorted(configuracion_enviada(registro)) == sorted(DESTINOS), "debe escribir los tres"
+    assert lecturas_antes_de_escribir(registro)
+
+
+def test_el_orden_de_las_listas_reales_no_cuenta_como_diferencia(tmp_path: Path) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    api = leer_json(repo / "infra" / "apigateway" / "cors.json")
+    real = mutar_api_real(
+        repo,
+        AllowHeaders=list(reversed(api["AllowHeaders"])),
+        AllowMethods=list(reversed(api["AllowMethods"])),
+    )
+    entorno, registro = preparar_entorno(tmp_path, repo, api_real=real)
+
+    resultado = ejecutar(repo, entorno, "desactivar")
+
+    assert resultado.returncode == 0, resultado.stderr
+    assert "api" in configuracion_enviada(registro)
