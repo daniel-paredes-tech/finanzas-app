@@ -14,6 +14,10 @@
 # una opción conocida e inofensiva de ese subcomando o un argumento que no empiece por '-'.
 # pytest solo con -q, -x o --lf y rutas de backend/tests/; Vitest solo con rutas de src/; make
 # solo con objetivos. Ningún agente ejecuta scripts que él mismo pueda escribir.
+#
+# Esta versión de Claude Code no tiene las herramientas Grep ni Glob (mejora 02, paso 0): se busca
+# con `git grep` (con --untracked ve también los archivos nuevos; sigue respetando .gitignore, así
+# que nunca lee un .env) y se listan archivos con `git ls-files -co --exclude-standard`.
 
 perfil="${1:-}"
 bloquear() { echo "BLOQUEADO por el hook del agente '$perfil': $1" >&2; exit 2; }
@@ -22,11 +26,14 @@ command -v jq >/dev/null 2>&1 || bloquear "falta 'jq'; no puedo comprobar el com
 comando=$(jq -r '.tool_input.command // empty' 2>/dev/null) || bloquear "no he podido leer la entrada del hook."
 [ -n "$comando" ] || bloquear "comando vacío."
 
+# Cómo buscar sin Grep: una palabra cada vez y leer los resultados.
+buscar="Para buscar, una sola palabra sin espacios ni símbolos: git grep -n --untracked <palabra> [carpeta] (-F si lleva '.' o '-', -i sin mayúsculas); después lee los resultados con Read."
+
 # Un solo comando simple: sin ; & | < > ` $( ni saltos de línea, y sin comillas ni comodines
 # (cada palabra se compara tal cual; con comillas, lo que ve el hook no sería lo que ejecuta bash).
 case "$comando" in
   *";"*|*"&"*|*"|"*|*"<"*|*">"*|*'`'*|*'$'*|*$'\n'*|*"'"*|*'"'*|*'\'*|*'*'*|*'?'*|*'['*|*'{'*)
-    bloquear "solo se admite un comando simple, sin ; & | < > \` \$ comillas, \\, comodines ni varias líneas. Para buscar texto con espacios o símbolos usa la herramienta Grep." ;;
+    bloquear "solo se admite un comando simple, sin ; & | < > \` \$ comillas, \\, comodines ni varias líneas. $buscar" ;;
   *" /"*|*"=/"*|*" ~"*|*"=~"*)
     bloquear "nada de rutas absolutas ni de '~': usa rutas relativas a la raíz del repositorio." ;;
 esac
@@ -35,7 +42,8 @@ read -r -a palabras <<<"$comando"
 
 # --- Git de lectura: lista blanca de opciones por subcomando ---------------------------------
 # Opciones admitidas (exactas o con su valor, que se comprueba aparte). Ninguna escribe archivos,
-# lee fuera del repositorio ni ejecuta programas.
+# lee fuera del repositorio ni ejecuta programas. En grep, --untracked sí, pero no
+# --no-exclude-standard (leería lo ignorado, como los .env).
 git_opciones() {
   case "$1" in
     status)   echo "-s --short -b --branch --porcelain" ;;
@@ -44,7 +52,7 @@ git_opciones() {
     show)     echo "--stat --name-only --name-status -p --patch --oneline --no-patch -s -w --no-color" ;;
     blame)    echo "-L -s -w -e -n -l --porcelain --line-porcelain" ;;
     ls-files) echo "-c --cached -m --modified -d --deleted -o --others --exclude-standard -s --stage" ;;
-    grep)     echo "-n -i -l -L -w -F -E -c -h -H -I -e -A -B -C -A<n> -B<n> -C<n> --line-number --ignore-case --files-with-matches --files-without-match --word-regexp --fixed-strings --extended-regexp --count --cached --max-depth=<n>" ;;
+    grep)     echo "-n -i -l -L -w -F -E -c -h -H -I -e -A -B -C -A<n> -B<n> -C<n> --line-number --ignore-case --files-with-matches --files-without-match --word-regexp --fixed-strings --extended-regexp --count --cached --untracked --max-depth=<n>" ;;
     *) return 1 ;;
   esac
 }
@@ -85,7 +93,7 @@ git_lectura() {
       continue
     fi
     [[ "$p" =~ ^[A-Za-z0-9_.:@,][A-Za-z0-9_.:=@,/^~-]*$ ]] \
-      || bloquear "'$p' no es una revisión, ruta o patrón simple. Para buscar texto con símbolos usa la herramienta Grep."
+      || bloquear "'$p' no es una revisión, ruta o patrón simple. $buscar"
   done
   return 0
 }
@@ -104,17 +112,17 @@ sintaxis="^bash -n scripts/[A-Za-z0-9_./-]+\\.sh\$"
 case "$perfil" in
   revisor)
     reglas=("^make (lint|lint-backend|lint-frontend)( (lint|lint-backend|lint-frontend))*\$")
-    ayuda="git status, git diff --merge-base main, git log --oneline main..HEAD, git show <rev>, git grep -n <palabra>, make lint-frontend lint-backend. Para buscar texto con espacios o símbolos, la herramienta Grep."
+    ayuda="git status, git diff --merge-base main, git log --oneline main..HEAD, git show <rev>, git grep -n --untracked <palabra>, git ls-files -co --exclude-standard <carpeta> (en lugar de Glob), make lint-frontend lint-backend. $buscar"
     ;;
   tester)
     reglas=("$make_tests" "$tests_front" "$tests_back" "$sintaxis")
-    ayuda="git diff, git grep -n <palabra>, make lint-frontend test-frontend, make lint-backend test-unit, npm --prefix frontend test -- src/<archivo>, backend/.venv/bin/pytest -q backend/tests/<ruta>, bash -n scripts/<script>.sh."
+    ayuda="git diff, git grep -n --untracked <palabra>, git ls-files -co --exclude-standard <carpeta>, make lint-frontend test-frontend, make lint-backend test-unit, npm --prefix frontend test -- src/<archivo>, backend/.venv/bin/pytest -q backend/tests/<ruta>, bash -n scripts/<script>.sh."
     ;;
   implementador)
     reglas=("$make_tests" "$tests_front" "$tests_back" "$sintaxis"
       "^make empaquetar( CONTEXTO=[a-z_]+)?\$"
       "^npm --prefix frontend run (build|tipos-api)\$")
-    ayuda="git diff, git grep -n <palabra>, make lint-frontend test-frontend, make lint-backend test-unit, npm --prefix frontend test -- src/<archivo>, backend/.venv/bin/pytest -q backend/tests/<ruta>, make empaquetar CONTEXTO=<contexto>, npm --prefix frontend run build."
+    ayuda="git diff, git grep -n --untracked <palabra>, git ls-files -co --exclude-standard <carpeta>, make lint-frontend test-frontend, make lint-backend test-unit, npm --prefix frontend test -- src/<archivo>, backend/.venv/bin/pytest -q backend/tests/<ruta>, make empaquetar CONTEXTO=<contexto>, npm --prefix frontend run build."
     ;;
   *) bloquear "perfil desconocido '$perfil' (revisa el frontmatter del agente)." ;;
 esac

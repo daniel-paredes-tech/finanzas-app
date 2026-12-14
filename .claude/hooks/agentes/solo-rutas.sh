@@ -95,10 +95,14 @@ esac
 # Sin distinguir mayúsculas en todo lo que sigue (case y [[ == ]]).
 shopt -s nocasematch
 
-# Nunca secretos, el harness ni Git, sea cual sea el perfil.
+# Nunca secretos, el harness ni Git, sea cual sea el perfil. Git a cualquier profundidad (mejora 02,
+# paso 0): una carpeta .git anidada es otro repositorio (con sus hooks y su configuración), un
+# archivo .git apunta a uno, y .gitattributes o .gitmodules cambian cómo Git lee el repositorio.
 case "$rel" in
-  .env|.env.*|*/.env|*/.env.*|*.tfvars|*.tfstate|*.tfstate.*|.claude/*|CLAUDE.md|.git/*)
-    bloquear "'$rel' no lo edita ningún agente (secretos, harness, Git o CLAUDE.md: los cambia el usuario)." ;;
+  .env|.env.*|*/.env|*/.env.*|*.tfvars|*.tfstate|*.tfstate.*|.claude/*|CLAUDE.md)
+    bloquear "'$rel' no lo edita ningún agente (secretos, harness o CLAUDE.md: los cambia el usuario)." ;;
+  .git|.git/*|*/.git|*/.git/*|.gitattributes|*/.gitattributes|.gitmodules|*/.gitmodules)
+    bloquear "'$rel' es de Git (repositorio, atributos o submódulos): no lo edita ningún agente." ;;
 esac
 
 for patron in "${excluidos[@]}"; do

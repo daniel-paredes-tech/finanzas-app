@@ -7,7 +7,11 @@
 #
 # Con una carpeta (la propuesta que prepara Claude antes de que el usuario la mueva a .claude/),
 # el hook que no esté en ella se toma de .claude/hooks/agentes: así se puede probar la corrección
-# de uno solo.
+# de uno solo. La propuesta copia la forma de .claude/ (harness-propuesto/hooks/agentes,
+# harness-propuesto/hooks/guardia-comandos.sh, harness-propuesto/agents), para que el usuario la
+# mueva de una vez:
+#
+#   scripts/probar-hooks-agentes.sh harness-propuesto/hooks/agentes
 #
 # No toca AWS ni Git. Crea archivos solo en un directorio temporal, que borra al terminar.
 set -uo pipefail
@@ -16,12 +20,15 @@ raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 definitivos="$raiz/.claude/hooks/agentes"
 dir="$raiz/${1:-.claude/hooks/agentes}"
 [ -d "$dir" ] || { echo "No existe $dir" >&2; exit 1; }
-# El guardián del proyecto vive en .claude/hooks; en una propuesta, dos carpetas por encima de sus
-# hooks de agentes (harness-propuesto/guardia-comandos.sh).
+# El guardián vive una carpeta por encima de los hooks de agentes (.claude/hooks o
+# harness-propuesto/hooks) y los agentes, dos (.claude/agents o harness-propuesto/agents).
 hook() {
   if [ "$1" = guardia-comandos.sh ]; then
-    if [ -f "$dir/../../$1" ]; then echo "$dir/../../$1"; else echo "$raiz/.claude/hooks/$1"; fi
+    if [ -f "$dir/../$1" ]; then echo "$dir/../$1"; else echo "$raiz/.claude/hooks/$1"; fi
   elif [ -f "$dir/$1" ]; then echo "$dir/$1"; else echo "$definitivos/$1"; fi
+}
+agente() {
+  if [ -f "$dir/../../agents/$1" ]; then echo "$dir/../../agents/$1"; else echo "$raiz/.claude/agents/$1"; fi
 }
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -290,6 +297,59 @@ espera 2 "script con error de sintaxis: bloquea" exigir-verde.sh - '{"session_id
 mkdir -p "$tmp/json/infra" && git -C "$tmp/json" init -q
 printf '{"Version": "2012-10-17",\n' >"$tmp/json/infra/roto.json"
 espera 2 "JSON de infra roto: bloquea" exigir-verde.sh - '{"session_id":"p","agent_id":"v5","hook_event_name":"PreToolUse"}' "$tmp/json"
+
+# Mejora 02, paso 0: las mejoras pendientes 1 a 4 del ADR 0031.
+# texto <sí|no> <descripción> <archivo> <texto>: el archivo contiene (o no) el texto.
+texto() {
+  local quiere="$1" desc="$2" f="$3" t="$4" hay=no
+  total=$((total + 1))
+  grep -qF -- "$t" "$f" && hay=sí
+  if [ "$hay" = "$quiere" ]; then echo "  ok   $desc"; else
+    echo "  FALLO $desc ($(basename "$f"): esperaba '$quiere' para «${t}»)"; fallos=$((fallos + 1)); fi
+}
+
+echo "mejora pendiente 1: sin Grep ni Glob (no existen en esta versión de Claude Code)"
+espera 0 "revisor: git grep --untracked (archivos nuevos)" bash-permitido.sh revisor "$(comando "git grep --untracked -n Veredicto")"
+espera 0 "revisor: git grep -F --untracked" bash-permitido.sh revisor "$(comando "git grep -n -F --untracked @ts-ignore frontend/src")"
+espera 0 "tester: git grep --untracked" bash-permitido.sh tester "$(comando "git grep --untracked -n describe frontend/src")"
+espera 2 "revisor: git grep --untracked --no-exclude-standard (vería los ignorados, como .env)" bash-permitido.sh revisor "$(comando "git grep --untracked --no-exclude-standard x")"
+espera 2 "revisor: git grep --untr (abreviatura)" bash-permitido.sh revisor "$(comando "git grep --untr x")"
+texto no "bash-permitido.sh no remite a la herramienta Grep" "$(hook bash-permitido.sh)" "herramienta Grep"
+texto no "revisor.md no remite a la herramienta Grep" "$(agente revisor.md)" "herramienta **Grep**"
+texto no "revisor.md no busca «con Grep»" "$(agente revisor.md)" "busca con Grep"
+texto no "revisor.md no declara Grep ni Glob" "$(agente revisor.md)" "tools: Read, Grep, Glob"
+texto sí "revisor.md explica git grep --untracked" "$(agente revisor.md)" "git grep -n --untracked"
+
+echo "mejora pendiente 2: git ls-files en la ayuda del revisor"
+espera 0 "revisor: git ls-files -co --exclude-standard <carpeta>" bash-permitido.sh revisor "$(comando "git ls-files -co --exclude-standard backend/contextos")"
+texto sí "bash-permitido.sh: la ayuda del revisor nombra git ls-files" "$(hook bash-permitido.sh)" "git ls-files -co --exclude-standard <carpeta>"
+texto sí "revisor.md explica git ls-files" "$(agente revisor.md)" "git ls-files -co --exclude-standard"
+
+echo "mejora pendiente 3: Git anidado en solo-rutas.sh"
+for f in backend/contextos/x/.git/config infra/.git/hooks/pre-commit frontend/src/.git frontend/src/.gitattributes \
+  scripts/.gitmodules .gitattributes .gitmodules; do
+  espera 2 "implementador: $f" solo-rutas.sh implementador "$(archivo "$R/$f")"
+done
+espera 2 "documentador: docs/.gitattributes" solo-rutas.sh documentador "$(archivo "$R/docs/.gitattributes")"
+espera 2 "documentador: docs/.GIT/config (mayúsculas)" solo-rutas.sh documentador "$(archivo "$R/docs/.GIT/config")"
+espera 2 "tester: backend/tests/.gitmodules" solo-rutas.sh tester "$(archivo "$R/backend/tests/.gitmodules")"
+espera 0 "implementador: frontend/src/gitea.ts (no es Git)" solo-rutas.sh implementador "$(archivo "$R/frontend/src/gitea.ts")"
+espera 0 "documentador: docs/git.md (no es Git)" solo-rutas.sh documentador "$(archivo "$R/docs/git.md")"
+
+echo "mejora pendiente 4: guardián (:.env, ~/.aws, ~/.ssh y mayúsculas)"
+for c in "git show HEAD:.env" "git show HEAD~3:.env.local" "cat ~/.aws/credentials" "ls ~/.aws" "cat ~/.ssh/id_ed25519" \
+  "ls ~/.ssh" "cat \$HOME/.aws/config" "cat /Users/x/.ssh/config" "cd ~ && cat .aws/credentials" "cat ~/.AWS/credentials" \
+  "GIT commit -m x" "Git push" "git PUSH" "GH pr merge 1" "AWS s3 ls" "AWS organizations list-roots --profile finanzas" \
+  "cat .ENV" "cp x .CLAUDE/hooks/y" "echo x > .Claude/agents/revisor.md" "Git grep -O x" "git grep -lObash x"; do
+  espera 2 "guardián: $c" guardia-comandos.sh - "$(comando "$c")"
+done
+# Las opciones de Git sí distinguen mayúsculas: -o (ls-files) no es -O (grep, ejecuta un programa).
+for c in "aws s3 ls --profile finanzas" "curl -s https://s3.eu-south-2.amazonaws.com" "cat docs/uso.md" \
+  "git show HEAD:docs/estado.md" "cat frontend/src/entorno.ts" "git status --short" \
+  "git ls-files -o --exclude-standard" "git ls-files -co --exclude-standard docs" "git log --oneline -5" \
+  "git grep -n --untracked Veredicto"; do
+  espera 0 "guardián: $c" guardia-comandos.sh - "$(comando "$c")"
+done
 
 echo
 echo "$((total - fallos))/$total correctas"
