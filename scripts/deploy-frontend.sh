@@ -16,16 +16,17 @@
 #                                  con GITHUB_ACTIONS=true. Cualquier otro valor es un error.
 # Todo se valida antes de llamar a AWS; un valor vacío, a medias o raro sale con código 2.
 #
-# Pasos:
-# 1. Construye la web (tsc + vite build), salvo con WEB_DIST.
-# 2. Sube primero los archivos con hash (assets/) con caché de un año, `immutable`: su nombre
+# Pasos (los mismos números que los mensajes de progreso):
+# 1. Elige el bucket y la distribución: los de WEB_BUCKET y WEB_DISTRIBUCION o los de producción.
+# 2. Construye la web (tsc + vite build), salvo con WEB_DIST.
+# 3. Sube primero los archivos con hash (assets/) con caché de un año, `immutable`: su nombre
 #    cambia cuando cambia su contenido, así que nunca hay que invalidarlos.
-# 3. Los archivos sueltos de la raíz de dist/ (los de frontend/public/, como
+# 4. Los archivos sueltos de la raíz de dist/ (los de frontend/public/, como
 #    ejemplo-importacion.csv) con `no-cache`: su nombre no lleva hash.
-# 4. Después, index.html con `no-cache`: el navegador y CloudFront lo revalidan siempre, y así
+# 5. Después, index.html con `no-cache`: el navegador y CloudFront lo revalidan siempre, y así
 #    apunta enseguida a los assets nuevos. Va después para que nunca apunte a algo que aún no
 #    está subido.
-# 5. Borra los assets viejos que ya no usa ningún index.html, e invalida "/" e "/index.html"
+# 6. Borra los assets viejos que ya no usa ningún index.html, e invalida "/" e "/index.html"
 #    en CloudFront (las 1.000 primeras rutas al mes son gratis).
 set -euo pipefail
 

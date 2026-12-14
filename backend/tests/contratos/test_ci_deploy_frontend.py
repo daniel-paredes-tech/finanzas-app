@@ -6,6 +6,7 @@ que el build falso deje su `dist/` allí y no en el repositorio. Ningún test ll
 """
 
 import os
+import re
 import shutil
 import subprocess
 from fnmatch import fnmatch
@@ -692,3 +693,32 @@ def test_el_modo_local_sube_tambien_los_archivos_sueltos_del_build(tmp_path: Pat
     assert list(subidos) == [SUELTO], f"el build deja {SUELTO} en dist/: {sorted(subidos)}"
     assert valor_de(subidos[SUELTO], "--cache-control") == "no-cache"
     assert secuencia(llamadas, dist) == ETAPAS, f"orden: {secuencia(llamadas, dist)}"
+
+
+# ---------------------------------------------------------------------------
+# 11. La numeración de los pasos de la cabecera coincide con la de los `echo` de progreso
+# ---------------------------------------------------------------------------
+def numeros_de_pasos() -> tuple[list[int], list[int]]:
+    """Números de los pasos de la cabecera (`# N. ...`) y de los `echo "N. ..."` del script.
+
+    El paso 2 tiene dos `echo` (con WEB_DIST y sin él): cuentan como un solo paso.
+    """
+    lineas = (RAIZ / "scripts" / "deploy-frontend.sh").read_text(encoding="utf-8").splitlines()
+    en_cabecera = (re.match(r"^# (\d+)\. ", linea) for linea in lineas)
+    en_progreso = (re.match(r'^\s*echo "(\d+)\. ', linea) for linea in lineas)
+    cabecera = {int(m.group(1)) for m in en_cabecera if m}
+    progreso = {int(m.group(1)) for m in en_progreso if m}
+    return sorted(cabecera), sorted(progreso)
+
+
+def test_la_cabecera_numera_los_pasos_igual_que_los_echo_de_progreso() -> None:
+    cabecera, progreso = numeros_de_pasos()
+
+    assert cabecera, "no encuentro los pasos numerados (`# 1. ...`) de la cabecera"
+    assert progreso, 'no encuentro los `echo "1. ..."` de progreso'
+    assert cabecera == list(range(1, len(cabecera) + 1)), f"cabecera mal numerada: {cabecera}"
+    assert progreso == list(range(1, len(progreso) + 1)), f"echo mal numerados: {progreso}"
+    assert cabecera == progreso, (
+        f"la cabecera tiene {len(cabecera)} pasos y el script {len(progreso)} `echo` de progreso: "
+        f"cabecera {cabecera}, echo {progreso}"
+    )

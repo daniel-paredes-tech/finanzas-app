@@ -272,7 +272,10 @@ for ((i = 0; i < ${#args[@]}; i++)); do
 done
 # Las lecturas devuelven siempre JSON; `--query` se aplica como ruta simple (Clave.Otra[0]).
 leer() { # <documento JSON>
-  if [ -e "$dir/fallo-lectura" ]; then echo "fallo simulado de lectura" >&2; exit 255; fi
+  fallo=0
+  [ -e "$dir/fallo-lectura" ] && fallo=1
+  [ -n "$bucket" ] && [ -e "$dir/fallo-lectura-$bucket" ] && fallo=1
+  if [ "$fallo" = 1 ]; then echo "fallo simulado de lectura" >&2; exit 255; fi
   if [ -n "$consulta" ]; then jq ".$consulta" <<<"$1"; else echo "$1"; fi
 }
 case "$*" in
@@ -282,7 +285,68 @@ case "$*" in
 esac
 """
 
+SLEEP_FALSO = r"""#!/usr/bin/env bash
+echo "$*" >>"${FAKE_AWS_DIR:?}/esperas.log"
+"""
+
+# `aws` con consistencia eventual: tras un put-bucket-cors, get-bucket-cors devuelve la
+# configuración ANTERIOR tantas veces como diga el archivo `obsoleta-<bucket>` y después la nueva.
+_LECTURA_NORMAL = '  *get-bucket-cors*) leer "$(cat "$dir/bucket-real-$bucket.json")" ;;\n'
+_LECTURA_EVENTUAL = r"""  *put-bucket-cors*) cp "$dir/copia-$n" "$dir/put-$bucket.json"; echo ok ;;
+  *get-bucket-cors*)
+    origen="$dir/bucket-real-$bucket.json"
+    restantes="$(cat "$dir/obsoleta-$bucket" 2>/dev/null || echo 0)"
+    if [ -e "$dir/put-$bucket.json" ]; then
+      if [ "$restantes" -gt 0 ]; then
+        echo $((restantes - 1)) >"$dir/obsoleta-$bucket"
+      else
+        origen="$dir/put-$bucket.json"
+      fi
+    fi
+    leer "$(cat "$origen")" ;;
+"""
+assert _LECTURA_NORMAL in AWS_FALSO
+AWS_CONSISTENCIA = AWS_FALSO.replace(_LECTURA_NORMAL, _LECTURA_EVENTUAL)
+
+# `jq` que falla con un código dado en la N-ésima llamada con `-e` (la comparación con infra/)
+# y en lo demás delega en el jq real.
+JQ_FALSO = r"""#!/usr/bin/env bash
+dir="${FAKE_AWS_DIR:?}"
+for arg in "$@"; do
+  case "$arg" in
+    -e | -ne | -en | --exit-status)
+      n="$(cat "$dir/jq-e" 2>/dev/null || echo 0)"
+      n=$((n + 1))
+      echo "$n" >"$dir/jq-e"
+      if [ "$n" = "${FAKE_JQ_EN:?}" ]; then exit "${FAKE_JQ_CODIGO:?}"; fi
+      break ;;
+  esac
+done
+exec "${JQ_REAL:?}" "$@"
+"""
+
 ESCRITURAS = ("update-api", "put-bucket-cors", "delete-bucket-cors")
+
+
+def con_consistencia_eventual(entorno: dict[str, str], registro: Path, obsoletas: int) -> None:
+    """Cada bucket devuelve `obsoletas` veces la configuración anterior tras escribirse."""
+    aws = Path(entorno["PATH"].split(os.pathsep)[0]) / "aws"
+    aws.write_text(AWS_CONSISTENCIA, encoding="utf-8")
+    for bucket in BUCKETS:
+        (registro / f"obsoleta-{bucket}").write_text(str(obsoletas), encoding="utf-8")
+
+
+def con_jq_que_falla(entorno: dict[str, str], codigo: int, en_la_comparacion: int) -> None:
+    """La comparación número N (1 = API, 2 y 3 = buckets) sale de jq con ese código."""
+    jq_real = shutil.which("jq")
+    if jq_real is None:
+        pytest.skip("hace falta jq para ejecutar el script")
+    jq = Path(entorno["PATH"].split(os.pathsep)[0]) / "jq"
+    jq.write_text(JQ_FALSO, encoding="utf-8")
+    jq.chmod(0o755)
+    entorno["JQ_REAL"] = jq_real
+    entorno["FAKE_JQ_CODIGO"] = str(codigo)
+    entorno["FAKE_JQ_EN"] = str(en_la_comparacion)
 
 
 def con_origenes_api(documento: dict[str, Any], origenes: list[str]) -> dict[str, Any]:
@@ -304,11 +368,14 @@ def preparar_entorno(
     api_real: dict[str, Any] | None = None,
     buckets_reales: dict[str, dict[str, Any]] | None = None,
     fallo_de_lectura: bool = False,
+    fallo_de_lectura_del_bucket: str | None = None,
 ) -> tuple[dict[str, str], Path]:
     """Un `aws` falso cuyo estado real es el de infra/ del repo con esos orígenes.
 
     Por defecto el estado real solo tiene la web de producción (lo que había antes de staging).
     `api_real` y `buckets_reales` (por carpeta) sustituyen el estado entero de esa pieza.
+    `fallo_de_lectura_del_bucket` hace fallar solo la lectura de ese bucket (por su nombre).
+    Un `sleep` falso registra las esperas y vuelve al instante: ningún test espera de verdad.
     """
     infra = (repo or RAIZ) / "infra"
     reales = [PRODUCCION] if origenes is None else origenes
@@ -317,6 +384,9 @@ def preparar_entorno(
     aws = bin_falso / "aws"
     aws.write_text(AWS_FALSO, encoding="utf-8")
     aws.chmod(0o755)
+    espera = bin_falso / "sleep"
+    espera.write_text(SLEEP_FALSO, encoding="utf-8")
+    espera.chmod(0o755)
     registro = tmp_path / "registro"
     registro.mkdir()
     api = api_real or con_origenes_api(leer_json(infra / "apigateway" / "cors.json"), reales)
@@ -330,6 +400,9 @@ def preparar_entorno(
         )
     if fallo_de_lectura:
         (registro / "fallo-lectura").write_text("1", encoding="utf-8")
+    if fallo_de_lectura_del_bucket:
+        marca = registro / f"fallo-lectura-{fallo_de_lectura_del_bucket}"
+        marca.write_text("1", encoding="utf-8")
     entorno = {
         "PATH": f"{bin_falso}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(tmp_path),
@@ -666,3 +739,170 @@ def test_el_orden_de_las_listas_reales_no_cuenta_como_diferencia(tmp_path: Path)
 
     assert resultado.returncode == 0, resultado.stderr
     assert "api" in configuracion_enviada(registro)
+
+
+# ---------------------------------------------------------------------------
+# Un bucket que no se puede leer: no se escribe en ningún sitio (ni API ni buckets)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("accion", ACCIONES)
+@pytest.mark.parametrize("bucket", sorted(BUCKETS))
+def test_si_falla_la_lectura_de_un_bucket_aborta_sin_escribir_en_ningun_sitio(
+    tmp_path: Path, accion: str, bucket: str
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, fallo_de_lectura_del_bucket=bucket)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode != 0, "sin poder leer un bucket no debe escribir"
+    assert bucket in resultado.stderr, f"debe decir qué bucket falla: {resultado.stderr}"
+    assert escrituras(registro) == [], "no debe escribir ni en la API ni en ningún bucket"
+    assert any("get-api" in a for a in llamadas(registro)), "la API sí se lee antes de decidir"
+
+
+# ---------------------------------------------------------------------------
+# Relectura tras put-bucket-cors: informativa, con reintentos por consistencia eventual
+# ---------------------------------------------------------------------------
+def relecturas_tras_escribir(registro: Path, bucket: str) -> int:
+    """Lecturas de ese bucket (get-bucket-cors) posteriores a su put-bucket-cors."""
+    escrito = False
+    cuantas = 0
+    for argumentos in llamadas(registro):
+        if "--bucket" not in argumentos or argumentos[argumentos.index("--bucket") + 1] != bucket:
+            continue
+        if "put-bucket-cors" in argumentos:
+            escrito = True
+        elif escrito and "get-bucket-cors" in argumentos:
+            cuantas += 1
+    return cuantas
+
+
+def esperas(registro: Path) -> list[str]:
+    ruta = registro / "esperas.log"
+    return ruta.read_text(encoding="utf-8").splitlines() if ruta.exists() else []
+
+
+def marca_de_lo_nuevo(accion: str) -> str:
+    """Origen que solo aparece en la relectura si ya se ve lo recién escrito."""
+    return LOCAL if accion == "activar" else STAGING_DE_PRUEBA
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+def test_la_relectura_reintenta_hasta_ver_los_origenes_nuevos(tmp_path: Path, accion: str) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo)
+    con_consistencia_eventual(entorno, registro, obsoletas=2)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode == 0, resultado.stderr
+    for bucket in BUCKETS:
+        assert relecturas_tras_escribir(registro, bucket) == 3, (
+            f"{bucket}: 2 lecturas con la configuración anterior y una buena = 3 intentos"
+        )
+    assert resultado.stdout.count(marca_de_lo_nuevo(accion)) >= len(BUCKETS), (
+        "la salida debe mostrar, por cada bucket, los orígenes nuevos ya leídos"
+    )
+    assert len(esperas(registro)) >= 2 * len(BUCKETS), "debe esperar (sleep) entre intentos"
+    assert resultado.stderr.strip() == "", "si al final coinciden no hay nada que avisar"
+    assert len(escrituras(registro)) == 3, "reintentar es solo leer: una escritura por pieza"
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+def test_si_la_relectura_coincide_a_la_primera_no_espera_ni_repite(
+    tmp_path: Path, accion: str
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo)
+    con_consistencia_eventual(entorno, registro, obsoletas=0)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode == 0, resultado.stderr
+    for bucket in BUCKETS:
+        assert relecturas_tras_escribir(registro, bucket) == 1
+    assert esperas(registro) == []
+    assert resultado.stderr.strip() == ""
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+def test_si_la_relectura_nunca_coincide_avisa_sin_fallar_y_con_intentos_acotados(
+    tmp_path: Path, accion: str
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo)
+    con_consistencia_eventual(entorno, registro, obsoletas=1000)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    # La relectura es informativa: la escritura ya se hizo bien, el script no falla por ella.
+    assert resultado.returncode == 0, resultado.stderr
+    assert len(escrituras(registro)) == 3, "las tres escrituras se han hecho"
+    for bucket in BUCKETS:
+        intentos = relecturas_tras_escribir(registro, bucket)
+        assert 3 <= intentos <= 10, f"{bucket}: unos pocos intentos (3 a 10), no {intentos}"
+        assert bucket in resultado.stderr, f"debe avisar en stderr de {bucket}: {resultado.stderr}"
+    assert esperas(registro), "los reintentos esperan entre intentos"
+
+
+# ---------------------------------------------------------------------------
+# Un error de jq no es "difiere de infra/"
+# ---------------------------------------------------------------------------
+NO_SE_PUDO_COMPARAR = re.compile(r"no (he podido|se pudo|pude) comparar", re.IGNORECASE)
+COMPARACIONES = {1: "la API", 2: "importaciones", 3: "tickets"}
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+@pytest.mark.parametrize("codigo", [2, 3, 5])
+@pytest.mark.parametrize("comparacion", sorted(COMPARACIONES))
+def test_un_error_de_jq_se_dice_como_error_y_no_como_diferencia(
+    tmp_path: Path, accion: str, codigo: int, comparacion: int
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, origenes=[PRODUCCION, STAGING_DE_PRUEBA])
+    con_jq_que_falla(entorno, codigo, comparacion)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode != 0, "con un error de jq no debe seguir"
+    assert escrituras(registro) == [], "con un error de jq no debe escribir nada"
+    mensaje = resultado.stderr
+    assert NO_SE_PUDO_COMPARAR.search(mensaje), f"debe decir que no pudo comparar: {mensaje}"
+    assert "jq" in mensaje.lower(), f"debe nombrar el error de jq: {mensaje}"
+    assert "difiere" not in mensaje.lower(), f"un error no es una diferencia: {mensaje}"
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+@pytest.mark.parametrize("comparacion", sorted(COMPARACIONES))
+def test_jq_con_codigo_1_si_es_una_diferencia_y_lo_dice(
+    tmp_path: Path, accion: str, comparacion: int
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, origenes=[PRODUCCION, STAGING_DE_PRUEBA])
+    con_jq_que_falla(entorno, 1, comparacion)
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert (registro / "jq-e").exists(), "la comparación debe hacerse con jq -e"
+    assert resultado.returncode != 0
+    assert escrituras(registro) == []
+    assert "difiere" in resultado.stderr.lower(), resultado.stderr
+    assert not NO_SE_PUDO_COMPARAR.search(resultado.stderr), resultado.stderr
+
+
+@pytest.mark.parametrize("accion", ACCIONES)
+@pytest.mark.parametrize("pieza", ["apigateway", "s3/importaciones", "s3/tickets"])
+def test_un_json_de_infra_roto_es_un_error_de_comparacion_no_una_diferencia(
+    tmp_path: Path, accion: str, pieza: str
+) -> None:
+    repo = repositorio_con_staging_de_prueba(tmp_path)
+    entorno, registro = preparar_entorno(tmp_path, repo, origenes=[PRODUCCION, STAGING_DE_PRUEBA])
+    # Se rompe después de preparar el `aws` falso, que necesita el JSON válido para construirse.
+    (repo / "infra" / pieza / "cors.json").write_text("{ esto no es json", encoding="utf-8")
+
+    resultado = ejecutar(repo, entorno, accion)
+
+    assert resultado.returncode != 0
+    assert escrituras(registro) == [], "con un JSON roto no debe escribir nada"
+    assert NO_SE_PUDO_COMPARAR.search(resultado.stderr), resultado.stderr
+    assert "difiere" not in resultado.stderr.lower(), resultado.stderr
