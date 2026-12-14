@@ -94,15 +94,25 @@ aws s3api get-bucket-cors --bucket finanzas-importaciones-48109cfd --profile fin
 # cd-staging falló en desplegar: CloudTrail mostró AccessDenied en AssumeRoleWithWebIdentity porque
 # GitHub envía el sub con los ID inmutables de la cuenta y del repositorio:
 #   repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/heads/main
-aws cloudtrail lookup-events --region eu-south-2 --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity --start-time 2026-12-14T20:40:00Z --profile finanzas
+aws cloudtrail lookup-events --region eu-south-2 --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity --start-time 2026-12-14T20:40:00Z --max-results 20 --query 'Events[].[EventTime,EventName,Username]' --output text --profile finanzas
 # Confianza de los dos roles con el sub nuevo (solo cambia esa condición; aud y permisos, igual).
 aws iam update-assume-role-policy --role-name finanzas-github-staging --policy-document file://infra/politicas/finanzas-github-staging/confianza.json --profile finanzas
 aws iam update-assume-role-policy --role-name finanzas-github-produccion --policy-document file://infra/politicas/finanzas-github-produccion/confianza.json --profile finanzas
 # Segundo fallo: la variable WEB_BUCKET_STAGING terminaba en un salto de línea y deploy-frontend.sh
 # la rechazó (código 2) antes de llamar a AWS. Corregida en GitHub, el reintento desplegó staging:
 # AssumeRoleWithWebIdentity y CreateInvalidation con finanzas-github-staging (invalidación IAL4I77BH4Y333TJIOGYJO4MF9).
-aws cloudtrail lookup-events --region us-east-1 --lookup-attributes AttributeKey=EventName,AttributeValue=CreateInvalidation --start-time 2026-12-14T21:40:00Z --profile finanzas
+aws cloudtrail lookup-events --region us-east-1 --lookup-attributes AttributeKey=EventName,AttributeValue=CreateInvalidation --start-time 2026-12-14T21:40:00Z --max-results 20 --query 'Events[].[EventTime,EventName,Username]' --output text --profile finanzas
 aws s3api list-objects-v2 --bucket finanzas-web-staging-5edb5483 --query 'Contents[].[Key,LastModified]' --output text --profile finanzas
 # Relectura: la confianza real de los dos roles queda igual que infra/ (comparada con jq -S y diff).
 aws iam get-role --role-name finanzas-github-staging --query Role.AssumeRolePolicyDocument --output json --profile finanzas
 aws iam get-role --role-name finanzas-github-produccion --query Role.AssumeRolePolicyDocument --output json --profile finanzas
+
+# Barreras de OIDC: rama temporal prueba/oidc (no fusionada) con un workflow que intenta asumir los dos
+# roles sin comprobar la ref. CloudTrail, 22:13:36 UTC: dos AccessDenied con el sub
+# repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:refs/heads/prueba/oidc.
+aws cloudtrail lookup-events --region eu-south-2 --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity --start-time 2026-12-14T22:10:00Z --max-results 20 --query 'Events[].[EventTime,EventName,Username]' --output text --profile finanzas
+
+# v1.0.0 (etiqueta del usuario sobre b18a1fb): cd-produccion asumió finanzas-github-produccion con
+# ...:ref:refs/tags/v1.0.0 (22:23:23 UTC) e invalidó E11JG4XWC1ZG0Q (I9QZ8RYLE0OV61ENGKBAIIWXL2).
+aws s3api list-objects-v2 --bucket finanzas-web-79d2d087 --query 'Contents[].[Key,LastModified]' --output text --profile finanzas
+curl -s -o /dev/null -w '%{http_code}\n' https://d2p2v3xreq3qqe.cloudfront.net/ejemplo-importacion.csv

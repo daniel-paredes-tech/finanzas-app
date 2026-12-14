@@ -6,7 +6,7 @@
 - **Modifica:**
   - ADR 0014, punto 7: el despliegue ya no lo hace solo la identidad humana, también un rol por entorno desde GitHub.
   - ADR 0010, consecuencia "un CI en Linux necesitaría su propio bloqueo": resuelta con `pylock.linux.toml`.
-- **Corrección (14/12/2026, parte B de la prueba):** GitHub envía el `sub` con los ID inmutables de la cuenta y del repositorio (`repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:...`), no solo con los nombres. Con el formato sin ID, STS devolvía `AccessDenied` (visto en CloudTrail) y se cambió la confianza de los dos roles. Es más seguro: si el repositorio se borrara y alguien creara otro con el mismo nombre, sus ID no encajarían. Los ID no son secretos. Con staging ya se ha visto funcionar; con producción se comprobará al publicar `v1.0.0`.
+- **Corrección (14/12/2026, parte B de la prueba):** GitHub envía el `sub` con los ID inmutables de la cuenta y del repositorio (`repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:...`), no solo con los nombres. Con el formato sin ID, STS devolvía `AccessDenied` (visto en CloudTrail) y se cambió la confianza de los dos roles. Es más seguro: si el repositorio se borrara y alguien creara otro con el mismo nombre, sus ID no encajarían. Los ID no son secretos. Comprobado el 14/12/2026 en los dos roles: staging al fusionar el PR #17 y producción con `v1.0.0` (CloudTrail, `ref:refs/tags/v1.0.0`).
 
 ## Contexto
 Hasta ahora, los tests se ejecutan solo en el equipo del usuario, y la web la despliega a mano `scripts/deploy-frontend.sh` con `finanzas-admin`. La versión 2 cambia la interfaz de una app con datos y personas reales, así que hace falta:

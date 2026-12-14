@@ -506,3 +506,6 @@ Se aplican en esta ronda:
 ## 13. Correcciones de la parte B (14/12/2026)
 1. **Formato del `sub`.** GitHub incluye los ID inmutables de la cuenta y del repositorio: `repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:...`. La confianza de los dos roles, sus JSON de `infra/` y los tests pasan a ese formato, y un test rechaza el formato sin ID (ADR 0032, "Corrección").
 2. **Variables con salto de línea.** `WEB_BUCKET_STAGING` se guardó en GitHub con un salto de línea final y `deploy-frontend.sh` la rechazó antes de llamar a AWS. Al crear o editar una variable, escribir el valor sin pulsar Enter.
+3. **Pasos de la parte B no ejecutados, aceptados por el usuario (14/12/2026).** Lanzar workflows a mano es del usuario y prefirió no hacerlo:
+   - Paso 3 (`cd-produccion` desde `main`): lo cubren el paso que exige `refs/tags/vN.N.N` y la confianza `StringLike ...:ref:refs/tags/v*`, que excluye cualquier rama por construcción (`prueba/oidc` recibió `AccessDenied` en los dos roles).
+   - Pasos 5 y 6 (repetir `v1.0.0` y ensayar la vuelta atrás con *Run workflow*): la idempotencia se vio en staging, desplegado tres veces con el mismo build. La vuelta atrás desde una etiqueta **no se ha ejecutado todavía**: queda como primera prueba de la mejora 03 (`v2.0.0` → `v1.0.0`).

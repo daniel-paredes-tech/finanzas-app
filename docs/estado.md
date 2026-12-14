@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 - **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Mejora 01 de la versión 2, cinco agentes (PR #16). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
-- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerrada: **01, agentes** (PR #16 fusionado, 14/12/2026). En curso: **02, CI/CD y staging** (rama `mejoras/02-cicd`, desde el 14/12/2026), empezando por arreglar que los subagentes no reciben las herramientas Grep ni Glob (mejora pendiente 1 del ADR 0031). Después, 03, interfaz v2. Ver "Versión 2".
+- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerradas: **01, agentes** (PR #16 fusionado, 14/12/2026) y **02, CI/CD y staging** (cerrada el 14/12/2026: PR #17 y #18 fusionados, `v1.0.0` publicada en producción desde GitHub el 14/12/2026 y PR de cierre desde `mejoras/02-cierre`). Siguiente: **03, interfaz v2** (sin empezar; se empieza con `/empezar-etapa`). Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
 - **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
@@ -199,8 +199,8 @@ Orden: 01 agentes → 02 CI/CD (primera salida `v1.0.0`, la interfaz actual, com
 - [x] **7** Commits y PR #16, fusionado por el usuario (14/12/2026). Commits `58fa6f3` y `d95cece`.
 - **Aprendido:** una lista negra de opciones siempre deja variantes (Git acepta abreviaturas y opciones agrupadas), la solución es una lista blanca. Los hooks de entrega van en PreToolUse de `SubagentHandback`, no en Stop. Las barreras se prueban sin Claude (script) y en vivo. Y se cierra con `/cerrar-etapa`, no a mano.
 
-### Mejora 02: CI/CD y staging (en curso, plan aprobado el 14/12/2026)
-Rama `mejoras/02-cicd`. CI de todo en GitHub Actions; CD solo de la web: staging al fusionar en `main`, producción con una etiqueta `vX.Y.Z` (primera, `v1.0.0`). Credenciales por OIDC, sin claves en GitHub.
+### Mejora 02: CI/CD y staging (cerrada el 14/12/2026, PR #17 y #18 fusionados)
+Ramas `mejoras/02-cicd`, `mejoras/02-cicd-oidc` y `mejoras/02-cierre`. CI de todo en GitHub Actions; CD solo de la web: staging al fusionar en `main`, producción con una etiqueta `vX.Y.Z` (primera, `v1.0.0`). Credenciales por OIDC, sin claves en GitHub.
 - [x] **0** Harness: mejoras pendientes 1 a 4 del ADR 0031 (14/12/2026). Las movió el usuario.
   - Grep y Glob **no llegan a quien tiene Bash**: ni al hilo principal ni a `revisor`, `tester` e `implementador`. El `arquitecto` (sin Bash) sí los usó en el paso 1 (26 y 4 llamadas, sin errores). Por eso los agentes con Bash buscan con `git grep -n --untracked` y listan con `git ls-files -co --exclude-standard`. Corregido el 14/12/2026: antes se creyó que no existían.
   - `solo-rutas.sh` bloquea Git anidado (`.git`, `.gitattributes`, `.gitmodules`).
@@ -222,14 +222,30 @@ Rama `mejoras/02-cicd`. CI de todo en GitHub Actions; CD solo de la web: staging
 - [x] **6** `revisor` (14/12/2026): primera pasada `SIN BLOQUEANTES` con 11 mejoras; aplicadas las 9 aprobadas (plan, sección 12) y las 2 de documentación. Segunda pasada sobre esa ronda: `SIN BLOQUEANTES`. `make contratos` 820/823 (en rojo solo los 3 de `pylock.linux.toml`). CORS real comprobado: igual a `infra/` salvo los orígenes. **Mejoras menores pendientes:** en `cors-desarrollo.sh`, distinguir un error de `jq` (o un jq sin `walk`) de "difiere de infra/"; un test de fallo de lectura de un bucket (hoy solo falla la de la API); alinear la numeración de pasos de la cabecera de `deploy-frontend.sh` con sus `echo`.
 - [x] **7** `documentador` (14/12/2026): estado, `uso.md` (publicar y volver atrás, staging y CI), CHANGELOG y borrador del PR.
 - [x] **8** Commits y PR #17, fusionado por el usuario el 14/12/2026 (commit de fusión `cb73840`).
-- [ ] **9** E2E parte B, tras fusionar:
+- [x] **9** E2E parte B, tras fusionar (14/12/2026):
   - [x] **Staging desde GitHub** (14/12/2026). Dos fallos antes del verde:
     - `AccessDenied` en `AssumeRoleWithWebIdentity` (CloudTrail): GitHub envía el `sub` con los ID de la cuenta y del repositorio (`repo:daniel-paredes-tech@257599433/finanzas-app@1478602538:ref:...`). Confianza de los dos roles corregida en AWS (con confirmación) y en el repositorio (rama `mejoras/02-cicd-oidc`: tests, `infra/`, ADR 0032, plan y registro).
     - La variable `WEB_BUCKET_STAGING` tenía un salto de línea final y `deploy-frontend.sh` la rechazó sin llamar a AWS. Corregida en GitHub.
     - Después: rol asumido y `CreateInvalidation` (`IAL4I77BH4Y333TJIOGYJO4MF9`) con `finanzas-github-staging`, y staging sirve el mismo asset que el despliegue local (build determinista).
-  - [ ] Barreras OIDC con la rama temporal `prueba/oidc`.
-  - [ ] `cd-produccion` a mano desde `main` falla en el paso de la ref.
-  - [ ] Etiqueta `v1.0.0`, producción desde GitHub, despliegue repetido y vuelta atrás.
+  - [x] **Segundo despliegue de staging** al fusionar el PR #18 (`b18a1fb`), sin intervención: rol asumido a las 22:09:32 UTC e invalidación `IUEKDGJ9SD4Q75P800QGLNUFT`.
+  - [x] **Barreras OIDC:** rama temporal `prueba/oidc` con un workflow que pide los dos roles sin comprobar la ref; CloudTrail, 22:13:36 UTC: dos `AccessDenied` con el `sub` `...:ref:refs/heads/prueba/oidc`. Rama borrada en local y en GitHub.
+  - [ ] **`cd-produccion` a mano desde `main`:** **no ejecutado, aceptado por el usuario** (plan, sección 13, punto 3; lanzar workflows a mano es del usuario y no aporta más). Lo cubren el paso que exige `refs/tags/vN.N.N` y la confianza de IAM, que `prueba/oidc` ya demostró.
+  - [x] **`v1.0.0`** sobre `b18a1fb`: `cd-produccion` en verde; rol `finanzas-github-produccion` asumido a las 22:23:23 UTC con `...:ref:refs/tags/v1.0.0` (el `sub` con ID también funciona en producción); invalidación `I9QZ8RYLE0OV61ENGKBAIIWXL2`; producción sirve el mismo asset que staging (`index-TmK6WfrG.js`), cabeceras idénticas y `ejemplo-importacion.csv` ya da 200.
+  - [ ] **Repetir `v1.0.0` y vuelta atrás con Run workflow:** **no ejecutados, aceptados por el usuario** (plan, sección 13, punto 3). La idempotencia se vio en staging (desplegado tres veces con el mismo build); con una sola versión no hay adónde volver. La vuelta atrás real se ensaya en la mejora 03 (`v2.0.0` → `v1.0.0`).
+- [x] **10** Cierre (14/12/2026): `make lint test contratos` en verde (1482 unitarios, 807 integración, 277 Vitest, 831 contratos); registro completo (12 filas v2-02; etiquetas en bucket, distribución, proveedor OIDC y roles; OAC y políticas no admiten etiquetas); sin secretos; ADR 0032 y 0033; revisor final SIN BLOQUEANTES.
+- **Aprendido:**
+  - OIDC sin claves: la barrera real es la confianza de IAM (el `sub`), no los workflows.
+  - El `sub` de GitHub lleva los ID inmutables de la cuenta y del repositorio. Solo lo destapó la prueba real, y CloudTrail fue la herramienta clave.
+  - Validar las entradas al principio del script hizo evidente el salto de línea de una variable, antes de llamar a AWS.
+  - Build determinista: el mismo asset en staging y en producción.
+
+### Pendiente para la mejora 03
+- Ensayar la vuelta atrás real `v2.0.0` → `v1.0.0` con Run workflow desde la etiqueta.
+- `cors-desarrollo.sh`: reintentar la relectura de `get-bucket-cors` tras `put-bucket-cors`.
+- Mejoras menores de la segunda pasada del revisor (mejora 02, paso 6):
+  - En `cors-desarrollo.sh`, distinguir un error de `jq` (o un jq sin `walk`) de "difiere de infra/".
+  - Un test de fallo de lectura de un bucket (hoy solo falla la de la API).
+  - Alinear la numeración de pasos de la cabecera de `deploy-frontend.sh` con sus `echo`.
 
 ## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).
