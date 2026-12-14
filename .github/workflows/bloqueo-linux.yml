@@ -4,6 +4,8 @@
 # fija las mismas versiones que pylock.toml.
 # El push resuelve el arranque: workflow_dispatch solo se puede lanzar cuando el workflow ya
 # está en main.
+# Si tras un push no aparece en Actions, el filtro paths no lo disparó (pasó al publicar la rama
+# mejoras/02-cicd): basta con tocar este archivo y volver a hacer push.
 name: bloqueo-linux
 
 on:
