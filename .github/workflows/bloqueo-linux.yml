@@ -1,0 +1,40 @@
+# Genera backend/pylock.linux.toml, el bloqueo para el CI en Linux (ADR 0032, D2-A).
+# pylock.toml solo tiene ruedas de macOS arm64. Este workflow deja el bloqueo de Linux como
+# artefacto; el usuario lo descarga, lo revisa y lo commitea. Un test de contratos comprueba que
+# fija las mismas versiones que pylock.toml.
+# El push resuelve el arranque: workflow_dispatch solo se puede lanzar cuando el workflow ya
+# está en main.
+name: bloqueo-linux
+
+on:
+  workflow_dispatch:
+  push:
+    # Cualquier rama; al listar branches, las etiquetas no lo disparan.
+    branches: ['**']
+    paths:
+      - backend/pyproject.toml
+      - backend/requirements-pip.txt
+      - .github/workflows/bloqueo-linux.yml
+
+permissions: {}
+
+jobs:
+  bloquear:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+      - run: make bloquear BLOQUEO=pylock.linux.toml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pylock-linux
+          path: backend/pylock.linux.toml
+          retention-days: 7
+          if-no-files-found: error

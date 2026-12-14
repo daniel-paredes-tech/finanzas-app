@@ -1,0 +1,58 @@
+# CI de todo (ADR 0032): make lint, test y contratos en cada push a una rama y en cada PR hacia
+# main. Los dos CD lo reutilizan (workflow_call) antes de desplegar. Sin credenciales de AWS:
+# ningún job pide id-token, y los tests apuntan la configuración de AWS a /dev/null (ADR 0031).
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  # Sin main (eso lo cubre cd-staging, que llama a este workflow) y, al no listar tags, sin
+  # etiquetas (eso lo cubre cd-produccion).
+  push:
+    branches-ignore: [main]
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+          cache: pip
+          cache-dependency-path: backend/pylock.linux.toml
+      # pylock.toml solo tiene ruedas de macOS: en Linux se instala el bloqueo de bloqueo-linux.yml.
+      - run: make instalar-backend BLOQUEO=pylock.linux.toml
+      - run: make lint-backend
+      - run: make test-backend
+      - run: make contratos
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make instalar-frontend
+      - run: make lint-frontend
+      - run: make test-frontend

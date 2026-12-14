@@ -1,0 +1,94 @@
+# CD de la web a staging al fusionar en main (ADR 0032 y 0033).
+# ci (reutilizado) -> construir (sin AWS) -> desplegar (OIDC, rol finanzas-github-staging).
+# El rol solo confía en el sub `ref:refs/heads/main`: lanzado a mano desde otra rama, IAM lo
+# rechaza. Por eso ningún job declara `environment` (cambiaría el sub).
+name: cd-staging
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.claude/**'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # El build ejecuta código de terceros (Vite y sus plugins): va en otra máquina, sin id-token,
+  # para que nunca conviva con las credenciales de AWS.
+  construir:
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          # Sin caché fuera del CI: una caché envenenada no debe llegar a lo que se publica.
+          package-manager-cache: false
+      - run: npm ci --no-fund
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_COGNITO_USER_POOL_ID: ${{ vars.VITE_COGNITO_USER_POOL_ID }}
+          VITE_COGNITO_CLIENTE_ID: ${{ vars.VITE_COGNITO_CLIENTE_ID }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: frontend/dist
+          retention-days: 1
+          if-no-files-found: error
+
+  desplegar:
+    needs: construir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: despliegue-web-staging
+      cancel-in-progress: false
+    steps:
+      # Evita errores, no ataques: quien cambia el workflow puede quitarlo. La barrera es IAM.
+      - name: Comprobar que es main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "Staging solo se despliega desde refs/heads/main (es $GITHUB_REF)." >&2
+            exit 1
+          fi
+      # Solo para tener el script de despliegue; aquí no se construye nada.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: web-dist
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_ARN_STAGING }}
+          aws-region: eu-south-2
+          role-session-name: github-${{ github.run_id }}
+          role-duration-seconds: 900
+      - name: Subir la web e invalidar CloudFront
+        run: bash scripts/deploy-frontend.sh
+        env:
+          WEB_BUCKET: ${{ vars.WEB_BUCKET_STAGING }}
+          WEB_DISTRIBUCION: ${{ vars.WEB_DISTRIBUCION_STAGING }}
+          WEB_DIST: web-dist
+          AWS_PERFIL: ""
