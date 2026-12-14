@@ -1,0 +1,43 @@
+{
+  "DistributionConfig": {
+    "CallerReference": "finanzas-web-staging-v2-02",
+    "Comment": "Web de staging de finanzas-app, mejora 02, ADR 0033",
+    "Enabled": true,
+    "DefaultRootObject": "index.html",
+    "PriceClass": "PriceClass_100",
+    "HttpVersion": "http2and3",
+    "IsIPV6Enabled": true,
+    "Origins": {
+      "Quantity": 1,
+      "Items": [
+        {
+          "Id": "finanzas-web-staging-s3",
+          "DomainName": "finanzas-web-staging-5edb5483.s3.eu-south-2.amazonaws.com",
+          "OriginAccessControlId": "E1ZZNW3XYACT6Y",
+          "S3OriginConfig": { "OriginAccessIdentity": "" }
+        }
+      ]
+    },
+    "DefaultCacheBehavior": {
+      "TargetOriginId": "finanzas-web-staging-s3",
+      "ViewerProtocolPolicy": "redirect-to-https",
+      "AllowedMethods": {
+        "Quantity": 2,
+        "Items": ["GET", "HEAD"],
+        "CachedMethods": { "Quantity": 2, "Items": ["GET", "HEAD"] }
+      },
+      "Compress": true,
+      "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+      "ResponseHeadersPolicyId": "71f2626b-236c-4ed1-8e63-ecca3f37871b"
+    },
+    "Logging": { "Enabled": false, "IncludeCookies": false, "Bucket": "", "Prefix": "" }
+  },
+  "Tags": {
+    "Items": [
+      { "Key": "Proyecto", "Value": "finanzas-app" },
+      { "Key": "Etapa", "Value": "v2-02" },
+      { "Key": "Contexto", "Value": "web" },
+      { "Key": "GestionadoPor", "Value": "cli" }
+    ]
+  }
+}

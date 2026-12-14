@@ -3,11 +3,16 @@
 # dos buckets que reciben subidas desde el navegador (mantenimiento 02, C3).
 #
 #   scripts/cors-desarrollo.sh activar      antes de trabajar con `npm run dev`
-#   scripts/cors-desarrollo.sh desactivar   al terminar (estado normal: solo la web real)
+#   scripts/cors-desarrollo.sh desactivar   al terminar (estado normal: las webs de infra/)
 #
 # Por qué: con la app en uso, cualquier página servida en localhost:5173 del ordenador de una
 # persona podría llamar a la API con su token si lo tuviera (riesgo aceptado en el ADR 0014
-# mientras se desarrollaba). Los JSON de infra/s3/*/cors.json son el estado normal, sin localhost.
+# mientras se desarrollaba).
+#
+# El estado normal vive en el repositorio (ADR 0033): infra/apigateway/cors.json y
+# infra/s3/*/cors.json, con la web de producción y la de staging. El script envía esos archivos
+# completos (más localhost al activar): así desactivar nunca borra un origen que no conoce, y
+# update-api y put-bucket-cors, que sustituyen toda la configuración, no pierden nada.
 set -euo pipefail
 
 accion="${1:-}"
@@ -17,29 +22,30 @@ case "$accion" in
 esac
 
 API_ID="z95mnpns7e"
-WEB="https://d2p2v3xreq3qqe.cloudfront.net"
 LOCAL="http://localhost:5173"
 BUCKETS=(finanzas-importaciones-48109cfd:importaciones finanzas-tickets-340cec2e:tickets)
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+# Filtro de jq que deja los orígenes de infra/ y, al activar, añade localhost al final.
 if [ "$accion" = activar ]; then
-  origenes="[\"$WEB\",\"$LOCAL\"]"
+  con_local='(. - [$l]) + [$l]'
 else
-  origenes="[\"$WEB\"]"
+  con_local='.'
 fi
 
-# API: se cambian solo los orígenes; el resto del CORS se conserva tal cual.
-aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query CorsConfiguration --output json \
-  | jq --argjson o "$origenes" '{ApiId: "'"$API_ID"'", CorsConfiguration: (. + {AllowOrigins: $o})}' >"$tmp/api.json"
+# API: la configuración completa de infra/apigateway/cors.json.
+jq --arg id "$API_ID" --arg l "$LOCAL" \
+  "{ApiId: \$id, CorsConfiguration: (.AllowOrigins |= ($con_local))}" \
+  "$raiz/infra/apigateway/cors.json" >"$tmp/api.json"
 aws apigatewayv2 update-api --cli-input-json "file://$tmp/api.json" --profile finanzas --query CorsConfiguration.AllowOrigins --output text
 
-# Buckets: la regla del repositorio, con los orígenes que tocan.
+# Buckets: la regla de infra/s3/<carpeta>/cors.json.
 for par in "${BUCKETS[@]}"; do
   bucket="${par%%:*}"
   carpeta="${par##*:}"
-  jq --argjson o "$origenes" '.CORSRules[0].AllowedOrigins = $o' "$raiz/infra/s3/$carpeta/cors.json" >"$tmp/$carpeta.json"
+  jq --arg l "$LOCAL" ".CORSRules[0].AllowedOrigins |= ($con_local)" "$raiz/infra/s3/$carpeta/cors.json" >"$tmp/$carpeta.json"
   aws s3api put-bucket-cors --bucket "$bucket" --cors-configuration "file://$tmp/$carpeta.json" --profile finanzas
   echo "$bucket: $(aws s3api get-bucket-cors --bucket "$bucket" --profile finanzas --query 'CORSRules[0].AllowedOrigins' --output text)"
 done
