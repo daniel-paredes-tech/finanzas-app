@@ -79,7 +79,7 @@ export function PantallaPresupuestos({ cliente, mes }: Props) {
   const libres = CATEGORIAS_GASTO.filter((c) => !presupuestos.some((p) => p.categoria === c.valor));
 
   return (
-    <section aria-labelledby="titulo-presupuestos">
+    <section aria-labelledby="titulo-presupuestos" className="tarjeta">
       <h2 id="titulo-presupuestos">Presupuestos</h2>
       <p>
         Un límite al mes por categoría. Si lo superas, te llega un email (uno por categoría y mes). Lo gastado es de{" "}

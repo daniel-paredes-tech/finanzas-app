@@ -1,633 +1,1125 @@
-/* Estilos mínimos del esqueleto (paso 5). Pensados primero para el móvil: el registro en 5
-   segundos se hace con el teléfono en la mano. Las pantallas de verdad llegan en el paso 6. */
+@layer tokens, base, componentes, pantallas, ajustes;
 
-:root {
-  color-scheme: light dark;
-  --texto: light-dark(#1b1b1f, #ececf1);
-  --fondo: light-dark(#ffffff, #121216);
-  --suave: light-dark(#f1f1f4, #1f1f25);
-  --acento: light-dark(#0b6e4f, #4cc79b);
-  --error: light-dark(#b3261e, #ff8a80);
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-  color: var(--texto);
-  background: var(--fondo);
+/* Interfaz v2 (mejora 03, ADR 0034). Cinco capas en este orden: una capa posterior gana a una
+   anterior sea cual sea la especificidad, así que nada va fuera de una capa ni lleva !important.
+   Los colores solo se escriben en `tokens`; el resto de capas los usa con var(). El test de
+   contraste lee esta capa como texto: respeta la gramática de la sección 3.1 del plan. */
+
+/* --- tokens ---------------------------------------------------------------------------- */
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+  }
+
+  /* Cada tema son tres números; la muestra de Mi cuenta comparte regla para calcular su acento
+     con su propio tono. */
+  :root, .muestra-verde { --h: 160; --ca-claro: 0.10; --ca-oscuro: 0.12; }
+  :root[data-tema="rosa"], .muestra-rosa { --h: 355; --ca-claro: 0.16; --ca-oscuro: 0.12; }
+  :root[data-tema="azul"], .muestra-azul { --h: 260; --ca-claro: 0.16; --ca-oscuro: 0.10; }
+
+  :root {
+    --fondo: light-dark(oklch(95.5% 0.03 var(--h)), oklch(19% 0.03 var(--h)));
+    --superficie: light-dark(oklch(99.5% 0.006 var(--h)), oklch(25% 0.035 var(--h)));
+    --superficie-2: light-dark(oklch(92% 0.045 var(--h)), oklch(31% 0.04 var(--h)));
+    --texto: light-dark(oklch(25% 0.04 var(--h)), oklch(96% 0.015 var(--h)));
+    --texto-2: light-dark(oklch(44% 0.05 var(--h)), oklch(79% 0.035 var(--h)));
+    --acento: light-dark(oklch(50% var(--ca-claro) var(--h)), oklch(78% var(--ca-oscuro) var(--h)));
+    --sobre-acento: light-dark(oklch(99.5% 0.006 var(--h)), oklch(20% 0.04 var(--h)));
+    --error: light-dark(oklch(50% 0.17 27), oklch(78% 0.12 27));
+    --linea: color-mix(in oklch, var(--texto) 12%, var(--superficie));
+    --contorno: light-dark(transparent, color-mix(in oklch, var(--texto) 14%, transparent));
+    --serie-ingresos: var(--acento);
+    --serie-gastos: light-dark(oklch(80% 0.03 var(--h)), oklch(45% 0.03 var(--h)));
+    --serie-gastos-trazo: var(--texto-2);
+    --distintivo-fondo: oklch(84% 0.16 85);
+    --distintivo-texto: oklch(24% 0.05 60);
+    /* Fijo: si saliera de --texto, en oscuro el velo sería claro. */
+    --velo: oklch(0% 0 0 / 0.5);
+
+    /* light-dark() solo admite colores: la sombra se compone con un color que cambia de modo. */
+    --color-sombra: light-dark(oklch(30% 0.08 var(--h) / 0.18), oklch(0% 0 0 / 0.5));
+    --sombra: 0 0 0 1px var(--contorno), 0 6px 20px var(--color-sombra);
+
+    --letra: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --t-xs: 0.75rem;
+    --t-s: 0.875rem;
+    --t-m: 1rem;
+    --t-l: 1.25rem;
+    --t-xl: 1.6rem;
+    --t-importe: 3.25rem;
+
+    --e1: 0.25rem;
+    --e2: 0.5rem;
+    --e3: 0.75rem;
+    --e4: 1rem;
+    --e5: 1.25rem;
+    --e6: 1.5rem;
+    --e8: 2rem;
+
+    --radio: 1.25rem;
+    --radio-s: 0.875rem;
+    --pildora: 999px;
+
+    /* 44 px: un dedo, no un puntero. */
+    --alto-toque: 2.75rem;
+    /* La barra flotante: botones de 3.5rem y su relleno. */
+    --alto-barra: 4rem;
+    /* Lo que la barra tapa por abajo: su alto, su separación del borde y un margen. */
+    --hueco-barra: calc(var(--alto-barra) + max(var(--e4), env(safe-area-inset-bottom)) + var(--e4));
+  }
+
+  @media (prefers-contrast: more) {
+    :root {
+      --texto-2: var(--texto);
+      --linea: var(--texto);
+      --contorno: var(--texto);
+      --serie-gastos-trazo: var(--texto);
+    }
+  }
 }
 
-/* Tema de color (ADR 0013, "Tema de color"): solo cambia el acento, en claro y en oscuro. Todos
-   con contraste de 5,5:1 o más con el fondo y con el gris de las listas (mínimo WCAG: 4,5:1),
-   porque el acento es texto (los ingresos) y fondo de botones con texto encima. El verde es
-   el de :root. */
-:root[data-tema="rosa"] {
-  --acento: light-dark(#b4235f, #f58bb6);
+/* --- base: elementos sin clase ---------------------------------------------------------- */
+@layer base {
+  :root {
+    font-family: var(--letra);
+    line-height: 1.5;
+    color: var(--texto);
+    background: var(--fondo);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  #raiz {
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: var(--e4);
+  }
+
+  /* minmax(0, 1fr): con la columna `auto` implícita, el importe grande no encoge en el móvil. */
+  form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--e2);
+    margin-block: var(--e4);
+  }
+
+  input,
+  button,
+  select,
+  textarea {
+    font: inherit;
+    min-height: var(--alto-toque);
+    padding-inline: var(--e3);
+    border-radius: 0.5rem;
+  }
+
+  input,
+  select,
+  textarea {
+    border: 1px solid color-mix(in oklch, var(--texto) 30%, transparent);
+    background: var(--superficie);
+    color: inherit;
+  }
+
+  button {
+    border: 0;
+    background: var(--acento);
+    color: var(--sobre-acento);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* WCAG exime los controles desactivados: aquí sí vale atenuar con opacity. */
+  button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--acento);
+    outline-offset: 2px;
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e4);
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  legend {
+    width: 100%;
+    padding: 0;
+  }
+
+  /* Lo de menos del formulario rápido: el resumen se toca con el dedo. */
+  form details[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--e2);
+  }
+
+  summary {
+    min-height: var(--alto-toque);
+    align-content: center;
+    color: var(--texto-2);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  [aria-invalid="true"] {
+    border-color: var(--error);
+  }
+
+  /* Diálogo de confirmación (Modern Web Guidance: sin desplazar la página de detrás). */
+  dialog {
+    border: 0;
+    border-radius: 0.75rem;
+    padding: var(--e5);
+    max-width: min(28rem, 90vw);
+    color: var(--texto);
+    background: var(--superficie);
+  }
+
+  dialog h1 {
+    font-size: 1.2rem;
+    margin-top: 0;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    background: var(--velo);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .error {
+    color: var(--error);
+  }
+
+  .ayuda {
+    font-size: 0.9rem;
+    color: var(--texto-2);
+  }
 }
 
-:root[data-tema="azul"] {
-  --acento: light-dark(#1f56c4, #7fb0ff);
-}
+/* --- componentes ------------------------------------------------------------------------ */
+@layer componentes {
+  /* Se pone en la <section> o el <form> que ya existe, sin envoltorios. El borde transparente
+     es el que se ve en forced-colors, donde el navegador quita las sombras. */
+  .tarjeta {
+    background: var(--superficie);
+    border: 1px solid transparent;
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    padding: var(--e4);
+    margin-block: var(--e4);
+  }
 
-* {
-  box-sizing: border-box;
-}
+  .tarjeta h2 {
+    margin-top: 0;
+  }
 
-body {
-  margin: 0;
-}
+  /* Una marca en texto junto a un nombre (por ejemplo, "En pausa"). */
+  .marca {
+    display: inline-block;
+    padding-inline: var(--e2);
+    border: 1px solid transparent;
+    border-radius: var(--pildora);
+    background: var(--superficie-2);
+    color: var(--texto);
+    font-size: var(--t-s);
+    font-weight: 600;
+  }
 
-#raiz {
-  max-width: 40rem;
-  margin-inline: auto;
-  padding: 1rem;
-}
-
-form {
-  display: grid;
-  gap: 0.5rem;
-  margin-block: 1rem;
-}
-
-input,
-button {
-  font: inherit;
-  /* Al menos 44 px de alto: un dedo, no un puntero. */
-  min-height: 2.75rem;
-  padding-inline: 0.75rem;
-  border-radius: 0.5rem;
-}
-
-input {
-  border: 1px solid color-mix(in srgb, var(--texto) 30%, transparent);
-  background: var(--fondo);
-  color: inherit;
-}
-
-button {
-  border: 0;
-  background: var(--acento);
-  color: var(--fondo);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-:focus-visible {
-  outline: 3px solid var(--acento);
-  outline-offset: 2px;
-}
-
-.cabecera {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.cabecera h1 {
-  font-size: 1.25rem;
-  margin: 0;
-}
-
-.cabecera nav {
-  display: flex;
-  flex-wrap: wrap; /* 8 botones: en el móvil pasan a una segunda línea */
-  gap: 0.5rem;
-}
-
-.cabecera nav button {
-  background: var(--suave);
-  color: var(--texto);
-}
-
-.cabecera nav button[aria-current="page"] {
-  background: var(--acento);
-  color: var(--fondo);
-}
-
-.error {
-  color: var(--error);
-}
-
-.clave-totp {
-  font-size: 1.1rem;
-  letter-spacing: 0.05em;
-  user-select: all;
-}
-
-/* --- Paso 6: registro en 5 segundos --------------------------------------------------- */
-
-select,
-textarea {
-  font: inherit;
-  min-height: 2.75rem;
-  padding-inline: 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--texto) 30%, transparent);
-  background: var(--fondo);
-  color: inherit;
-}
-
-fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-
-legend {
-  width: 100%;
-  padding: 0;
-}
-
-.opcion {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.75rem;
-}
-
-[aria-invalid="true"] {
-  border-color: var(--error);
-}
-
-.acciones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-button.secundario {
-  background: var(--suave);
-  color: var(--texto);
-}
-
-/* Botones de plantilla grandes, en rejilla: se aciertan con el pulgar. */
-.rejilla-plantillas {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-  gap: 0.5rem;
-}
-
-.boton-plantilla {
-  display: grid;
-  gap: 0.15rem;
-  min-height: 4rem;
-  padding: 0.5rem 0.75rem;
-  text-align: start;
-}
-
-.boton-plantilla .importe {
-  font-weight: 400;
-  font-size: 0.9rem;
-}
-
-/* El aviso tras registrar: siempre en el mismo sitio, no tapa nada. */
-.avisos {
-  min-height: 1.5rem;
-}
-
-.avisos p {
-  margin-block: 0.5rem;
-}
-
-/* --- Lista del mes --------------------------------------------------------------------- */
-
-.filtros {
-  grid-template-columns: 1fr;
-}
-
-@media (min-width: 36rem) {
-  .filtros {
-    grid-template-columns: auto 1fr auto 1fr auto;
+  .cabecera {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--e2);
   }
-}
 
-.movimientos {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.movimientos li {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.15rem 0.75rem;
-  align-items: baseline;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--suave);
-}
-
-.movimientos .importe {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  text-align: end;
-}
-
-.movimientos .ingreso .importe {
-  color: var(--acento);
-}
-
-.movimientos .detalle,
-.movimientos .nota {
-  grid-column: 2 / 4;
-  font-size: 0.9rem;
-  overflow-wrap: anywhere; /* una etiqueta o nota larga no desborda en el móvil */
-}
-
-.movimientos button {
-  grid-column: 3;
-  min-height: 2.75rem;
-}
-
-/* Tickets por revisar: el resumen y, debajo en el móvil, sus botones (ADR 0024). */
-.lista-tickets {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.lista-tickets li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--suave);
-  overflow-wrap: anywhere; /* un comercio largo no desborda en el móvil */
-}
-
-.lista-tickets button {
-  min-height: 2.75rem;
-}
-
-.nota-truncado {
-  padding: 0.5rem 0.75rem;
-  border-left: 4px solid var(--error);
-}
-
-/* Diálogo de confirmación (Modern Web Guidance: sin desplazar la página de detrás). */
-dialog {
-  border: 0;
-  border-radius: 0.75rem;
-  padding: 1.25rem;
-  max-width: min(28rem, 90vw);
-  color: var(--texto);
-  background: var(--fondo);
-}
-
-dialog h1 {
-  font-size: 1.2rem;
-  margin-top: 0;
-}
-
-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog::backdrop {
-  background: rgb(0 0 0 / 0.5);
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-.ayuda {
-  font-size: 0.9rem;
-  opacity: 0.8;
-}
-
-/* Campo de contraseña con su botón Mostrar al lado. */
-.campo-contrasena {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.campo-contrasena input {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Un botón que parece un enlace (acción secundaria, sin peso visual). */
-button.enlace {
-  background: none;
-  color: var(--acento);
-  font-weight: 400;
-  text-decoration: underline;
-  justify-self: start;
-  padding-inline: 0;
-}
-
-/* --- Informes (pantalla Resumen, ADR 0017) -------------------------------------------------
-   Colores de las series: paleta de referencia de la skill de dataviz, validada con su script en
-   los dos modos (CVD ΔE 26,6 en claro y 27,5 en oscuro). El naranja claro queda por debajo de
-   3:1 sobre blanco: por eso hay leyenda y tabla con todos los valores. El texto nunca lleva el
-   color de una serie. */
-:root {
-  --serie-ingresos: light-dark(#257de0, #338ced);
-  --serie-gastos: light-dark(#f47230, #e76624);
-  --texto-secundario: light-dark(#5c5c66, #a0a0aa);
-  --rejilla: light-dark(#e4e4ea, #2c2c34);
-}
-
-.informe.recargando {
-  opacity: 0.6;
-}
-
-.cifra-principal {
-  margin-block: 1rem;
-}
-
-.cifra-principal p {
-  margin: 0;
-}
-
-.cifra-etiqueta,
-.cifras dt {
-  color: var(--texto-secundario);
-}
-
-.cifra-valor {
-  font-size: 3rem;
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.cifras {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
-  gap: 0.75rem;
-  margin: 0;
-}
-
-.cifras div {
-  background: var(--suave);
-  border-radius: 0.5rem;
-  padding: 0.5rem 0.75rem;
-}
-
-.cifras dd {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.barras {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.barras li {
-  display: grid;
-  /* minmax(0, 1fr): un <svg> al 100 % tiene un ancho mínimo propio (300 px) y, con 1fr a
-     secas, la rejilla no lo deja encoger y la página se sale del móvil. */
-  grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.barras-pista {
-  display: block;
-  min-inline-size: 0;
-}
-
-.barras-valor {
-  font-variant-numeric: tabular-nums;
-}
-
-.barra {
-  fill: var(--serie-ingresos);
-}
-
-.grafico {
-  margin: 0 0 1rem;
-}
-
-.grafico svg {
-  inline-size: 100%;
-  block-size: auto;
-  overflow: visible;
-}
-
-.leyenda {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 0.5rem;
-  display: flex;
-  gap: 1rem;
-}
-
-.leyenda li {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.serie-ingresos {
-  fill: var(--serie-ingresos);
-}
-
-.serie-gastos {
-  fill: var(--serie-gastos);
-}
-
-.rejilla {
-  stroke: var(--rejilla);
-  stroke-width: 1;
-}
-
-.referencia {
-  stroke: var(--texto-secundario);
-  stroke-width: 1;
-}
-
-.eje {
-  fill: var(--texto-secundario);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.valor {
-  fill: var(--texto);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.linea-tasa {
-  fill: none;
-  stroke: var(--serie-ingresos);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.punto-tasa {
-  fill: var(--serie-ingresos);
-  stroke: var(--fondo);
-  stroke-width: 2;
-}
-
-/* La zona de cada mes es el área de ayuda y de foco: más grande que la marca. */
-.grupo-mes .zona {
-  fill: transparent;
-}
-
-.grupo-mes:hover .zona,
-.grupo-mes:focus-visible .zona {
-  fill: var(--suave);
-}
-
-.grupo-mes:focus-visible {
-  outline: none;
-}
-
-/* Aviso de la proyección (ADR 0021): el texto y el ⚠ ya lo dicen; el color solo lo refuerza. */
-.aviso {
-  color: var(--error);
-  font-weight: 600;
-}
-
-/* La fila del total de la comparativa. */
-.tabla-datos tfoot th,
-.tabla-datos tfoot td {
-  font-weight: 600;
-  border-block-end: none;
-}
-
-/* El ejemplo de CSV de la pantalla Importar (ADR 0020): se desplaza, no ensancha la página. */
-.ejemplo-csv {
-  overflow-x: auto;
-  background: var(--suave);
-  border-radius: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-}
-
-/* La tabla se desplaza dentro de su caja: nunca ensancha la página en un móvil. */
-.tabla-datos {
-  overflow-x: auto;
-}
-
-.tabla-datos th[scope="row"] {
-  white-space: nowrap;
-}
-
-.tabla-datos table {
-  border-collapse: collapse;
-  inline-size: 100%;
-  font-variant-numeric: tabular-nums;
-}
-
-.tabla-datos th,
-.tabla-datos td {
-  text-align: end;
-  padding: 0.25rem 0.375rem;
-  border-block-end: 1px solid var(--rejilla);
-}
-
-.tabla-datos th[scope="row"],
-.tabla-datos th[scope="col"]:first-child {
-  text-align: start;
-}
-
-@media (forced-colors: active) {
-  .serie-ingresos,
-  .barra,
-  .punto-tasa {
-    fill: CanvasText;
+  .cabecera h1 {
+    font-size: var(--t-l);
+    margin: 0;
   }
+
+  /* Distintivo de staging (plan 3.4 y 5.2): ámbar fijo, ajeno al tema. En forced-colors conserva
+     su color para que siga viéndose que no es producción. */
+  .distintivo {
+    margin: 0;
+    padding-inline: var(--e2);
+    border: 1px solid transparent;
+    border-radius: var(--pildora);
+    background: var(--distintivo-fondo);
+    color: var(--distintivo-texto);
+    font-size: var(--t-s);
+    font-weight: 600;
+    forced-color-adjust: none;
+  }
+
+  /* Barra flotante (plan, sección 4.1): fija abajo, centrada en la columna de 40rem. */
+  :root {
+    scroll-padding-block-end: var(--hueco-barra);
+  }
+
+  main {
+    padding-block-end: var(--hueco-barra);
+  }
+
+  main:focus {
+    outline: none; /* recibe el foco por programa al cambiar de vista; no es un control */
+  }
+
+  .barra {
+    position: fixed;
+    z-index: 1;
+    inset-inline: max(var(--e4), (100% - 40rem) / 2 + var(--e4));
+    bottom: max(var(--e4), env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--e1);
+    padding: var(--e1);
+    border: 1px solid transparent;
+    border-radius: var(--pildora);
+    background: var(--superficie);
+    box-shadow: var(--sombra);
+  }
+
+  .barra button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.125rem;
+    min-height: max(var(--alto-toque), var(--alto-barra) - 2 * var(--e1) - 2px);
+    padding-inline: var(--e1);
+    border-radius: var(--pildora);
+    background: none;
+    color: var(--texto-2);
+    font-size: var(--t-xs);
+    font-weight: 700;
+  }
+
+  /* El acento siempre de fondo, nunca como texto sobre --superficie-2 (sección 3.1). */
+  .barra button[aria-current="page"],
+  .barra button.activo {
+    background: var(--acento);
+    color: var(--sobre-acento);
+  }
+
+  /* Hoja "Más" (sección 4.2): sale encima de la barra, con baldosas de texto en rejilla. */
+  .hoja-mas {
+    inline-size: min(38rem, 100% - 2 * var(--e4));
+    max-width: none;
+    margin-inline: auto;
+    margin-block: auto calc(var(--alto-barra) + 2 * var(--e4));
+    /* El relleno va en .hoja-mas-cuerpo: así un clic en el <dialog> es siempre fuera de la hoja. */
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radio);
+    background: var(--superficie);
+    box-shadow: var(--sombra);
+  }
+
+  .hoja-mas::backdrop {
+    background: var(--velo);
+  }
+
+  .hoja-mas-cuerpo {
+    padding: var(--e4);
+  }
+
+  .hoja-mas h2 {
+    margin: 0 0 var(--e3);
+    font-size: var(--t-s);
+    color: var(--texto-2);
+  }
+
+  .hoja-mas ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e2);
+  }
+
+  .hoja-mas button {
+    inline-size: 100%;
+    overflow-wrap: anywhere; /* una palabra larga no ensancha la baldosa en el móvil */
+    min-height: 4.5rem;
+    border-radius: var(--radio-s);
+    background: var(--superficie-2);
+    color: var(--texto);
+    font-weight: 800;
+    font-size: var(--t-s);
+  }
+
+  .hoja-mas button[aria-current="page"] {
+    background: var(--acento);
+    color: var(--sobre-acento);
+  }
+
+  .clave-totp {
+    font-size: 1.1rem;
+    letter-spacing: 0.05em;
+    user-select: all;
+  }
+
+  .opcion {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: var(--alto-toque);
+  }
+
+  /* Formulario rápido (plan 4.4). El importe, grande y centrado; nunca por debajo de 1rem, o
+     Safari en el iPhone hace zoom al enfocarlo. */
+  .importe-grande {
+    font-size: var(--t-importe);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    border-radius: var(--radio-s);
+  }
+
+  /* Chips e interruptor: radios con forma de píldora. El radio nativo queda oculto de forma
+     accesible (sigue en el árbol y recibe el foco), y el foco se ve en la etiqueta. */
+  .chips,
+  .interruptor {
+    gap: var(--e2);
+  }
+
+  .chips legend {
+    font-weight: 700;
+    color: var(--texto-2);
+  }
+
+  .interruptor {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    padding: var(--e1);
+    border: 1px solid transparent;
+    border-radius: var(--pildora);
+    background: var(--superficie-2);
+  }
+
+  /* El tipo ya lo dicen Gasto e Ingreso: la leyenda solo la oye el lector de pantalla. */
+  .interruptor legend {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .chips label,
+  .interruptor label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--alto-toque);
+    padding-inline: var(--e4);
+    border: 1px solid transparent;
+    border-radius: var(--pildora);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .chips label {
+    background: var(--superficie-2);
+    color: var(--texto);
+  }
+
+  .interruptor label {
+    color: var(--texto);
+  }
+
+  .chips input,
+  .interruptor input {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* El acento siempre de fondo, nunca como texto sobre --superficie-2 (sección 3.1). */
+  .chips label:has(input:checked),
+  .interruptor label:has(input:checked) {
+    background: var(--acento);
+    color: var(--sobre-acento);
+  }
+
+  .chips label:has(input:focus-visible),
+  .interruptor label:has(input:focus-visible) {
+    outline: 3px solid var(--acento);
+    outline-offset: 2px;
+  }
+
+  .acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e2);
+  }
+
+  button.secundario {
+    background: var(--superficie-2);
+    color: var(--texto);
+  }
+
+  /* Un botón que parece un enlace (acción secundaria, sin peso visual). */
+  button.enlace {
+    background: none;
+    color: var(--acento);
+    font-weight: 400;
+    text-decoration: underline;
+    justify-self: start;
+    padding-inline: 0;
+  }
+
+  /* Campo de contraseña con su botón Mostrar al lado. */
+  .campo-contrasena {
+    display: flex;
+    gap: var(--e2);
+  }
+
+  .campo-contrasena input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* El aviso tras registrar: siempre en el mismo sitio, no tapa nada. La píldora solo aparece
+     cuando hay aviso (la región vacía sigue en la página para que aria-live funcione). */
+  .avisos {
+    min-height: var(--e6);
+  }
+
+  .avisos:has(.acciones) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e2);
+    padding: var(--e1) var(--e2) var(--e1) var(--e4);
+    border: 1px solid transparent;
+    border-radius: var(--pildora);
+    background: var(--superficie);
+    box-shadow: var(--sombra);
+  }
+
+  .avisos p {
+    margin-block: var(--e2);
+  }
+
+  /* Aviso de la proyección (ADR 0021): el texto y el ⚠ ya lo dicen; el color solo lo refuerza. */
+  .aviso {
+    color: var(--error);
+    font-weight: 600;
+  }
+
+  .nota-truncado {
+    padding: var(--e2) var(--e3);
+    border-left: 4px solid var(--error);
+  }
+
+  /* Una tarjeta con las filas separadas por una línea. */
+  .movimientos {
+    list-style: none;
+    padding: 0;
+    background: var(--superficie);
+    border: 1px solid transparent;
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    overflow: hidden;
+  }
+
+  .movimientos li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.15rem var(--e3);
+    align-items: baseline;
+    padding: var(--e3) var(--e4);
+  }
+
+  .movimientos li + li {
+    border-block-start: 1px solid var(--linea);
+  }
+
+  .movimientos .importe {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    text-align: end;
+  }
+
+  /* La lista está sobre --superficie, donde el acento como texto es legal (regla 3.1). Por eso
+     ninguna fila lleva --superficie-2 de fondo: ahí el acento se queda corto. */
+  .movimientos .ingreso .importe {
+    color: var(--acento);
+  }
+
+  /* La inicial de la categoría, en un círculo (decorativa: aria-hidden en el JSX). */
+  .movimientos .inicial {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: 50%;
+    background: var(--superficie-2);
+    color: var(--texto);
+    font-weight: 700;
+    align-self: center;
+  }
+
+  /* Título de cada día de la lista ("Hoy, 16/12"). */
+  .dia {
+    margin: var(--e4) 0 var(--e2);
+    font-size: var(--t-s);
+    color: var(--texto-2);
+  }
+
+  .movimientos .detalle,
+  .movimientos .nota {
+    grid-column: 2 / 4;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere; /* una etiqueta o nota larga no desborda en el móvil */
+  }
+
+  .movimientos button {
+    grid-column: 3;
+    min-height: var(--alto-toque);
+  }
+
+  /* Leyenda y series de los gráficos: el texto nunca lleva el color de una serie. Ingresos,
+     relleno del acento; gastos, relleno tenue con trazo (D9: lleno frente a hueco). */
+  .leyenda {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 var(--e2);
+    display: flex;
+    gap: var(--e4);
+  }
+
+  .leyenda li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .serie-ingresos {
+    fill: var(--serie-ingresos);
+  }
+
   .serie-gastos {
-    fill: GrayText;
+    fill: var(--serie-gastos);
+    stroke: var(--serie-gastos-trazo);
+    stroke-width: 1.5;
   }
+
+  /* Anillo de la tasa de ahorro (plan 4.6). El largo del arco va en el atributo
+     stroke-dasharray del JSX: declararlo aquí ganaría al atributo. */
+  .anillo {
+    display: flex;
+    align-items: center;
+    gap: var(--e4);
+  }
+
+  .anillo svg {
+    flex: none;
+    inline-size: 6rem;
+    block-size: 6rem;
+  }
+
+  .anillo-pista {
+    fill: none;
+    stroke: var(--superficie-2);
+    stroke-width: 14;
+  }
+
+  .anillo-arco {
+    fill: none;
+    stroke: var(--acento);
+    stroke-width: 14;
+    stroke-linecap: round;
+  }
+
+  /* Selector de tema: la muestra recalcula el acento con el --h de su propia clase
+     (.muestra-verde/rosa/azul en tokens), no con el del tema actual. En alto contraste es
+     información, no decoración: conserva su color. */
+  .muestra {
+    --acento: light-dark(oklch(50% var(--ca-claro) var(--h)), oklch(78% var(--ca-oscuro) var(--h)));
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border-radius: 50%;
+    border: 1px solid var(--texto);
+    background: var(--acento);
+    forced-color-adjust: none;
+  }
+}
+
+/* --- pantallas -------------------------------------------------------------------------- */
+@layer pantallas {
+  /* Botones de plantilla grandes, en rejilla: se aciertan con el pulgar. */
+  .rejilla-plantillas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: var(--e2);
+  }
+
+  /* Baldosa: texto normal sobre --superficie-2; el acento queda para lo elegido, no para el texto. */
+  .boton-plantilla {
+    display: grid;
+    gap: 0.15rem;
+    min-height: max(4rem, var(--alto-toque));
+    padding: var(--e2) var(--e3);
+    border-radius: var(--radio-s);
+    background: var(--superficie-2);
+    color: var(--texto);
+    text-align: start;
+  }
+
+  .boton-plantilla .importe {
+    font-weight: 400;
+    font-size: 0.9rem;
+  }
+
+  /* Lista del mes. */
+  .filtros {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (min-width: 36rem) {
+    .filtros {
+      grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+      align-items: center;
+    }
+  }
+
+  /* Recurrentes (ADR 0023): uno en pausa, con --texto-2 (no opacity, que baja el contraste) y
+     su marca "En pausa" junto al nombre. */
+  .movimientos .en-pausa,
+  .movimientos .en-pausa .importe {
+    color: var(--texto-2);
+  }
+
+  /* Tickets por revisar: el resumen y, debajo en el móvil, sus botones (ADR 0024). Con el
+     aspecto de .movimientos. */
+  .lista-tickets {
+    list-style: none;
+    padding: 0;
+    background: var(--superficie);
+    border: 1px solid transparent;
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    overflow: hidden;
+  }
+
+  .lista-tickets li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e2) var(--e3);
+    padding: var(--e3) var(--e4);
+    overflow-wrap: anywhere; /* un comercio largo no desborda en el móvil */
+  }
+
+  .lista-tickets li + li {
+    border-block-start: 1px solid var(--linea);
+  }
+
+  .lista-tickets button {
+    min-height: var(--alto-toque);
+  }
+
+  /* Presupuestos (ADR 0022): categoría, medidor de lo gastado y cifras en texto. El <meter> solo
+     cambia de ancho (Modern Web Guidance: estilos que quitan el aspecto nativo exigen rehacerlo
+     entero); sus colores los pone el navegador según low, high y optimum. */
+  .presupuestos {
+    list-style: none;
+    padding: 0;
+    background: var(--superficie);
+    border: 1px solid transparent;
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    overflow: hidden;
+  }
+
+  .presupuestos li {
+    display: grid;
+    gap: var(--e1);
+    padding: var(--e3) var(--e4);
+  }
+
+  .presupuestos li + li {
+    border-block-start: 1px solid var(--linea);
+  }
+
+  /* Dentro de una tarjeta, las listas van planas (solo los separadores): una tarjeta dentro de
+     otra no. Aquí y no en componentes, porque .presupuestos y .lista-tickets son de esta capa. */
+  .tarjeta :is(.movimientos, .presupuestos, .lista-tickets) {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .tarjeta :is(.movimientos, .presupuestos, .lista-tickets) li {
+    padding-inline: 0;
+  }
+
+  .presupuestos .categoria {
+    font-weight: 600;
+  }
+
+  .presupuestos meter {
+    inline-size: 100%;
+  }
+
+  .presupuestos .detalle {
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .formulario-limite,
+  .nuevo-presupuesto {
+    display: grid;
+    gap: var(--e1);
+  }
+
+  /* Con la columna `auto` implícita, el contenido no encoge en el móvil. */
+  .nuevo-presupuesto {
+    grid-template-columns: minmax(0, 1fr);
+    margin-block-start: var(--e4);
+  }
+
+  /* Mi cuenta: las opciones del selector de tema. */
+  .temas .opcion {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-inline-end: var(--e4);
+  }
+
+  /* El ejemplo de CSV de la pantalla Importar (ADR 0020): se desplaza, no ensancha la página. */
+  .ejemplo-csv {
+    overflow-x: auto;
+    background: var(--superficie-2);
+    border-radius: 0.5rem;
+    padding: var(--e2) var(--e3);
+    font-size: var(--t-s);
+  }
+
+  /* Resumen (ADR 0017). */
+  /* Mientras recarga (con aria-busy): --texto-2, no opacity, que bajaría el contraste. */
+  .informe.recargando {
+    color: var(--texto-2);
+  }
+
+  .cifra-principal {
+    margin-block: var(--e4);
+  }
+
+  .cifra-principal p {
+    margin: 0;
+  }
+
+  .cifra-etiqueta,
+  .cifras dt {
+    color: var(--texto-2);
+  }
+
+  .cifra-valor {
+    font-size: 3rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  /* Una frase ("Sin ingresos este mes") en el sitio de la cifra: más pequeña. Va después. */
+  .cifra-valor-menor {
+    font-size: var(--t-l);
+  }
+
+  .cifras {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+    gap: var(--e3);
+    margin: 0;
+  }
+
+  /* Mini tarjetas (plan 4.6). */
+  .cifras div {
+    background: var(--superficie);
+    border: 1px solid transparent;
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    padding: var(--e3) var(--e4);
+  }
+
+  .cifras dt {
+    font-weight: 700;
+  }
+
+  .cifras dd {
+    margin: 0;
+    font-size: var(--t-l);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* "Hoy puedes gastar": tarjeta de --superficie-2 sin sombra (plan 4.6). El aviso conserva el
+     --error de `.aviso`: sobre --superficie-2 da de 5,08 a 6,39:1 (test de contraste). */
+  .tarjeta.proyeccion {
+    background: var(--superficie-2);
+    box-shadow: none;
+  }
+
+  .barras {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: var(--e2);
+  }
+
+  .barras li {
+    display: grid;
+    /* minmax(0, 1fr): un <svg> al 100 % tiene un ancho mínimo propio (300 px) y, con 1fr a
+       secas, la rejilla no lo deja encoger y la página se sale del móvil. */
+    grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--e2);
+  }
+
+  .barras-pista {
+    display: block;
+    min-inline-size: 0;
+  }
+
+  .barras-valor {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .barra-grafico {
+    fill: var(--serie-ingresos);
+  }
+
+  .grafico {
+    margin: 0 0 var(--e4);
+  }
+
+  .grafico svg {
+    inline-size: 100%;
+    block-size: auto;
+    overflow: visible;
+  }
+
+  .rejilla {
+    stroke: var(--linea);
+    stroke-width: 1;
+  }
+
+  .referencia {
+    stroke: var(--texto-2);
+    stroke-width: 1;
+  }
+
+  .eje {
+    fill: var(--texto-2);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .valor {
+    fill: var(--texto);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
   .linea-tasa {
-    stroke: CanvasText;
+    fill: none;
+    stroke: var(--serie-ingresos);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .punto-tasa {
+    fill: var(--serie-ingresos);
+    stroke: var(--superficie);
+    stroke-width: 2;
+  }
+
+  /* La zona de cada mes es el área de ayuda y de foco: más grande que la marca. */
+  .grupo-mes .zona {
+    fill: transparent;
+  }
+
+  .grupo-mes:hover .zona,
+  .grupo-mes:focus-visible .zona {
+    fill: var(--superficie-2);
+  }
+
+  /* El relleno solo da ~1,1:1: el foco se marca además con el trazo del acento (3:1, WCAG
+     1.4.11), por si el navegador no pinta el outline global en un <g> de SVG. */
+  .grupo-mes:focus-visible .zona {
+    stroke: var(--acento);
+    stroke-width: 2;
+  }
+
+  /* La tabla se desplaza dentro de su caja: nunca ensancha la página en un móvil. */
+  .tabla-datos {
+    overflow-x: auto;
+  }
+
+  .tabla-datos th[scope="row"] {
+    white-space: nowrap;
+  }
+
+  .tabla-datos table {
+    border-collapse: collapse;
+    inline-size: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabla-datos th,
+  .tabla-datos td {
+    text-align: end;
+    padding: var(--e1) 0.375rem;
+    border-block-end: 1px solid var(--linea);
+  }
+
+  .tabla-datos th[scope="row"],
+  .tabla-datos th[scope="col"]:first-child {
+    text-align: start;
+  }
+
+  /* La fila del total de la comparativa. */
+  .tabla-datos tfoot th,
+  .tabla-datos tfoot td {
+    font-weight: 600;
+    border-block-end: none;
   }
 }
 
-/* Recurrentes (ADR 0023): uno en pausa se ve atenuado, sin perder contraste en el texto. */
-.movimientos .en-pausa {
-  opacity: 0.7;
-}
+/* --- ajustes ---------------------------------------------------------------------------- */
+@layer ajustes {
+  @media (forced-colors: active) {
+    .serie-ingresos,
+    .barra-grafico,
+    .punto-tasa {
+      fill: CanvasText;
+    }
 
-/* Presupuestos (ADR 0022): categoría, medidor de lo gastado y cifras en texto. El <meter> solo
-   cambia de ancho (Modern Web Guidance: estilos que quitan el aspecto nativo exigen rehacerlo
-   entero); sus colores los pone el navegador según low, high y optimum. */
-.presupuestos {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
+    .serie-gastos {
+      fill: Canvas;
+      stroke: CanvasText;
+    }
 
-.presupuestos li {
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--suave);
-}
+    .linea-tasa,
+    .anillo-arco {
+      stroke: CanvasText;
+    }
 
-.presupuestos .categoria {
-  font-weight: 600;
-}
+    input,
+    select,
+    textarea,
+    .muestra,
+    .tarjeta,
+    .chips label,
+    .interruptor,
+    .interruptor label,
+    .cifras div,
+    .marca,
+    .distintivo,
+    .movimientos,
+    .presupuestos,
+    .lista-tickets,
+    .barra,
+    .hoja-mas,
+    .avisos:has(.acciones) {
+      border-color: CanvasText;
+    }
 
-.presupuestos meter {
-  inline-size: 100%;
-}
+    /* En `base` el diálogo va sin borde y, con los fondos forzados, no se distinguiría. */
+    dialog {
+      border: 1px solid CanvasText;
+    }
 
-.presupuestos .detalle {
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-}
+    /* El navegador fuerza los fondos: lo elegido (chip, interruptor, destino) se distingue por un
+       borde, no por `outline`, porque el foco es un `outline` y lo pisaría en la baldosa actual
+       de la hoja. Grosor y estilo explícitos: `.barra button` y `.hoja-mas button` traen
+       `border: 0`. */
+    .chips label:has(input:checked),
+    .interruptor label:has(input:checked),
+    .barra button[aria-current="page"],
+    .barra button.activo,
+    .hoja-mas button[aria-current="page"] {
+      border: 3px solid Highlight;
+    }
 
-.formulario-limite,
-.nuevo-presupuesto {
-  display: grid;
-  gap: 0.25rem;
-}
+    /* El relleno descuenta lo que el borde crece (de 1px o de 0 a 3px): el texto no se mueve. */
+    .chips label:has(input:checked),
+    .interruptor label:has(input:checked) {
+      padding-inline: calc(var(--e4) - 2px);
+    }
 
-.nuevo-presupuesto {
-  margin-block-start: 1rem;
-}
+    .barra button[aria-current="page"],
+    .barra button.activo {
+      padding-inline: calc(var(--e1) - 3px);
+    }
 
-/* Selector de tema: cada opción lleva su nombre en texto y una muestra de su color, que no
-   depende del tema actual. En alto contraste (Forced Colors) la muestra es información, no
-   decoración: conserva su color (Modern Web Guidance). */
-.temas .opcion {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-inline-end: 1rem;
-}
+    .hoja-mas button[aria-current="page"] {
+      padding-inline: calc(var(--e3) - 3px);
+    }
 
-.muestra {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  border-radius: 50%;
-  border: 1px solid var(--texto);
-  forced-color-adjust: none;
-}
+    /* El foco, después (a igual especificidad gana) y hacia fuera: no se confunde con lo elegido
+       aunque el navegador iguale los dos colores. */
+    .chips label:has(input:focus-visible),
+    .interruptor label:has(input:focus-visible),
+    .barra button:focus-visible,
+    .hoja-mas button:focus-visible {
+      outline: 3px solid CanvasText;
+      outline-offset: 2px;
+    }
+  }
 
-.muestra-verde {
-  background: light-dark(#0b6e4f, #4cc79b);
-}
+  /* Teclado de Android (sección 4.3): en táctil, la barra se oculta mientras un campo de texto
+     tiene el foco, para que no suba y tape el campo. Sin :has(), simplemente no se oculta. */
+  @media (pointer: coarse) {
+    body:has(:is(input:not([type="radio"], [type="checkbox"], [type="button"], [type="submit"]), textarea, select):focus) .barra {
+      display: none;
+    }
+  }
 
-.muestra-rosa {
-  background: light-dark(#b4235f, #f58bb6);
-}
+  @media (prefers-reduced-motion: no-preference) {
+    .hoja-mas[open] {
+      animation: hoja-crece 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+      transform-origin: bottom right;
+    }
 
-.muestra-azul {
-  background: light-dark(#1f56c4, #7fb0ff);
+    @keyframes hoja-crece {
+      from {
+        transform: translateY(var(--e4)) scale(0.96);
+      }
+    }
+  }
 }

@@ -38,7 +38,7 @@ export function SelectorTema({ almacen }: Props) {
           {t.nombre}
         </label>
       ))}
-      <p className="ayuda">Se guarda en este dispositivo.</p>
+      <p className="ayuda">Tiñe toda la app. Se guarda en este dispositivo.</p>
     </fieldset>
   );
 }

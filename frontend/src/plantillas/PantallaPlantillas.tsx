@@ -65,7 +65,7 @@ export function PantallaPlantillas({ cliente }: Props) {
   const siguienteOrden = plantillas.reduce((mayor, p) => Math.max(mayor, p.orden + 1), 0);
 
   return (
-    <section aria-labelledby="titulo-gestion">
+    <section aria-labelledby="titulo-gestion" className="tarjeta">
       <h2 id="titulo-gestion">Plantillas</h2>
       <p>Los movimientos que repites: aparecen como botones en «Inicio» para registrarlos con un toque.</p>
 

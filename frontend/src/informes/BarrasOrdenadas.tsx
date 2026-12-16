@@ -35,7 +35,7 @@ export function BarrasOrdenadas({ partes, etiquetadaPor, vacio }: Props) {
         <li key={codigo}>
           <span className="barras-nombre">{nombreDe(codigo)}</span>
           <svg className="barras-pista" aria-hidden="true" focusable="false" height="12" width="100%">
-            <rect className="barra" height="12" rx="4" width={`${String((centimos / maximo) * 100)}%`} />
+            <rect className="barra-grafico" height="12" rx="4" width={`${String((centimos / maximo) * 100)}%`} />
           </svg>
           <span className="barras-valor">{formatearImporte(centimos)}</span>
         </li>

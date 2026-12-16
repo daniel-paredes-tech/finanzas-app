@@ -56,6 +56,16 @@ export function mesConAnio(mes: string): string {
   return `${mesCorto(mes)} ${mes.slice(0, 4)}`;
 }
 
+/** Título de un día de la lista: "Hoy, 16/12", "Ayer, 15/12" o "10/12". */
+export function tituloDelDia(fecha: string, hoy: Date): string {
+  const diaYMes = `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
+  // Ayer por calendario (día − 1 en hora local), no restando 24 h: el cambio de hora lo rompería.
+  const ayer = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1, 12);
+  if (fecha === fechaLocal(hoy)) return `Hoy, ${diaYMes}`;
+  if (fecha === fechaLocal(ayer)) return `Ayer, ${diaYMes}`;
+  return diaYMes;
+}
+
 /** "2026-12-07" → "7 dic". */
 export function fechaCorta(fecha: string): string {
   return FECHA_CORTA.format(aFecha(fecha)).replace(".", "");

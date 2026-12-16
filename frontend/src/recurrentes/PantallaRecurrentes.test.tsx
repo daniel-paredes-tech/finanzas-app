@@ -60,6 +60,26 @@ describe("PantallaRecurrentes", () => {
     expect(within(filas[1] ?? document.body).getByText(/pendiente este mes/)).toBeInTheDocument();
   });
 
+  it("uno en pausa lleva la marca de texto 'En pausa' junto al nombre, una sola vez; uno activo no", async () => {
+    preparar([{ ...ALQUILER, activo: false }, NOMINA]);
+
+    const filas = await screen.findAllByRole("listitem");
+    const enPausa = filas[0] ?? document.body;
+    const activa = filas[1] ?? document.body;
+
+    // Texto exacto en su propio elemento (no un "en pausa" suelto dentro de otra frase) y sin
+    // duplicar: ni la marca ni el detalle repiten la palabra.
+    const marca = within(enPausa).getByText("En pausa");
+    expect(within(enPausa).getAllByText(/en pausa/i)).toHaveLength(1);
+    // Junto al nombre: comparten el elemento que los contiene dentro de la fila.
+    const nombre = within(enPausa).getByText("Alquiler");
+    const juntos = [marca.parentElement?.contains(nombre), nombre.parentElement?.contains(marca)];
+    expect(juntos).toContain(true);
+    expect(marca).not.toBe(nombre.closest("li"));
+
+    expect(within(activa).queryByText(/en pausa/i)).not.toBeInTheDocument();
+  });
+
   it("crea uno con Idempotency-Key y el id del cliente", async () => {
     const usuario = userEvent.setup();
     const api = preparar([]);
