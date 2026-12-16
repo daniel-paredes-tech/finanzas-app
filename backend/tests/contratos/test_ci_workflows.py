@@ -489,6 +489,51 @@ def regla_sin_cache_al_construir(nombre: str, texto: str, documento: Documento) 
     ]
 
 
+VARIABLE_ENTORNO = "VITE_ENTORNO"
+
+
+def sitios_con_entorno(documento: Documento) -> list[str]:
+    """Dónde declara el workflow la variable en un `env:` (arriba, en un job o en un paso)."""
+    sitios = []
+    if VARIABLE_ENTORNO in (documento.get("env") or {}):
+        sitios.append("env: del workflow")
+    for clave, trabajo in trabajos(documento).items():
+        if VARIABLE_ENTORNO in (trabajo.get("env") or {}):
+            sitios.append(f"env: del job {clave}")
+        for posicion, paso in enumerate(pasos(trabajo), start=1):
+            if VARIABLE_ENTORNO in (paso.get("env") or {}):
+                sitios.append(f"env: del paso {posicion} del job {clave}")
+    return sitios
+
+
+def regla_entorno_de_la_web(nombre: str, texto: str, documento: Documento) -> list[str]:
+    """Mejora 03, plan 5.2.4 (ADR 0033, enmienda): solo el build de staging lleva `VITE_ENTORNO`.
+
+    Staging: `VITE_ENTORNO: staging` como literal en el `env:` del paso `npm run build` del job
+    `construir`, y en ningún otro sitio. Producción y CI no la nombran (ni en un comentario): si
+    falta, es producción.
+    """
+    if nombre != STAGING:
+        if VARIABLE_ENTORNO in texto:
+            return [f"{nombre}: no debe nombrar {VARIABLE_ENTORNO} (sin ella, es producción)"]
+        return []
+    lista = pasos(trabajos(documento).get("construir") or {})
+    build = buscar(lista, ejecuta("npm run build"))
+    if build < 0:
+        return [f"{nombre}: `construir` no ejecuta `npm run build`"]
+    errores = []
+    valor = (lista[build].get("env") or {}).get(VARIABLE_ENTORNO)
+    if valor != "staging":
+        errores.append(
+            f"{nombre}: el paso `npm run build` de `construir` necesita "
+            f"`{VARIABLE_ENTORNO}: staging` literal en su env: (tiene {valor!r})"
+        )
+    sitios = sitios_con_entorno(documento)
+    if len(sitios) != 1:  # el del build (comprobado arriba) y ninguno más
+        errores.append(f"{nombre}: {VARIABLE_ENTORNO} solo va en el build; aparece en {sitios}")
+    return errores
+
+
 def regla_bloqueo(nombre: str, texto: str, documento: Documento) -> list[str]:
     errores = []
     disparo = disparadores(documento)
@@ -521,13 +566,17 @@ def regla_bloqueo(nombre: str, texto: str, documento: Documento) -> list[str]:
 
 
 REGLAS_ESPECIFICAS: dict[str, dict[str, Regla]] = {
-    CI: {"disparadores y pasos": regla_ci},
+    CI: {
+        "disparadores y pasos": regla_ci,
+        "VITE_ENTORNO solo en el build de staging": regla_entorno_de_la_web,
+    },
     STAGING: {
         "disparadores": regla_disparadores_despliegue,
         "jobs, ref, rol, script y concurrencia": regla_despliegue,
         "construir, region y script": regla_construir_y_credenciales,
         "validar VITE antes del build": regla_validar_vite,
         "sin cache al construir": regla_sin_cache_al_construir,
+        "VITE_ENTORNO solo en el build de staging": regla_entorno_de_la_web,
     },
     PRODUCCION: {
         "disparadores": regla_disparadores_despliegue,
@@ -535,6 +584,7 @@ REGLAS_ESPECIFICAS: dict[str, dict[str, Regla]] = {
         "construir, region y script": regla_construir_y_credenciales,
         "validar VITE antes del build": regla_validar_vite,
         "sin cache al construir": regla_sin_cache_al_construir,
+        "VITE_ENTORNO solo en el build de staging": regla_entorno_de_la_web,
     },
     BLOQUEO: {"disparadores, permisos y artefacto": regla_bloqueo},
 }
@@ -683,7 +733,7 @@ jobs:
         working-directory: frontend
 @VALIDAR@
       - run: npm run build
-        working-directory: frontend
+        working-directory: frontend@ENV_BUILD@
   desplegar:
     needs: construir
     runs-on: ubuntu-24.04
@@ -749,6 +799,8 @@ PASO_VALIDAR = (
     " || fallar VITE_COGNITO_CLIENTE_ID"
 )
 PASO_COMPILAR = "      - run: npm run build\n        working-directory: frontend\n"
+# Solo el build de staging lleva la variable, como literal (mejora 03, plan 5.2.4).
+ENV_BUILD_STAGING = "\n        env:\n          VITE_ENTORNO: staging"
 
 
 def despliegue_yaml(entorno: str, credenciales_primero: bool = False) -> str:
@@ -766,6 +818,7 @@ def despliegue_yaml(entorno: str, credenciales_primero: bool = False) -> str:
             "MAYUS": entorno.upper(),
             "DISPARO": DISPARO_STAGING if staging else DISPARO_PRODUCCION,
             "ANTES": COMPROBAR_MAIN if staging else COMPROBAR_ETIQUETA,
+            "ENV_BUILD": ENV_BUILD_STAGING if staging else "",
         },
     )
 
@@ -1247,6 +1300,84 @@ MUTACIONES_ESPECIFICAS = [
         "group: despliegue-web-produccion",
         "group: despliegue-web-staging",
         id="produccion: misma concurrencia que staging",
+    ),
+    pytest.param(
+        STAGING,
+        regla_entorno_de_la_web,
+        ENV_BUILD_STAGING,
+        "",
+        id="staging: el build sin VITE_ENTORNO",
+    ),
+    pytest.param(
+        STAGING,
+        regla_entorno_de_la_web,
+        "VITE_ENTORNO: staging",
+        "VITE_ENTORNO: ${{ vars.VITE_ENTORNO }}",
+        id="staging: VITE_ENTORNO desde vars, no literal",
+    ),
+    pytest.param(
+        STAGING,
+        regla_entorno_de_la_web,
+        "VITE_ENTORNO: staging",
+        "VITE_ENTORNO: produccion",
+        id="staging: VITE_ENTORNO con otro valor",
+    ),
+    pytest.param(
+        STAGING,
+        regla_entorno_de_la_web,
+        "VITE_ENTORNO: staging",
+        "VITE_ENTORNO: Staging",
+        id="staging: VITE_ENTORNO con mayúscula",
+    ),
+    pytest.param(
+        STAGING,
+        regla_entorno_de_la_web,
+        "          WEB_DIST: web-dist\n",
+        "          WEB_DIST: web-dist\n          VITE_ENTORNO: staging\n",
+        id="staging: la variable también en el paso del script de despliegue",
+    ),
+    pytest.param(
+        STAGING,
+        regla_entorno_de_la_web,
+        "permissions: {}\njobs:",
+        "permissions: {}\nenv:\n  VITE_ENTORNO: staging\njobs:",
+        id="staging: la variable también a nivel del workflow",
+    ),
+    pytest.param(
+        STAGING,
+        regla_entorno_de_la_web,
+        "  desplegar:\n    needs: construir\n",
+        "  desplegar:\n    needs: construir\n    env:\n      VITE_ENTORNO: staging\n",
+        id="staging: la variable también en el job desplegar",
+    ),
+    pytest.param(
+        PRODUCCION,
+        regla_entorno_de_la_web,
+        "        working-directory: frontend\n  desplegar:",
+        "        working-directory: frontend\n        env:\n          VITE_ENTORNO: staging\n"
+        "  desplegar:",
+        id="produccion: el build con VITE_ENTORNO",
+    ),
+    pytest.param(
+        PRODUCCION,
+        regla_entorno_de_la_web,
+        "name: despliegue produccion",
+        "# VITE_ENTORNO no se usa aquí\nname: despliegue produccion",
+        id="produccion: nombrarla aunque sea en un comentario",
+    ),
+    pytest.param(
+        CI,
+        regla_entorno_de_la_web,
+        "      - run: make lint-frontend\n",
+        "      - run: make lint-frontend\n        env:\n          VITE_ENTORNO: staging\n",
+        id="ci: la variable en un paso",
+    ),
+    pytest.param(
+        CI,
+        regla_entorno_de_la_web,
+        "name: ci",
+        "# VITE_ENTORNO\nname: ci",
+        id="ci: nombrarla aunque sea en un comentario",
     ),
     pytest.param(
         BLOQUEO,
