@@ -4,6 +4,7 @@
 - **Fecha:** 14/12/2026
 - **Decidida por:** el usuario (staging = solo la web, con bucket y CloudFront nuevos, contra la misma API, el mismo Cognito y los mismos datos; sin distintivo visual hasta la mejora 03), con el diseño propuesto por el `arquitecto`. Plan: `docs/v2/02-cicd.md`.
 - **Modifica:** ADR 0014, punto 8 (el CORS admite un segundo origen) y `scripts/cors-desarrollo.sh` (mantenimiento 02, C3)
+- **Modificada por:** enmienda "Distintivo de staging" (mejora 03, aceptada el 15/12/2026), que sustituye el punto 8
 
 ## Contexto
 La mejora 03 cambia toda la interfaz. El usuario quiere verla publicada (en el móvil, por HTTPS, con la CSP real) antes de que la usen las demás personas. Una copia completa de la app (API, Lambdas, tablas, Cognito, buckets, colas y programaciones) duplicaría unos 300 recursos, mantenidos a mano con la CLI (ADR 0028), y obligaría a desplegar dos veces cada Lambda. La web, en cambio, es solo un bucket y una distribución.
@@ -61,3 +62,31 @@ La mejora 03 cambia toda la interfaz. El usuario quiere verla publicada (en el m
   Impacto bajo: solo afecta a staging y se corrige volviendo a lanzar el workflow o fusionando de nuevo. Alternativa descartada por ahora: en `desplegar`, comprobar que `GITHUB_SHA` sigue siendo la punta de `origin/main` (con `fetch-depth: 0`) y saltar si no. En producción no aplica igual: cada versión es una etiqueta y se publica a propósito, de una en una.
 - Las dos webs se ven iguales hasta la mejora 03.
 - Nuevos recursos en el registro: el bucket, su política, el OAC, la distribución y los cambios de CORS de la API y de los dos buckets.
+
+## Enmienda (mejora 03, 15/12/2026): distintivo de staging
+Estado: **aceptada** (15/12/2026), junto al ADR 0034. Sustituye el punto 8 de la decisión ("sin distintivo visual por ahora"). Plan: `docs/v2/03-interfaz.md`, sección 5.
+
+### Contexto
+Con la v2, staging y producción podrían confundirse en el móvil, y en staging todo es real (punto 7). Hace falta una señal visible solo en staging. Pero la mejora 02 dejó una garantía que no se quiere perder: el build es determinista y **producción sirve exactamente los assets que se probaron en staging** (`index-TmK6WfrG.js` en los dos con `v1.0.0`). Si la app leyera `import.meta.env.VITE_ENTORNO`, Vite incrustaría el valor en el JavaScript y los assets de los dos entornos serían distintos.
+
+### Decisión
+1. **Se activa con `VITE_ENTORNO=staging` en el build**, y solo así. Sin la variable, vacía o `produccion`, es producción. Cualquier otro valor hace fallar el build.
+2. **Solo se marca `index.html`:** un plugin de Vite (`finanzas-entorno`, registrado en `vite.config.ts`) añade `data-entorno="staging"` a `<html>`. Sin la variable, devuelve el HTML sin tocar un byte. El JavaScript y el CSS con hash son **idénticos** en los dos entornos; `index.html` ya se sube aparte y sin caché.
+3. **La app lo lee del DOM al arrancar** (`main.tsx`, junto al tema) y, en staging, pinta en la cabecera "Staging · datos reales" (`role="note"`, ámbar fijo ajeno al tema, con su color también en alto contraste) y pone el título "[staging] finanzas-app". Ningún archivo de `src/` lee `import.meta.env.VITE_ENTORNO` (lo vigila un test).
+4. **Dónde se fija:**
+   - `cd-staging.yml`, en el `env:` del build: `VITE_ENTORNO: staging`, como literal (ninguna variable nueva en GitHub);
+   - `cd-produccion.yml` y `ci.yml` no la nombran (lo vigila un test);
+   - `scripts/deploy-frontend.sh`, cuando construye en local, la fija según el destino (staging si el bucket es `finanzas-web-staging-*`; si no, la quita), para que una variable olvidada en la terminal no marque producción.
+5. **Guarda en `deploy-frontend.sh`:** si el destino es producción y el `index.html` que se va a subir lleva `data-entorno="staging"`, sale con código 2 antes de subir nada.
+
+### Alternativas descartadas
+- **Leer `import.meta.env.VITE_ENTORNO` en la app:** lo más directo, pero cambia el hash del JavaScript y rompe "producción = lo probado en staging".
+- **Decidirlo por el dominio en tiempo de ejecución** (`location.hostname` del CloudFront de staging): mismo asset, pero el dominio de staging quedaría escrito en el código y cambia si se recrea la distribución (Consecuencias de este ADR). Además, el encargo es que lo active el build.
+- **Un archivo aparte que el script suba solo a staging** (por ejemplo, `entorno.json` leído con `fetch`): una petición más en cada carga y un `connect-src 'self'` que hoy la CSP no tiene.
+- **Un CSS distinto para staging:** dos builds diferentes, el mismo problema que la primera.
+
+### Consecuencias
+- Staging y producción sirven los mismos assets con hash; los dos `index.html` solo difieren en el atributo. La E2E de la mejora 03 lo comprueba.
+- La E2E de la mejora 03 vuelve atrás a `v1.0.0`, cuyo build no conoce el distintivo: correcto, porque la v1 no lo tiene.
+- Para ver el distintivo en desarrollo: `VITE_ENTORNO=staging npm run dev`.
+- `vite.config.ts` es configuración: el registro del plugin lo hace el hilo principal.

@@ -43,6 +43,13 @@ export default tseslint.config(
             "AssignmentExpression > MemberExpression.left[property.name=/^(innerHTML|outerHTML)$/]",
           message: "Prohibido: usa textContent o deja que React pinte el texto.",
         },
+        {
+          // ADR 0034: todo el aspecto sale de los tokens y las capas de estilos.css. Un estilo
+          // en línea se saltaría el tema, el modo oscuro, forced-colors y el test de contraste,
+          // que solo lee estilos.css. (La CSP no lo bloquearía: React aplica `style` por CSSOM.)
+          selector: "JSXAttribute[name.name='style']",
+          message: "Prohibido (ADR 0034): usa una clase y los tokens de estilos.css.",
+        },
       ],
       "no-restricted-properties": ["error", ...PROPIEDADES_PROHIBIDAS],
       // ADR 0013: los tokens van en sessionStorage. Nada en localStorage, que dura para siempre.

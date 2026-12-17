@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="es" data-modo="claro" data-tema="verde">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta B · Hucha · finanzas-app v2</title>
+<!--
+  Maqueta estática de la mejora 03 (interfaz v2). Dirección B: "Hucha", cálida y redondeada.
+  Archivo autocontenido: se abre con doble clic. El CSS va en línea SOLO en la maqueta; en la app
+  irá en estilos.css (CSP style-src 'self'). Todos los datos son inventados.
+-->
+<style>
+/* =====================================================================================
+   1. Marco de la maqueta (NO forma parte de la app)
+   ===================================================================================== */
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #dedee3; color: #1b1b1f; }
+.mq-cab { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: end; padding: 1rem 1.25rem;
+  background: #fff; border-bottom: 1px solid #c4c4cc; }
+.mq-cab h1 { font-size: 1.15rem; margin: 0; }
+.mq-cab p { margin: .25rem 0 0; color: #4a4a55; max-width: 52ch; }
+.mq-grupo { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
+.mq-grupo > span { font-weight: 600; margin-inline-end: .25rem; }
+.mq-grupo button { font: inherit; min-height: 44px; padding: 0 .9rem; border: 1px solid #8a8a96;
+  background: #fff; color: #1b1b1f; border-radius: 8px; cursor: pointer; }
+.mq-grupo button[aria-pressed="true"] { background: #1b1b1f; color: #fff; border-color: #1b1b1f; }
+.mq-grupo label { display: inline-flex; gap: .4rem; align-items: center; min-height: 44px; }
+.mq-cuerpo { display: flex; flex-wrap: wrap; gap: 2rem; justify-content: center; align-items: flex-start; padding: 2rem 1rem; }
+.mq-contraste { background: #fff; border-radius: 12px; padding: 1rem 1.25rem; max-width: 26rem; }
+.mq-contraste h2 { font-size: 1rem; margin: 0 0 .5rem; }
+.mq-contraste table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.mq-contraste th, .mq-contraste td { text-align: start; padding: .3rem .4rem; border-bottom: 1px solid #e1e1e6; }
+.mq-contraste td:nth-child(2) { text-align: end; }
+.mq-contraste .mal { color: #a1131a; font-weight: 700; }
+.mq-contraste p { color: #4a4a55; font-size: .85rem; }
+.telefono { width: 390px; height: 844px; border: 10px solid #111; border-radius: 46px; overflow: hidden;
+  box-shadow: 0 20px 50px rgb(0 0 0 / .25); display: flex; flex-direction: column; position: relative; }
+
+/* =====================================================================================
+   2. Tokens: UN tono por tema; aquí el tinte es claramente visible (fondo y superficies)
+   ===================================================================================== */
+:root { --h: 160; --ca-claro: .10; --ca-oscuro: .12; }           /* verde */
+:root[data-tema="rosa"] { --h: 355; --ca-claro: .16; --ca-oscuro: .12; }
+:root[data-tema="azul"] { --h: 260; --ca-claro: .16; --ca-oscuro: .10; }
+:root[data-modo="claro"] { color-scheme: light; }
+:root[data-modo="oscuro"] { color-scheme: dark; }
+
+.app {
+  --fondo:        light-dark(oklch(95.5% .03 var(--h)),  oklch(19% .03 var(--h)));
+  --superficie:   light-dark(oklch(99.5% .006 var(--h)), oklch(25% .035 var(--h)));
+  --superficie-2: light-dark(oklch(92% .045 var(--h)),   oklch(31% .04 var(--h)));
+  --texto:        light-dark(oklch(25% .04 var(--h)),    oklch(96% .015 var(--h)));
+  --texto-2:      light-dark(oklch(44% .05 var(--h)),    oklch(79% .035 var(--h)));
+  --acento:       light-dark(oklch(50% var(--ca-claro) var(--h)), oklch(78% var(--ca-oscuro) var(--h)));
+  --sobre-acento: light-dark(oklch(99.5% .006 var(--h)), oklch(20% .04 var(--h)));
+  --error:        light-dark(oklch(50% .17 27),          oklch(78% .12 27));
+  --linea:        color-mix(in oklch, var(--texto) 12%, var(--superficie));
+  /* light-dark() solo admite colores: la sombra se compone con un color que cambia de modo */
+  --color-sombra: light-dark(oklch(30% .08 var(--h) / .18), oklch(0% 0 0 / .45));
+  --sombra:       0 6px 20px var(--color-sombra);
+  --serie-ingresos: var(--acento);
+  --serie-gastos: color-mix(in oklch, var(--texto-2) 60%, var(--superficie-2));
+  /* Tipografía: redondeada del sistema (SF Pro Rounded en iPhone y Mac); en el resto, la del sistema.
+     Opción: Nunito en woff2 propio (ver README). */
+  --letra: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --e1: .25rem; --e2: .5rem; --e3: .75rem; --e4: 1rem; --e5: 1.25rem; --e6: 1.5rem; --e8: 2rem;
+  --radio: 1.25rem; --radio-s: .875rem; --pildora: 999px;
+  --alto-toque: 2.75rem;
+
+  background: var(--fondo); color: var(--texto); font-family: var(--letra); line-height: 1.5;
+}
+@media (prefers-contrast: more) { .app { --texto-2: var(--texto); --linea: var(--texto); } }
+:root[data-contraste="mas"] .app { --texto-2: var(--texto); --linea: var(--texto); }
+
+/* =====================================================================================
+   3. Base y componentes de la dirección B
+   ===================================================================================== */
+.app .pantalla { flex: 1; overflow-y: auto; padding: 0 var(--e4) 7rem; }
+.app button, .app input, .app select { font: inherit; color: inherit; }
+.app :focus-visible { outline: 3px solid var(--acento); outline-offset: 3px; }
+.app .tarjeta { background: var(--superficie); border-radius: var(--radio); padding: var(--e4); box-shadow: var(--sombra); margin-bottom: var(--e4); }
+.app h2 { font-size: 1.1rem; font-weight: 800; margin: var(--e5) 0 var(--e2); }
+.app .tarjeta h2 { margin-top: 0; }
+.app .ayuda { color: var(--texto-2); font-size: .9rem; margin: var(--e1) 0 0; }
+
+.app .cabecera { display: flex; justify-content: space-between; align-items: center; gap: var(--e2); padding: var(--e5) var(--e1) var(--e3); }
+.app .cabecera h1 { margin: 0; font-size: 1.6rem; font-weight: 800; }
+.app .cabecera .mes { display: inline-flex; align-items: center; min-height: var(--alto-toque); padding: 0 var(--e4);
+  border-radius: var(--pildora); background: var(--superficie-2); color: var(--texto); font-weight: 700; border: 0; }
+
+/* Distintivo de staging: píldora ámbar en la cabecera (color fijo, ajeno al tema) */
+.app .distintivo { display: none; align-items: center; gap: var(--e1); min-height: 1.75rem; padding: 0 var(--e3);
+  border-radius: var(--pildora); background: oklch(84% .16 85); color: oklch(24% .05 60); font-size: .8rem; font-weight: 800; }
+:root[data-staging="si"] .app .distintivo { display: inline-flex; }
+.app .distintivo::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: oklch(24% .05 60); }
+
+/* Plantillas: baldosas redondeadas */
+.app .plantillas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e2); }
+.app .plantillas button { min-height: 4rem; display: grid; align-content: center; text-align: start; padding: var(--e2) var(--e4);
+  border: 0; border-radius: var(--radio-s); background: var(--superficie-2); cursor: pointer; }
+.app .plantillas .nombre { font-weight: 800; }
+.app .plantillas .cuanto { color: var(--texto-2); font-variant-numeric: tabular-nums; font-size: .9rem; }
+
+/* Formulario: importe enorme y centrado, chips en vez de desplegables */
+.app form { display: grid; gap: var(--e3); }
+.app .importe-grande { display: grid; justify-items: center; }
+.app .importe-grande label { color: var(--texto-2); font-weight: 700; }
+.app .importe-grande .fila { display: flex; align-items: baseline; justify-content: center; gap: var(--e1); }
+.app .importe-grande input { width: 8ch; text-align: center; border: 0; background: none; font-size: 3.25rem; font-weight: 800;
+  font-variant-numeric: tabular-nums; padding: 0; border-radius: var(--radio-s); }
+.app .importe-grande input::placeholder { color: var(--texto-2); opacity: 1; }
+.app .importe-grande span { font-size: 1.75rem; font-weight: 800; color: var(--texto-2); }
+.app .interruptor { display: grid; grid-template-columns: 1fr 1fr; padding: var(--e1); border: 0; margin: 0;
+  border-radius: var(--pildora); background: var(--superficie-2); }
+.app fieldset legend.oculta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.app .interruptor label { position: relative; min-height: var(--alto-toque); display: grid; place-items: center; border-radius: var(--pildora); font-weight: 800; cursor: pointer; }
+.app .interruptor input, .app .chips input { position: absolute; opacity: 0; }
+.app .interruptor label:has(input:checked) { background: var(--superficie); box-shadow: var(--sombra); }
+.app .chips { border: 0; padding: 0; margin: 0; }
+.app .chips legend { font-weight: 700; color: var(--texto-2); padding: 0; margin-bottom: var(--e1); font-size: .9rem; }
+.app .chips .fila { display: flex; gap: var(--e2); overflow-x: auto; padding-bottom: var(--e1); }
+.app .chips label { position: relative; flex: none; min-height: var(--alto-toque); display: inline-flex; align-items: center; padding: 0 var(--e4);
+  border-radius: var(--pildora); background: var(--superficie-2); font-weight: 700; cursor: pointer; }
+.app .chips label:has(input:checked) { background: var(--acento); color: var(--sobre-acento); }
+.app .chips label:has(input:focus-visible), .app .interruptor label:has(input:focus-visible) { outline: 3px solid var(--acento); outline-offset: 2px; }
+.app .boton { min-height: 3.25rem; border: 0; border-radius: var(--pildora); background: var(--acento); color: var(--sobre-acento);
+  font-weight: 800; font-size: 1.1rem; cursor: pointer; }
+.app .enlace { min-height: var(--alto-toque); border: 0; background: none; color: var(--acento); font-weight: 800; cursor: pointer; padding: 0 var(--e2); }
+.app details summary { min-height: var(--alto-toque); display: flex; align-items: center; cursor: pointer; color: var(--texto-2); font-weight: 700; }
+.app .aviso-registro { display: flex; justify-content: space-between; align-items: center; gap: var(--e2); padding: var(--e2) var(--e2) var(--e2) var(--e4);
+  border-radius: var(--pildora); background: var(--superficie); box-shadow: var(--sombra); margin-bottom: var(--e4); }
+.app .aviso-registro p { margin: 0; font-weight: 700; }
+
+/* Lista agrupada por día, en tarjetas */
+.app .meses { display: flex; justify-content: space-between; align-items: center; }
+.app .dia { margin: var(--e3) 0 var(--e1); color: var(--texto-2); font-weight: 800; font-size: .85rem; }
+.app .movimientos { list-style: none; margin: 0; padding: 0; background: var(--superficie); border-radius: var(--radio); box-shadow: var(--sombra); overflow: hidden; }
+.app .movimientos li { display: grid; grid-template-columns: 2.5rem 1fr auto; gap: 0 var(--e3); align-items: center; padding: var(--e3) var(--e4); }
+.app .movimientos li + li { border-top: 1px solid var(--linea); }
+.app .movimientos .inicial { grid-row: span 2; width: 2.5rem; height: 2.5rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--superficie-2); font-weight: 800; }
+.app .movimientos .categoria { font-weight: 800; }
+.app .movimientos .importe { font-weight: 800; font-variant-numeric: tabular-nums; text-align: end; }
+.app .movimientos .ingreso .importe { color: var(--acento); }
+.app .movimientos .detalle { color: var(--texto-2); font-size: .875rem; }
+.app .movimientos .borrar { min-height: var(--alto-toque); border: 0; border-radius: var(--pildora); padding: 0 var(--e3);
+  background: var(--superficie-2); font-size: .875rem; font-weight: 700; cursor: pointer; }
+
+/* Resumen */
+.app .anillo { display: grid; grid-template-columns: 8.5rem 1fr; gap: var(--e4); align-items: center; }
+.app .anillo svg { width: 100%; height: auto; }
+.app .anillo .pista { stroke: var(--superficie-2); }
+.app .anillo .valor { stroke: var(--acento); stroke-linecap: round; }
+.app .anillo .texto-anillo { fill: var(--texto); font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; }
+.app .anillo p { margin: 0; }
+.app .anillo .etiqueta { font-weight: 800; font-size: 1.1rem; }
+.app .dos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e3); margin: 0 0 var(--e4); }
+.app .dos div { background: var(--superficie); border-radius: var(--radio); padding: var(--e3) var(--e4); box-shadow: var(--sombra); }
+.app .dos dt { color: var(--texto-2); font-weight: 700; font-size: .9rem; }
+.app .dos dd { margin: 0; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.app .puedes { background: var(--superficie-2); box-shadow: none; }
+.app .puedes .cifra { font-size: 2.5rem; font-weight: 800; margin: 0; font-variant-numeric: tabular-nums; }
+.app .leyenda { list-style: none; display: flex; gap: var(--e4); padding: 0; margin: 0 0 var(--e2); font-size: .875rem; font-weight: 700; }
+.app .leyenda li { display: inline-flex; align-items: center; gap: var(--e1); }
+.app svg.grafico { width: 100%; height: auto; display: block; }
+.app .serie-ingresos { fill: var(--serie-ingresos); }
+.app .serie-gastos { fill: var(--serie-gastos); }
+.app .rejilla { stroke: var(--linea); }
+.app .eje { fill: var(--texto-2); font-size: 11px; font-weight: 700; }
+
+/* Navegación: barra flotante con 4 destinos e iconos; "Más" abre una hoja con baldosas */
+.app .barra { position: absolute; left: var(--e4); right: var(--e4); bottom: max(var(--e4), env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(4, 1fr); padding: var(--e1); border-radius: 1.75rem;
+  background: var(--superficie); box-shadow: var(--sombra); }
+.app .barra button { min-height: 3.5rem; display: grid; justify-items: center; align-content: center; gap: 2px;
+  border: 0; border-radius: 1.5rem; background: none; font-size: .75rem; font-weight: 700; color: var(--texto-2); cursor: pointer; }
+.app .barra svg { width: 22px; height: 22px; }
+.app .barra button[aria-current="page"], .app .barra button.activo { background: var(--acento); color: var(--sobre-acento); }
+.app .hoja-mas { position: absolute; left: var(--e3); right: var(--e3); bottom: 6rem; padding: var(--e4);
+  border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra); }
+.app .hoja-mas ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--e2); }
+.app .hoja-mas button { width: 100%; min-height: 4.5rem; border: 0; border-radius: var(--radio-s); background: var(--superficie-2);
+  font-weight: 800; font-size: .85rem; cursor: pointer; }
+.app .hoja-mas button[aria-current="page"] { background: var(--acento); color: var(--sobre-acento); }
+.app .vista-otra { padding-top: var(--e8); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app, .app * { transition: background-color .2s, color .2s, box-shadow .2s; }
+  .app .hoja-mas:not([hidden]) { animation: crecer .2s cubic-bezier(.2, .9, .3, 1.2); transform-origin: bottom right; }
+  @keyframes crecer { from { transform: scale(.92); opacity: 0; } }
+}
+@media (forced-colors: active) {
+  .app .tarjeta, .app .barra, .app .hoja-mas, .app .movimientos, .app .dos div, .app .chips label, .app .interruptor label { border: 1px solid CanvasText; }
+  .app .chips label:has(input:checked), .app .interruptor label:has(input:checked), .app .barra button[aria-current="page"] { outline: 3px solid Highlight; }
+  .app .anillo .valor { stroke: CanvasText; } .app .serie-ingresos { fill: CanvasText; } .app .serie-gastos { fill: GrayText; }
+  .app .distintivo { border: 2px solid CanvasText; forced-color-adjust: none; }
+}
+</style>
+</head>
+<body>
+<header class="mq-cab">
+  <div>
+    <h1>Dirección B · Hucha</h1>
+    <p>Cálida y redondeada: el tema tiñe fondo y baldosas, tarjetas con sombra suave, chips grandes para el pulgar y barra flotante. Datos inventados.</p>
+  </div>
+  <div class="mq-grupo" role="group" aria-label="Modo">
+    <span>Modo</span>
+    <button type="button" data-pon="modo:claro" aria-pressed="true">Claro</button>
+    <button type="button" data-pon="modo:oscuro" aria-pressed="false">Oscuro</button>
+  </div>
+  <div class="mq-grupo" role="group" aria-label="Tema">
+    <span>Tema</span>
+    <button type="button" data-pon="tema:verde" aria-pressed="true">Verde</button>
+    <button type="button" data-pon="tema:rosa" aria-pressed="false">Rosa</button>
+    <button type="button" data-pon="tema:azul" aria-pressed="false">Azul</button>
+  </div>
+  <div class="mq-grupo">
+    <label><input type="checkbox" id="mq-staging"> Staging</label>
+    <label><input type="checkbox" id="mq-contraste-mas"> Más contraste</label>
+  </div>
+</header>
+
+<div class="mq-cuerpo">
+  <div class="telefono app">
+    <div class="pantalla">
+      <header class="cabecera">
+        <h1>Mis cuentas</h1>
+        <span class="distintivo" role="note">Staging · datos reales</span>
+        <button type="button" class="mes" aria-label="Mes: diciembre de 2026">Dic 2026</button>
+      </header>
+
+      <!-- ===================== INICIO ===================== -->
+      <section class="vista" data-vista="inicio" aria-labelledby="b-t-form">
+        <form class="tarjeta" onsubmit="return false" aria-labelledby="b-t-form">
+          <h2 id="b-t-form">Nuevo movimiento</h2>
+          <div class="importe-grande">
+            <label for="b-importe">¿Cuánto?</label>
+            <div class="fila">
+              <input id="b-importe" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00">
+              <span aria-hidden="true">€</span>
+            </div>
+          </div>
+          <fieldset class="interruptor">
+            <legend class="oculta">Tipo</legend>
+            <label><input type="radio" name="b-tipo" checked> Gasto</label>
+            <label><input type="radio" name="b-tipo"> Ingreso</label>
+          </fieldset>
+          <fieldset class="chips">
+            <legend>Categoría</legend>
+            <div class="fila">
+              <label><input type="radio" name="b-cat" checked> Alimentación</label>
+              <label><input type="radio" name="b-cat"> Restaurantes</label>
+              <label><input type="radio" name="b-cat"> Transporte</label>
+              <label><input type="radio" name="b-cat"> Ocio</label>
+              <label><input type="radio" name="b-cat"> Otras…</label>
+            </div>
+          </fieldset>
+          <fieldset class="chips">
+            <legend>Cómo pagas</legend>
+            <div class="fila">
+              <label><input type="radio" name="b-met" checked> Tarjeta</label>
+              <label><input type="radio" name="b-met"> Efectivo</label>
+              <label><input type="radio" name="b-met"> Bizum</label>
+              <label><input type="radio" name="b-met"> Transferencia</label>
+            </div>
+          </fieldset>
+          <details><summary>Fecha, variable o fijo, etiquetas y nota</summary><p class="ayuda">Mismos campos que hoy.</p></details>
+          <button class="boton" type="submit">Registrar</button>
+        </form>
+
+        <div class="aviso-registro" role="status">
+          <p>Registrado: Café 1,80 €</p>
+          <button type="button" class="enlace">Deshacer</button>
+        </div>
+
+        <h2>Con un toque</h2>
+        <div class="plantillas">
+          <button type="button"><span class="nombre">Café</span><span class="cuanto">1,80 €</span></button>
+          <button type="button"><span class="nombre">Menú del día</span><span class="cuanto">12,50 €</span></button>
+          <button type="button"><span class="nombre">Metro</span><span class="cuanto">2,55 €</span></button>
+          <button type="button"><span class="nombre">Gasolina</span><span class="cuanto">Importe al tocar</span></button>
+        </div>
+
+        <div class="meses">
+          <h2>Diciembre</h2>
+          <nav aria-label="Cambiar de mes"><button type="button" class="enlace" aria-label="Mes anterior">‹ Nov</button><button type="button" class="enlace" aria-label="Mes siguiente">Ene ›</button></nav>
+        </div>
+        <p class="dia">Hoy, 15/12</p>
+        <ul class="movimientos">
+          <li class="gasto"><span class="inicial" aria-hidden="true">A</span><span class="categoria">Alimentación</span><span class="importe">−42,30 €</span>
+            <span class="detalle">Tarjeta · #ejemplo</span><button type="button" class="borrar" aria-label="Borrar Alimentación 42,30 € del 15/12">Borrar</button></li>
+        </ul>
+        <p class="dia">Ayer, 14/12</p>
+        <ul class="movimientos">
+          <li class="gasto"><span class="inicial" aria-hidden="true">R</span><span class="categoria">Restaurantes</span><span class="importe">−12,50 €</span>
+            <span class="detalle">Efectivo</span><button type="button" class="borrar" aria-label="Borrar Restaurantes 12,50 € del 14/12">Borrar</button></li>
+        </ul>
+        <p class="dia">10/12 y antes</p>
+        <ul class="movimientos">
+          <li class="ingreso"><span class="inicial" aria-hidden="true">F</span><span class="categoria">Freelance</span><span class="importe">+350,00 €</span>
+            <span class="detalle">Transferencia · 10/12</span><button type="button" class="borrar" aria-label="Borrar Freelance 350,00 € del 10/12">Borrar</button></li>
+          <li class="ingreso"><span class="inicial" aria-hidden="true">N</span><span class="categoria">Nómina</span><span class="importe">+1.750,00 €</span>
+            <span class="detalle">Transferencia · 01/12</span><button type="button" class="borrar" aria-label="Borrar Nómina 1.750,00 € del 01/12">Borrar</button></li>
+          <li class="gasto"><span class="inicial" aria-hidden="true">V</span><span class="categoria">Vivienda</span><span class="importe">−650,00 €</span>
+            <span class="detalle">Fijo · 01/12</span><button type="button" class="borrar" aria-label="Borrar Vivienda 650,00 € del 01/12">Borrar</button></li>
+        </ul>
+      </section>
+
+      <!-- ===================== RESUMEN ===================== -->
+      <section class="vista" data-vista="resumen" aria-labelledby="b-t-res" hidden>
+        <div class="tarjeta">
+          <h2 id="b-t-res">Resumen de diciembre</h2>
+          <div class="anillo">
+            <svg viewBox="0 0 120 120" role="img" aria-label="Tasa de ahorro: 23,4 %">
+              <circle class="pista" cx="60" cy="60" r="52" fill="none" stroke-width="14"/>
+              <circle class="valor" cx="60" cy="60" r="52" fill="none" stroke-width="14" stroke-dasharray="76.45 326.73" transform="rotate(-90 60 60)"/>
+              <text class="texto-anillo" x="60" y="68" text-anchor="middle">23,4 %</text>
+            </svg>
+            <div>
+              <p class="etiqueta">Tasa de ahorro</p>
+              <p class="ayuda">De lo que has ingresado este mes, lo que no has gastado.</p>
+            </div>
+          </div>
+        </div>
+        <dl class="dos">
+          <div><dt>Ingresos</dt><dd>2.100,00 €</dd></div>
+          <div><dt>Gastos</dt><dd>1.608,60 €</dd></div>
+          <div><dt>Fijos</dt><dd>950,00 €</dd></div>
+          <div><dt>Variables</dt><dd>658,60 €</dd></div>
+        </dl>
+        <div class="tarjeta puedes">
+          <h2>Hoy puedes gastar</h2>
+          <p class="cifra">21,50 €</p>
+          <p class="ayuda">Gastos previstos a fin de mes: <strong>1.790,00 €</strong>. Calculado con 14 días; quedan 17, contando hoy.</p>
+        </div>
+        <div class="tarjeta">
+          <h2>Ingresos y gastos, 6 meses</h2>
+          <ul class="leyenda" aria-label="Leyenda">
+            <li><svg width="12" height="12" aria-hidden="true"><rect class="serie-ingresos" width="12" height="12" rx="6"/></svg>Ingresos</li>
+            <li><svg width="12" height="12" aria-hidden="true"><rect class="serie-gastos" width="12" height="12" rx="6"/></svg>Gastos</li>
+          </ul>
+          <svg class="grafico" viewBox="0 0 300 150" role="img" aria-label="Ingresos y gastos de julio a diciembre; detalle en la tabla">
+            <line class="rejilla" x1="0" x2="300" y1="20.9" y2="20.9"/><line class="rejilla" x1="0" x2="300" y1="75.5" y2="75.5"/>
+            <rect class="serie-ingresos" x="10" y="18.2" width="18" height="111.8" rx="6"/><rect class="serie-gastos" x="30" y="36.2" width="18" height="93.8" rx="6"/>
+            <rect class="serie-ingresos" x="58" y="18.2" width="18" height="111.8" rx="6"/><rect class="serie-gastos" x="78" y="24.2" width="18" height="105.8" rx="6"/>
+            <rect class="serie-ingresos" x="106" y="15.5" width="18" height="114.5" rx="6"/><rect class="serie-gastos" x="126" y="43.8" width="18" height="86.2" rx="6"/>
+            <rect class="serie-ingresos" x="154" y="15.5" width="18" height="114.5" rx="6"/><rect class="serie-gastos" x="174" y="40" width="18" height="90" rx="6"/>
+            <rect class="serie-ingresos" x="202" y="15.5" width="18" height="114.5" rx="6"/><rect class="serie-gastos" x="222" y="31.3" width="18" height="98.7" rx="6"/>
+            <rect class="serie-ingresos" x="250" y="15.5" width="18" height="114.5" rx="6"/><rect class="serie-gastos" x="270" y="42.2" width="18" height="87.8" rx="6"/>
+            <text class="eje" x="29" y="146" text-anchor="middle">jul</text><text class="eje" x="77" y="146" text-anchor="middle">ago</text>
+            <text class="eje" x="125" y="146" text-anchor="middle">sep</text><text class="eje" x="173" y="146" text-anchor="middle">oct</text>
+            <text class="eje" x="221" y="146" text-anchor="middle">nov</text><text class="eje" x="269" y="146" text-anchor="middle">dic</text>
+          </svg>
+          <details><summary>Ver los datos en una tabla</summary><p class="ayuda">(La tabla actual de la app.)</p></details>
+        </div>
+      </section>
+
+      <section class="vista vista-otra" data-vista="otra" hidden>
+        <div class="tarjeta"><h2 class="nombre-vista">Vista</h2>
+        <p class="ayuda">No maquetada. Usaría las mismas piezas: tarjetas, chips, baldosas y botones píldora de 44 px o más.</p></div>
+      </section>
+    </div>
+
+    <div class="hoja-mas" id="b-hoja" hidden>
+      <ul>
+        <li><button type="button" data-ir="presupuestos">Presupuestos</button></li>
+        <li><button type="button" data-ir="plantillas">Plantillas</button></li>
+        <li><button type="button" data-ir="recurrentes">Recurrentes</button></li>
+        <li><button type="button" data-ir="importar">Importar</button></li>
+        <li><button type="button" data-ir="cuenta">Mi cuenta</button></li>
+        <li><button type="button" data-ir="salir">Salir</button></li>
+      </ul>
+    </div>
+    <nav class="barra" aria-label="Principal">
+      <button type="button" data-ir="inicio" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+      <button type="button" data-ir="resumen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-7"/></svg>Resumen</button>
+      <button type="button" data-ir="tickets">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Tickets</button>
+      <button type="button" data-mas aria-expanded="false" aria-controls="b-hoja">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg>Más</button>
+    </nav>
+    <span id="sonda" hidden></span>
+  </div>
+
+  <aside class="mq-contraste" aria-labelledby="mq-t-contraste">
+    <h2 id="mq-t-contraste">Contraste medido en vivo</h2>
+    <table><thead><tr><th scope="col">Par</th><th scope="col">Ratio</th></tr></thead><tbody id="mq-filas"></tbody></table>
+    <p>Medido por el navegador (color pintado en un canvas, fórmula WCAG 2.x). Mínimo: 4,5:1. El último par no se usa en la maqueta: es la regla "el acento no va como texto sobre la superficie 2".</p>
+  </aside>
+</div>
+
+<script>
+const PARES = [
+  ["Texto / fondo", "--texto", "--fondo"],
+  ["Texto / superficie", "--texto", "--superficie"],
+  ["Texto / superficie 2", "--texto", "--superficie-2"],
+  ["Secundario / fondo", "--texto-2", "--fondo"],
+  ["Secundario / superficie 2", "--texto-2", "--superficie-2"],
+  ["Acento (ingresos) / superficie", "--acento", "--superficie"],
+  ["Acento (enlaces) / fondo", "--acento", "--fondo"],
+  ["Botón y chip: texto / acento", "--sobre-acento", "--acento"],
+  ["Error / superficie", "--error", "--superficie"],
+  ["(no se usa) Acento / superficie 2", "--acento", "--superficie-2"],
+];
+const NOMBRES = { presupuestos: "Presupuestos", plantillas: "Plantillas", recurrentes: "Recurrentes", tickets: "Tickets", importar: "Importar", cuenta: "Mi cuenta", salir: "Salir (cierra la sesión)" };
+const EN_BARRA = ["inicio", "resumen", "tickets"];
+</script>
+<script>
+(() => {
+  const raiz = document.documentElement;
+  const app = document.querySelector(".app");
+  document.querySelectorAll("[data-pon]").forEach((boton) => {
+    boton.addEventListener("click", () => {
+      const [clave, valor] = boton.dataset.pon.split(":");
+      raiz.dataset[clave] = valor;
+      document.querySelectorAll(`[data-pon^="${clave}:"]`).forEach((b) => b.setAttribute("aria-pressed", String(b === boton)));
+      medir();
+    });
+  });
+  document.getElementById("mq-staging").addEventListener("change", (e) => {
+    if (e.target.checked) raiz.dataset.staging = "si"; else delete raiz.dataset.staging;
+  });
+  document.getElementById("mq-contraste-mas").addEventListener("change", (e) => {
+    if (e.target.checked) raiz.dataset.contraste = "mas"; else delete raiz.dataset.contraste;
+    medir();
+  });
+
+  const hoja = app.querySelector("[id$='-hoja']");
+  const mas = app.querySelector("[data-mas]");
+  function abrirHoja(abrir) { hoja.hidden = !abrir; mas.setAttribute("aria-expanded", String(abrir)); }
+  mas.addEventListener("click", () => abrirHoja(hoja.hidden));
+  app.addEventListener("keydown", (e) => { if (e.key === "Escape" && !hoja.hidden) { abrirHoja(false); mas.focus(); } });
+  app.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => ir(b.dataset.ir)));
+  function ir(destino) {
+    const propia = app.querySelector(`.vista[data-vista="${destino}"]`);
+    app.querySelectorAll(".vista").forEach((v) => { v.hidden = v !== (propia ?? app.querySelector('.vista[data-vista="otra"]')); });
+    if (!propia) app.querySelector(".nombre-vista").textContent = NOMBRES[destino] ?? destino;
+    app.querySelectorAll("[data-ir]").forEach((b) => { if (b.dataset.ir === destino) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    mas.classList.toggle("activo", !EN_BARRA.includes(destino));
+    abrirHoja(false);
+    app.querySelector(".pantalla").scrollTop = 0;
+  }
+
+  const lienzo = document.createElement("canvas");
+  lienzo.width = lienzo.height = 1;
+  const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+  const sonda = document.getElementById("sonda");
+  function rgb(token) {
+    sonda.style.color = `var(${token})`;
+    const css = getComputedStyle(sonda).color;
+    ctx.fillStyle = "#010203";
+    ctx.fillStyle = css;
+    if (ctx.fillStyle === "#010203") return null;
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillRect(0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
+  }
+  const lineal = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lineal(r) + 0.7152 * lineal(g) + 0.0722 * lineal(b);
+  function medir() {
+    const cuerpo = document.getElementById("mq-filas");
+    cuerpo.replaceChildren();
+    for (const [nombre, a, b] of PARES) {
+      const x = rgb(a), y = rgb(b);
+      const fila = document.createElement("tr");
+      const celdaNombre = document.createElement("td");
+      const celdaRatio = document.createElement("td");
+      celdaNombre.textContent = nombre;
+      if (!x || !y) { celdaRatio.textContent = "n/d"; }
+      else {
+        const [claro, oscuro] = [lum(x), lum(y)].sort((p, q) => q - p);
+        const r = (claro + 0.05) / (oscuro + 0.05);
+        celdaRatio.textContent = r.toFixed(2).replace(".", ",") + ":1" + (r < 4.5 ? " ✗" : "");
+        if (r < 4.5) celdaRatio.className = "mal";
+      }
+      fila.append(celdaNombre, celdaRatio);
+      cuerpo.append(fila);
+    }
+  }
+  medir();
+})();
+</script>
+</body>
+</html>

@@ -11,10 +11,14 @@ import { crearClienteApi } from "./api/cliente";
 import { App } from "./App";
 import { configurarAmplify, servicioAmplify } from "./autenticacion/amplify";
 import { ConfiguracionInvalida, leerConfiguracion } from "./configuracion";
+import { entornoDelDocumento, tituloDe } from "./entorno";
 import { aplicarTema, leerTemaGuardado } from "./tema/tema";
 
 // El tema, antes de pintar nada: así no se ve un instante el verde al entrar (ADR 0013).
 aplicarTema(leerTemaGuardado());
+// El entorno lo marca el build solo en index.html (ADR 0033, enmienda): el JS es el mismo en los dos.
+const entorno = entornoDelDocumento(document.documentElement);
+document.title = tituloDe(entorno);
 
 const raiz = document.getElementById("raiz");
 if (raiz === null) {
@@ -34,7 +38,7 @@ try {
   });
   createRoot(raiz).render(
     <StrictMode>
-      <App servicio={servicioAmplify} cliente={cliente} />
+      <App servicio={servicioAmplify} cliente={cliente} entorno={entorno} />
     </StrictMode>,
   );
 } catch (error) {

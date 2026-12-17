@@ -6,6 +6,7 @@ que el build falso deje su `dist/` allí y no en el repositorio. Ningún test ll
 """
 
 import os
+import re
 import shutil
 import subprocess
 from fnmatch import fnmatch
@@ -68,11 +69,16 @@ dir="${FAKE_DIR:?}"
   echo "VITE_API_URL=${VITE_API_URL-<sin definir>}"
   echo "VITE_COGNITO_USER_POOL_ID=${VITE_COGNITO_USER_POOL_ID-<sin definir>}"
   echo "VITE_COGNITO_CLIENTE_ID=${VITE_COGNITO_CLIENTE_ID-<sin definir>}"
+  echo "VITE_ENTORNO=${VITE_ENTORNO-<sin definir>}"
 } >>"$dir/npm-env.log"
 mkdir -p dist/assets
-echo '<html></html>' >dist/index.html
+# FAKE_INDEX: un build que ignora la variable y deja el HTML que se le diga (para la guarda tras
+# construir, plan 5.2.4). Sin ella, un index.html sin marca.
+echo "${FAKE_INDEX:-<html></html>}" >dist/index.html
 echo 'console.log(1)' >dist/assets/x.js
 echo 'fecha,importe,concepto' >dist/ejemplo-importacion.csv
+# FAKE_INDEX_MODO: deja el index.html con esos permisos (000: existe pero no se puede leer).
+if [ -n "${FAKE_INDEX_MODO-}" ]; then chmod "$FAKE_INDEX_MODO" dist/index.html; fi
 """
 
 CONFIG_CENTINELA = """#!/usr/bin/env bash
@@ -144,11 +150,16 @@ class Entorno:
             "FAKE_BUCKETS": buckets,
         }
 
-    def dist_completo(self, sueltos: tuple[str, ...] = (SUELTO,)) -> Path:
+    def dist_completo(
+        self,
+        sueltos: tuple[str, ...] = (SUELTO,),
+        index: str = "<html></html>",
+        js: str = "console.log(1)",
+    ) -> Path:
         dist = self.tmp / "dist-listo"
         (dist / "assets").mkdir(parents=True)
-        (dist / "index.html").write_text("<html></html>", encoding="utf-8")
-        (dist / "assets" / "x.js").write_text("console.log(1)", encoding="utf-8")
+        (dist / "index.html").write_text(index, encoding="utf-8")
+        (dist / "assets" / "x.js").write_text(js, encoding="utf-8")
         for nombre in sueltos:
             (dist / nombre).write_text("contenido", encoding="utf-8")
         return dist.resolve()
@@ -692,3 +703,357 @@ def test_el_modo_local_sube_tambien_los_archivos_sueltos_del_build(tmp_path: Pat
     assert list(subidos) == [SUELTO], f"el build deja {SUELTO} en dist/: {sorted(subidos)}"
     assert valor_de(subidos[SUELTO], "--cache-control") == "no-cache"
     assert secuencia(llamadas, dist) == ETAPAS, f"orden: {secuencia(llamadas, dist)}"
+
+
+# ---------------------------------------------------------------------------
+# 11. La numeración de los pasos de la cabecera coincide con la de los `echo` de progreso
+# ---------------------------------------------------------------------------
+def numeros_de_pasos() -> tuple[list[int], list[int]]:
+    """Números de los pasos de la cabecera (`# N. ...`) y de los `echo "N. ..."` del script.
+
+    El paso 2 tiene dos `echo` (con WEB_DIST y sin él): cuentan como un solo paso.
+    """
+    lineas = (RAIZ / "scripts" / "deploy-frontend.sh").read_text(encoding="utf-8").splitlines()
+    en_cabecera = (re.match(r"^# (\d+)\. ", linea) for linea in lineas)
+    en_progreso = (re.match(r'^\s*echo "(\d+)\. ', linea) for linea in lineas)
+    cabecera = {int(m.group(1)) for m in en_cabecera if m}
+    progreso = {int(m.group(1)) for m in en_progreso if m}
+    return sorted(cabecera), sorted(progreso)
+
+
+# ---------------------------------------------------------------------------
+# 12. Distintivo de staging (mejora 03, plan 5.2.4 y test E6; ADR 0033, enmienda)
+#     VITE_ENTORNO la fija el script según el destino, y una guarda impide subir a producción
+#     un index.html marcado como staging.
+# ---------------------------------------------------------------------------
+MARCA = 'data-entorno="staging"'
+INDEX_STAGING = f'<html lang="es" {MARCA}></html>'
+INDEX_PRODUCCION = '<html lang="es"></html>'
+# La misma marca escrita de otras formas válidas en HTML: un minificador puede quitar las comillas
+# del atributo, y las comillas simples y los espacios junto al `=` son HTML correcto.
+INDEX_STAGING_ALTERNATIVOS = [
+    pytest.param("<html lang=es data-entorno=staging></html>", id="sin comillas"),
+    pytest.param("<html data-entorno=staging lang=es>", id="sin comillas y sin cierre de etiqueta"),
+    pytest.param("<html lang='es' data-entorno='staging'></html>", id="comillas simples"),
+    pytest.param('<html lang="es" data-entorno = "staging"></html>', id="espacios junto al igual"),
+    pytest.param("<html lang=es data-entorno=staging\n></html>", id="sin comillas y salto"),
+    # Revisor, segunda pasada: la marca pegada al atributo anterior (un minificador quita el espacio
+    # tras unas comillas) y el nombre del atributo en mayúsculas (los nombres de atributo HTML no
+    # distinguen mayúsculas).
+    pytest.param('<html lang="es"data-entorno="staging"></html>', id="pegada al atributo anterior"),
+    pytest.param('<html lang="es" DATA-ENTORNO="staging"></html>', id="nombre en mayúsculas"),
+    pytest.param("<html lang=es Data-Entorno=staging></html>", id="mayúsculas mixtas sin comillas"),
+]
+DESTINO_PRODUCCION = {"WEB_BUCKET": BUCKET_PRODUCCION, "WEB_DISTRIBUCION": DISTRIBUCION, **CI}
+# El texto propio del error de la guarda (scripts/deploy-frontend.sh, `no_es_de_staging`).
+MENSAJE_DE_LA_GUARDA = "no se sube a producción"
+
+
+def variable_de_npm(entorno: Entorno) -> list[str]:
+    """Las líneas `VITE_ENTORNO=...` que vio el `npm` falso (una por cada build)."""
+    return [linea for linea in entorno.entorno_de_npm() if linea.startswith("VITE_ENTORNO=")]
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        pytest.param(INDEX_STAGING, id="marca tras lang"),
+        pytest.param(f'<html {MARCA} lang="es"></html>', id="marca antes de lang"),
+        pytest.param(
+            f'<!doctype html>\n<html\n  lang="es"\n  {MARCA}\n>\n<head></head></html>',
+            id="etiqueta en varias líneas",
+        ),
+    ],
+)
+def test_un_web_dist_de_staging_hacia_produccion_sale_con_2_sin_llamar_a_aws(
+    tmp_path: Path, index: str
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    variables = {**DESTINO_PRODUCCION, "WEB_DIST": str(entorno.dist_completo(index=index))}
+
+    resultado = entorno.ejecutar(variables)
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert entorno.aws() == [], "la guarda debe saltar antes de cualquier llamada a aws"
+    assert entorno.npm() == []
+    assert MENSAJE_DE_LA_GUARDA in resultado.stderr, f"debe decir por qué: {resultado.stderr}"
+
+
+@pytest.mark.parametrize("index", INDEX_STAGING_ALTERNATIVOS)
+def test_la_guarda_con_web_dist_ve_la_marca_sin_comillas_o_con_comillas_simples(
+    tmp_path: Path, index: str
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    variables = {**DESTINO_PRODUCCION, "WEB_DIST": str(entorno.dist_completo(index=index))}
+
+    resultado = entorno.ejecutar(variables)
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert entorno.aws() == [], "la guarda debe saltar antes de cualquier llamada a aws"
+    assert entorno.npm() == []
+    assert MENSAJE_DE_LA_GUARDA in resultado.stderr, f"debe decir por qué: {resultado.stderr}"
+
+
+@pytest.mark.parametrize("index", INDEX_STAGING_ALTERNATIVOS)
+def test_un_index_de_staging_en_otra_forma_hacia_staging_se_sube(
+    tmp_path: Path, index: str
+) -> None:
+    """La guarda es solo de producción: hacia staging la misma marca no estorba."""
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo(index=index)
+
+    resultado = entorno.ejecutar({**DESTINO, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    assert secuencia(entorno.aws(), dist) == ETAPAS
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        pytest.param('<html lang="es" data-entorno="produccion"></html>', id="otro valor"),
+        pytest.param("<html lang=es data-entorno=produccion></html>", id="otro valor sin comillas"),
+        pytest.param('<html lang="es" data-otro="staging"></html>', id="otro atributo"),
+        pytest.param('<html lang="es"data-otro="staging"></html>', id="otro atributo pegado"),
+        pytest.param('<html DATA-ENTORNO="produccion"></html>', id="otro valor, nombre en mayús."),
+    ],
+)
+def test_la_guarda_no_confunde_otros_valores_u_otros_atributos_con_la_marca(
+    tmp_path: Path, index: str
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo(index=index)
+
+    resultado = entorno.ejecutar({**DESTINO_PRODUCCION, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    assert secuencia(entorno.aws(), dist) == ETAPAS
+
+
+def test_un_web_dist_de_staging_sin_destino_explicito_tambien_es_produccion(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    variables = {"WEB_DIST": str(entorno.dist_completo(index=INDEX_STAGING))}
+
+    resultado = entorno.ejecutar(variables)
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert entorno.aws() == [], "el destino por defecto es producción: debe saltar antes de aws"
+    assert entorno.npm() == []
+
+
+def test_un_web_dist_de_staging_hacia_staging_se_sube(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo(index=INDEX_STAGING)
+
+    resultado = entorno.ejecutar({**DESTINO, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    llamadas = entorno.aws()
+    assert secuencia(llamadas, dist) == ETAPAS, f"orden: {secuencia(llamadas, dist)}"
+    index = unica(llamadas, dist, "index")
+    assert f"s3://{BUCKET}/index.html" in index
+    assert MARCA in Path(index[2]).read_text(encoding="utf-8"), "se sube el index.html marcado"
+
+
+def test_un_web_dist_sin_marca_hacia_produccion_se_sube(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo(index=INDEX_PRODUCCION)
+
+    resultado = entorno.ejecutar({**DESTINO_PRODUCCION, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    llamadas = entorno.aws()
+    assert secuencia(llamadas, dist) == ETAPAS, f"orden: {secuencia(llamadas, dist)}"
+    assert f"s3://{BUCKET_PRODUCCION}/index.html" in unica(llamadas, dist, "index")
+
+
+def test_la_marca_en_un_asset_no_es_la_marca_de_index_html(tmp_path: Path) -> None:
+    """La guarda mira el index.html, no todo el dist: el JS puede nombrar el atributo."""
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    js = f"el.getAttribute('data-entorno') // {MARCA}"
+    dist = entorno.dist_completo(index=INDEX_PRODUCCION, js=js)
+
+    resultado = entorno.ejecutar({**DESTINO_PRODUCCION, "WEB_DIST": str(dist)})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    assert secuencia(entorno.aws(), dist) == ETAPAS
+
+
+@pytest.mark.parametrize("heredada", ["staging", "produccion", "Staging", "dev", ""])
+@pytest.mark.parametrize(
+    "destino",
+    [
+        pytest.param({}, id="modo local"),
+        pytest.param({**DESTINO_PRODUCCION, **VITE}, id="bucket de producción y VITE_*"),
+    ],
+)
+def test_al_construir_para_produccion_el_npm_no_recibe_vite_entorno(
+    tmp_path: Path, destino: dict[str, str], heredada: str
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar({**destino, "VITE_ENTORNO": heredada})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    assert len(entorno.npm()) == 1, "debe construir"
+    assert variable_de_npm(entorno) == ["VITE_ENTORNO=<sin definir>"], (
+        "una VITE_ENTORNO olvidada en la terminal no debe llegar al build de producción: "
+        f"{variable_de_npm(entorno)}"
+    )
+
+
+def test_al_construir_para_produccion_sin_vite_entorno_heredada_tampoco_la_recibe(
+    tmp_path: Path,
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar({})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    assert variable_de_npm(entorno) == ["VITE_ENTORNO=<sin definir>"]
+
+
+@pytest.mark.parametrize("heredada", [None, "staging", "produccion", "dev", ""])
+def test_al_construir_para_staging_el_npm_recibe_vite_entorno_staging(
+    tmp_path: Path, heredada: str | None
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    variables = {**DESTINO, **VITE}
+    if heredada is not None:
+        variables["VITE_ENTORNO"] = heredada
+
+    resultado = entorno.ejecutar(variables)
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    assert len(entorno.npm()) == 1, "debe construir"
+    assert variable_de_npm(entorno) == ["VITE_ENTORNO=staging"], (
+        f"el build de staging recibe VITE_ENTORNO=staging, no {variable_de_npm(entorno)}"
+    )
+
+
+def test_el_build_de_staging_se_sube_con_su_marca(tmp_path: Path) -> None:
+    """Un index.html marcado va a staging sin problema (la guarda es solo de producción)."""
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar({**DESTINO, **VITE, "FAKE_INDEX": INDEX_STAGING})
+
+    assert resultado.returncode == 0, resumen(resultado, entorno)
+    dist = (entorno.repo / "frontend" / "dist").resolve()
+    assert secuencia(entorno.aws(), dist) == ETAPAS
+
+
+@pytest.mark.parametrize(
+    "destino",
+    [
+        pytest.param({}, id="modo local"),
+        pytest.param({**DESTINO_PRODUCCION, **VITE}, id="bucket de producción y VITE_*"),
+    ],
+)
+def test_un_build_marcado_hacia_produccion_sale_con_2_tras_construir_y_antes_de_subir(
+    tmp_path: Path, destino: dict[str, str]
+) -> None:
+    """Un build que ignora VITE_ENTORNO y marca el HTML igualmente: la guarda lo atrapa."""
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar({**destino, "FAKE_INDEX": INDEX_STAGING})
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert len(entorno.npm()) == 1, "la guarda de después del build exige haber construido"
+    subidas = subidas_o_invalidaciones(entorno.aws())
+    assert not subidas, f"con un index.html de staging no debe subir ni invalidar nada: {subidas}"
+    assert MENSAJE_DE_LA_GUARDA in resultado.stderr, f"debe decir por qué: {resultado.stderr}"
+
+
+@pytest.mark.parametrize("index", INDEX_STAGING_ALTERNATIVOS)
+@pytest.mark.parametrize(
+    "destino",
+    [
+        pytest.param({}, id="modo local"),
+        pytest.param({**DESTINO_PRODUCCION, **VITE}, id="bucket de producción y VITE_*"),
+    ],
+)
+def test_la_guarda_tras_construir_ve_la_marca_sin_comillas_o_con_comillas_simples(
+    tmp_path: Path, destino: dict[str, str], index: str
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+
+    resultado = entorno.ejecutar({**destino, "FAKE_INDEX": index})
+
+    assert resultado.returncode == 2, resumen(resultado, entorno)
+    assert len(entorno.npm()) == 1, "la guarda de después del build exige haber construido"
+    subidas = subidas_o_invalidaciones(entorno.aws())
+    assert not subidas, f"con un index.html de staging no debe subir ni invalidar nada: {subidas}"
+    assert MENSAJE_DE_LA_GUARDA in resultado.stderr, f"debe decir por qué: {resultado.stderr}"
+
+
+# Un index.html que existe pero no se puede leer: `grep` falla con código 2 y la guarda no puede
+# saber si lleva la marca. Ante la duda no sube (falla cerrada): código distinto de 0 y ninguna
+# subida. `chmod 000` no impide leer a root: se salta, con el motivo a la vista.
+SIN_LEER_COMO_ROOT = pytest.mark.skipif(
+    os.geteuid() == 0,
+    reason="como root, chmod 000 no impide leer el archivo: no se puede simular un index ilegible",
+)
+
+
+def dejar_ilegible(index: Path) -> None:
+    index.chmod(0o000)
+    if os.access(index, os.R_OK):
+        index.chmod(0o644)
+        pytest.skip("este sistema de archivos deja leer un archivo con permisos 000")
+
+
+@SIN_LEER_COMO_ROOT
+def test_un_index_ilegible_hacia_produccion_con_web_dist_no_deja_subir(tmp_path: Path) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    dist = entorno.dist_completo(index=INDEX_PRODUCCION)
+    dejar_ilegible(dist / "index.html")
+    try:
+        resultado = entorno.ejecutar({**DESTINO_PRODUCCION, "WEB_DIST": str(dist)})
+    finally:
+        (dist / "index.html").chmod(0o644)
+
+    assert resultado.returncode != 0, "un index.html ilegible no debe dar por buena la guarda\n" + (
+        resumen(resultado, entorno)
+    )
+    subidas = subidas_o_invalidaciones(entorno.aws())
+    assert not subidas, f"con un index.html ilegible no debe subir ni invalidar nada: {subidas}"
+
+
+@SIN_LEER_COMO_ROOT
+@pytest.mark.parametrize(
+    "destino",
+    [
+        pytest.param({}, id="modo local"),
+        pytest.param({**DESTINO_PRODUCCION, **VITE}, id="bucket de producción y VITE_*"),
+    ],
+)
+def test_un_index_ilegible_tras_construir_hacia_produccion_no_deja_subir(
+    tmp_path: Path, destino: dict[str, str]
+) -> None:
+    entorno = Entorno(tmp_path, DOS_BUCKETS)
+    index = entorno.repo / "frontend" / "dist" / "index.html"
+    try:
+        resultado = entorno.ejecutar({**destino, "FAKE_INDEX_MODO": "000"})
+    finally:
+        if index.exists():
+            index.chmod(0o644)
+
+    assert len(entorno.npm()) == 1, "la guarda de después del build exige haber construido"
+    assert resultado.returncode != 0, "un index.html ilegible no debe dar por buena la guarda\n" + (
+        resumen(resultado, entorno)
+    )
+    subidas = subidas_o_invalidaciones(entorno.aws())
+    assert not subidas, f"con un index.html ilegible no debe subir ni invalidar nada: {subidas}"
+
+
+def test_la_cabecera_numera_los_pasos_igual_que_los_echo_de_progreso() -> None:
+    cabecera, progreso = numeros_de_pasos()
+
+    assert cabecera, "no encuentro los pasos numerados (`# 1. ...`) de la cabecera"
+    assert progreso, 'no encuentro los `echo "1. ..."` de progreso'
+    assert cabecera == list(range(1, len(cabecera) + 1)), f"cabecera mal numerada: {cabecera}"
+    assert progreso == list(range(1, len(progreso) + 1)), f"echo mal numerados: {progreso}"
+    assert cabecera == progreso, (
+        f"la cabecera tiene {len(cabecera)} pasos y el script {len(progreso)} `echo` de progreso: "
+        f"cabecera {cabecera}, echo {progreso}"
+    )

@@ -90,7 +90,7 @@ export function PantallaRecurrentes({ cliente, mes }: Props) {
   const lleno = recurrentes.length >= MAXIMO;
 
   return (
-    <section aria-labelledby="titulo-recurrentes">
+    <section aria-labelledby="titulo-recurrentes" className="tarjeta">
       <h2 id="titulo-recurrentes">Recurrentes</h2>
       <p>
         Los movimientos que se repiten cada mes (el alquiler, la nómina…). Se crean solos a las 6:00 de su día, con su
@@ -146,13 +146,22 @@ export function PantallaRecurrentes({ cliente, mes }: Props) {
           {recurrentes.map((r) => (
             <li key={r.id} className={[r.tipo === "INGRESO" ? "ingreso" : "", r.activo ? "" : "en-pausa"].join(" ").trim() || undefined}>
               <span className="fecha">Día {r.diaDelMes}</span>
-              <span className="categoria">{r.nombre}</span>
+              <span className="categoria">
+                {r.nombre}
+                {!r.activo && (
+                  <>
+                    {" "}
+                    <span className="marca">En pausa</span>
+                  </>
+                )}
+              </span>
               <span className="importe">
                 {r.tipo === "INGRESO" ? "+" : "−"}
                 {formatearImporte(r.importeCentimos)}
               </span>
               <span className="detalle">
-                {nombreDe(r.categoria)} · {nombreDe(r.metodoPago)} · {estadoEnTexto(r, mes)}
+                {nombreDe(r.categoria)} · {nombreDe(r.metodoPago)}
+                {r.activo && ` · ${estadoEnTexto(r, mes)}`}
               </span>
               <span className="acciones">
                 <button
@@ -202,8 +211,8 @@ export function PantallaRecurrentes({ cliente, mes }: Props) {
   );
 }
 
+/** Solo de los activos: uno en pausa ya lleva su marca junto al nombre. */
 function estadoEnTexto(r: Recurrente, mes: string): string {
-  if (!r.activo) return "en pausa";
   if (r.ultimoMesGenerado === mes) return `ya creado en ${nombreDelMes(mes)}`;
   return "pendiente este mes";
 }

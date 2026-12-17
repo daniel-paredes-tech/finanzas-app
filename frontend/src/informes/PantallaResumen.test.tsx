@@ -1,5 +1,5 @@
 // La pantalla Resumen contra la API falsa en memoria.
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -65,8 +65,103 @@ describe("PantallaResumen", () => {
     preparar([]);
 
     expect(await screen.findByText("Aún no hay resumen de este mes.", { exact: false })).toBeInTheDocument();
-    expect(document.querySelector(".cifra-valor")?.textContent).toBe("—");
+    // Antes la cifra decía "—"; ahora el anillo dice "Sin ingresos este mes" y no pinta arco.
+    // El rótulo "Tasa de ahorro" y esa frase se leen como texto: el svg es decorativo.
+    expect(screen.getByText("Sin ingresos este mes")).toBeInTheDocument();
+    expect(screen.getByText("Tasa de ahorro", { selector: ".cifra-etiqueta" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Tasa de ahorro/, hidden: true })).not.toBeInTheDocument();
+    expect(document.querySelector(".anillo svg")).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector(".anillo-arco")).toBeNull();
     expect(screen.getAllByText("Sin gastos este mes.")).toHaveLength(2);
+  });
+
+  // --- El anillo de la tasa (mejora 03, plan 4.6) -------------------------------------------
+
+  it("la tasa de ahorro sale en un anillo decorativo (aria-hidden) con el dato en texto, y arco proporcional (atributo)", async () => {
+    preparar();
+
+    // El dato se encuentra por su texto, junto al rótulo "Tasa de ahorro". (La evolución de los
+    // meses repite "57,5 %" en su gráfico y su tabla: por eso se acota a la cifra del anillo.)
+    const cifra = await screen.findByText("57,5 %", { selector: ".cifra-valor" });
+    expect(screen.getAllByText("57,5 %", { selector: ".cifra-valor" })).toHaveLength(1);
+    const anillo = cifra.closest(".anillo");
+    if (anillo === null) throw new Error("La cifra debe ir dentro del anillo (`.anillo`).");
+    expect(screen.getByText("Tasa de ahorro", { selector: ".cifra-etiqueta" })).toBeInTheDocument();
+    // El svg no es una imagen con nombre (se leería dos veces): está oculto a los lectores.
+    const svg = anillo.querySelector("svg");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+    expect(svg).not.toHaveAttribute("role");
+    expect(screen.queryByRole("img", { name: /Tasa de ahorro/, hidden: true })).not.toBeInTheDocument();
+    const arco = anillo.querySelector(".anillo-arco");
+    expect(arco).not.toBeNull();
+    expect(arco).toHaveAttribute("stroke-dasharray", "57.5 100");
+    expect(arco).not.toHaveAttribute("style");
+  });
+
+  it("con gasto mayor que ingreso, el anillo no tiene arco y la cifra lleva el signo, junto al aviso", async () => {
+    preparar([{ ...DICIEMBRE, gastos: 250000, tasaAhorroPuntosBasicos: -2500 }]);
+
+    const cifra = await screen.findByText(/^[-−]25\s%$/, { selector: ".cifra-valor" });
+    const anillo = cifra.closest(".anillo");
+    if (anillo === null) throw new Error("La cifra debe ir dentro del anillo (`.anillo`).");
+    expect(anillo.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(anillo.querySelector(".anillo-arco")).toBeNull();
+    expect(screen.getByText(/has gastado más de lo que has ingresado/)).toBeInTheDocument();
+  });
+
+  it("cambiar de mes pone el anillo de ese mes", async () => {
+    preparar([DICIEMBRE, { ...DICIEMBRE, mes: "2026-11", tasaAhorroPuntosBasicos: 1000 }]);
+    await screen.findByText("57,5 %", { selector: ".cifra-valor" });
+
+    await userEvent.click(screen.getByRole("button", { name: "← Mes anterior" }));
+
+    expect(await screen.findByText("10 %", { selector: ".cifra-valor" })).toBeInTheDocument();
+    expect(document.querySelector(".anillo-arco")).toHaveAttribute("stroke-dasharray", "10 100");
+  });
+
+  // --- aria-busy y recarga ------------------------------------------------------------------
+
+  it("mientras carga, la sección está ocupada (aria-busy) y, al terminar, deja de estarlo", async () => {
+    preparar();
+
+    const seccion = screen.getByRole("region", { name: /Resumen de diciembre de 2026/ });
+    expect(seccion).toHaveAttribute("aria-busy", "true");
+
+    await screen.findByText("Tasa de ahorro", { selector: ".cifra-etiqueta" });
+    expect(seccion).toHaveAttribute("aria-busy", "false");
+    expect(document.querySelector(".informe")).toHaveAttribute("aria-busy", "false");
+  });
+
+  it("al actualizar mantiene lo anterior (las cifras) como .informe.recargando con aria-busy", async () => {
+    const api = new ApiFalsa();
+    api.resumenes.set(DICIEMBRE.mes, DICIEMBRE);
+    let retener = false;
+    let soltar: () => void = () => undefined;
+    const puerta = new Promise<void>((resolver) => {
+      soltar = resolver;
+    });
+    const cliente = crearClienteApi({
+      baseUrl: "https://api.ejemplo",
+      obtenerToken: () => Promise.resolve("t"),
+      fetch: (...args: Parameters<typeof api.fetch>) => (retener ? puerta.then(() => api.fetch(...args)) : api.fetch(...args)),
+    });
+    render(<PantallaResumen cliente={cliente} mesInicial="2026-12" hoy={HOY} />);
+    await screen.findByText("Tasa de ahorro", { selector: ".cifra-etiqueta" });
+
+    retener = true;
+    await userEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+
+    const informe = document.querySelector(".informe");
+    expect(informe).toHaveClass("recargando");
+    expect(informe).toHaveAttribute("aria-busy", "true");
+    expect(texto(document.querySelector(".cifra-valor")?.textContent ?? null)).toBe("57,5 %");
+
+    retener = false;
+    soltar();
+    await waitFor(() => {
+      expect(document.querySelector(".informe")).not.toHaveClass("recargando");
+    });
+    expect(document.querySelector(".informe")).toHaveAttribute("aria-busy", "false");
   });
 
   it("avisa si se ha gastado más de lo ingresado", async () => {

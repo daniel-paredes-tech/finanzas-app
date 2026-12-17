@@ -3,6 +3,7 @@
 - **Estado:** aceptada
 - **Fecha:** 2026-12-07
 - **Decidida por:** Claude, con la aprobación del usuario (los tokens en `sessionStorage`, el 2026-12-06)
+- **Modificada por:** ADR 0034 (enmienda "Tema como paleta completa", mejora 03, propuesta el 15/12/2026)
 
 ## Contexto
 La etapa 4 trae la web: el "registro en 5 segundos" desde el móvil. `docs/arquitectura.md` fija React + Vite + TypeScript y `aws-amplify` solo para Auth, sin Amplify Hosting. Quedaban por decidir:
@@ -93,3 +94,13 @@ Decidida por el usuario (opción A: en el dispositivo; y la excepción acotada a
 - **Dónde se guarda:** en `localStorage` de este dispositivo (`src/tema/tema.ts`). Es una preferencia visual, no un dato de la persona. `main.tsx` la aplica **antes** de pintar la app (sin script en línea en `index.html`, por la CSP), así que no parpadea el verde.
 - **La excepción al punto 5:** la prohibición de `localStorage` protege los **tokens** (que sigan en `sessionStorage`). ESLint la mantiene en todo el código salvo en `src/tema/tema.ts`, que puede usar `window.localStorage` (no a secas, ni por `globalThis` o `self`) para una sola clave, `finanzas-app.tema`, cuyo valor se valida al leer contra la lista de tres (cualquier otro, o un almacenamiento que falla, da el verde). Los tests usan un almacenamiento en memoria (`src/pruebas/almacenEnMemoria.ts`).
 - **Alternativas descartadas:** `sessionStorage` (el color se olvidaría al cerrar la pestaña); un atributo `custom:tema` en Cognito o una ruta de preferencias (seguiría a la persona entre dispositivos, pero con cambios en AWS, un atributo que no se puede borrar del User Pool y un parpadeo del verde al cargar). Si algún día hace falta entre dispositivos, se pasa a una de estas sin tirar el selector.
+
+## Enmienda (mejora 03, 15/12/2026): tema como paleta completa
+Estado: **aceptada** (15/12/2026), junto al ADR 0034. Sustituye la frase "Solo cambia `--acento`" de la enmienda anterior.
+
+- **Qué cambia:** el tema ya no es solo el acento. Cada tema fija un **tono** (`--h`: verde 160, rosa 355, azul 260) y el croma del acento en claro y en oscuro, y de ahí salen **todos** los colores de la app (fondo, superficies, texto, texto secundario, acento, texto sobre el acento, líneas y series de los gráficos) con `oklch()`, `light-dark()` y `color-mix()`. El rojo de error y el ámbar del distintivo de staging no dependen del tema. Valores y reglas: ADR 0034 y `docs/v2/03-interfaz.md`, sección 3.1.
+- **Contraste:** ya no se comprueba a mano para seis colores, sino con un test que lee `estilos.css` y calcula cada par en uso en los 6 casos (3 temas × 2 modos): texto ≥ 4,5:1 y elementos gráficos ≥ 3:1.
+- **Muestras del selector:** dejan de llevar sus colores escritos a mano. Comparten regla con los parámetros de su tema y calculan el acento con la misma expresión, así que no se pueden separar de la paleta. Siguen con `forced-color-adjust: none`.
+- **Lo que no cambia:** dónde se guarda (`localStorage`, clave `finanzas-app.tema`), los tres valores (`verde`, `rosa`, `azul`), la validación al leer, `data-tema` en `<html>`, que `main.tsx` lo aplique antes de pintar (sin script en línea, por la CSP) y la excepción acotada de ESLint para `src/tema/tema.ts`. Mantener la clave y los valores permite volver a `v1.0.0` sin perder la preferencia: la v1 solo cambia el acento con los mismos valores.
+- **Alternativas descartadas:** paletas escritas a mano por tema y modo (seis paletas que mantener y revisar a ojo); más temas o un selector de color libre (cada tono nuevo exige comprobar el contraste y la gama sRGB; con tres basta); un selector de modo claro u oscuro (el modo sigue al sistema; queda fuera de la mejora 03).
+- **Consecuencias:** cambiar de tema cambia el aspecto de toda la app, no solo los botones. Añadir un tema es añadir una regla con tres números y comprobar que el test de contraste sigue en verde.

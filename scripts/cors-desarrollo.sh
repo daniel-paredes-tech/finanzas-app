@@ -39,9 +39,17 @@ abortar() { # <mensaje>
 # comprueba la API y los dos buckets; si uno difiere o no se puede leer, no se toca ninguno.
 # Los orígenes no cuentan (es lo que cambia este script) ni el orden de las listas.
 normalizar='def ordenar: walk(if type == "array" then sort else . end);'
-iguales() { # <filtro que quita los orígenes> <real> <de infra/>
+comparar() { # <filtro que quita los orígenes> <real> <de infra/> <pieza>
+  # Con -e, jq sale con 1 si el resultado es false (difiere); cualquier otro código es un error
+  # suyo (un JSON roto, por ejemplo) y no debe confundirse con una diferencia.
+  local codigo=0
   jq -n -e --slurpfile real "$2" --slurpfile infra "$3" \
-    "$normalizar (\$real[0] | $1 | ordenar) == (\$infra[0] | $1 | ordenar)" >/dev/null
+    "$normalizar (\$real[0] | $1 | ordenar) == (\$infra[0] | $1 | ordenar)" >/dev/null || codigo=$?
+  case "$codigo" in
+    0) ;;
+    1) abortar "El CORS real de $4 difiere de ${3#"$raiz/"} en algo más que los orígenes." ;;
+    *) abortar "No he podido comparar el CORS de $4 con ${3#"$raiz/"}: jq ha salido con el código $codigo." ;;
+  esac
 }
 
 aws apigatewayv2 get-api --api-id "$API_ID" --profile finanzas --query CorsConfiguration --output json >"$tmp/api-real.json" ||
@@ -52,12 +60,10 @@ for par in "${BUCKETS[@]}"; do
     abortar "No he podido leer el CORS real de $bucket."
 done
 
-iguales 'del(.AllowOrigins)' "$tmp/api-real.json" "$raiz/infra/apigateway/cors.json" ||
-  abortar "El CORS real de la API difiere de infra/apigateway/cors.json en algo más que los orígenes."
+comparar 'del(.AllowOrigins)' "$tmp/api-real.json" "$raiz/infra/apigateway/cors.json" "la API"
 for par in "${BUCKETS[@]}"; do
   carpeta="${par##*:}"
-  iguales 'del(.CORSRules[]?.AllowedOrigins)' "$tmp/$carpeta-real.json" "$raiz/infra/s3/$carpeta/cors.json" ||
-    abortar "El CORS real de ${par%%:*} difiere de infra/s3/$carpeta/cors.json en algo más que los orígenes."
+  comparar 'del(.CORSRules[]?.AllowedOrigins)' "$tmp/$carpeta-real.json" "$raiz/infra/s3/$carpeta/cors.json" "${par%%:*}"
 done
 
 # --- 2. Escribir ---
@@ -80,7 +86,18 @@ for par in "${BUCKETS[@]}"; do
   carpeta="${par##*:}"
   jq --arg l "$LOCAL" ".CORSRules[0].AllowedOrigins |= ($con_local)" "$raiz/infra/s3/$carpeta/cors.json" >"$tmp/$carpeta.json"
   aws s3api put-bucket-cors --bucket "$bucket" --cors-configuration "file://$tmp/$carpeta.json" --profile finanzas
-  echo "$bucket: $(aws s3api get-bucket-cors --bucket "$bucket" --profile finanzas --query 'CORSRules[0].AllowedOrigins' --output text)"
+  # Relectura informativa: S3 tiene consistencia eventual en la configuración del bucket y puede
+  # devolver la anterior unos segundos, así que se reintenta unas pocas veces antes de avisar.
+  esperados="$(jq -c '.CORSRules[0].AllowedOrigins' "$tmp/$carpeta.json")"
+  leidos=""
+  for intento in 1 2 3 4 5; do
+    [ "$intento" = 1 ] || sleep 2
+    leidos="$(aws s3api get-bucket-cors --bucket "$bucket" --profile finanzas --query 'CORSRules[0].AllowedOrigins' --output json | jq -c .)" || leidos=""
+    if [ "$leidos" = "$esperados" ]; then break; fi
+  done
+  echo "$bucket: $(jq -r 'join(" ")' <<<"${leidos:-[]}" 2>/dev/null || echo "$leidos")"
+  [ "$leidos" = "$esperados" ] ||
+    echo "Aviso: $bucket aún no devuelve los orígenes escritos; compruébalo en unos segundos." >&2
 done
 
 if [ "$accion" = activar ]; then

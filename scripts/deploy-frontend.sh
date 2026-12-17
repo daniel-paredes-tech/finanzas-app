@@ -16,16 +16,23 @@
 #                                  con GITHUB_ACTIONS=true. Cualquier otro valor es un error.
 # Todo se valida antes de llamar a AWS; un valor vacío, a medias o raro sale con código 2.
 #
-# Pasos:
-# 1. Construye la web (tsc + vite build), salvo con WEB_DIST.
-# 2. Sube primero los archivos con hash (assets/) con caché de un año, `immutable`: su nombre
+# Distintivo de staging (ADR 0033, enmienda): VITE_ENTORNO la fija el script según el destino.
+# Con un bucket finanzas-web-staging-* construye con VITE_ENTORNO=staging; con cualquier otro la
+# quita, aunque venga de la terminal. Y nunca sube a producción un index.html con
+# data-entorno="staging": lo comprueba con WEB_DIST antes de llamar a AWS y, si construye, tras el
+# build y antes de subir (código 2).
+#
+# Pasos (los mismos números que los mensajes de progreso):
+# 1. Elige el bucket y la distribución: los de WEB_BUCKET y WEB_DISTRIBUCION o los de producción.
+# 2. Construye la web (tsc + vite build), salvo con WEB_DIST.
+# 3. Sube primero los archivos con hash (assets/) con caché de un año, `immutable`: su nombre
 #    cambia cuando cambia su contenido, así que nunca hay que invalidarlos.
-# 3. Los archivos sueltos de la raíz de dist/ (los de frontend/public/, como
+# 4. Los archivos sueltos de la raíz de dist/ (los de frontend/public/, como
 #    ejemplo-importacion.csv) con `no-cache`: su nombre no lleva hash.
-# 4. Después, index.html con `no-cache`: el navegador y CloudFront lo revalidan siempre, y así
+# 5. Después, index.html con `no-cache`: el navegador y CloudFront lo revalidan siempre, y así
 #    apunta enseguida a los assets nuevos. Va después para que nunca apunte a algo que aún no
 #    está subido.
-# 5. Borra los assets viejos que ya no usa ningún index.html, e invalida "/" e "/index.html"
+# 6. Borra los assets viejos que ya no usa ningún index.html, e invalida "/" e "/index.html"
 #    en CloudFront (las 1.000 primeras rutas al mes son gratis).
 set -euo pipefail
 
@@ -64,8 +71,41 @@ if definida WEB_BUCKET || definida WEB_DISTRIBUCION; then
   con_destino=1
 fi
 
+# Sin WEB_BUCKET el destino es producción (se descubre su bucket más abajo).
+if [ "$con_destino" = 1 ] && [[ "$WEB_BUCKET" =~ ^finanzas-web-staging- ]]; then
+  export VITE_ENTORNO=staging
+  a_staging=1
+else
+  unset VITE_ENTORNO
+  a_staging=0
+fi
+
+# La marca con comillas dobles, simples o sin ellas, con espacios junto al `=` y pegada al atributo
+# anterior tras sus comillas (todo es HTML válido, y un minificador puede quitar comillas y
+# espacios). Se busca sin distinguir mayúsculas, como los nombres de atributo HTML (así `STAGING`
+# también salta, que es lo seguro). No vale otro valor ni otro atributo.
+marca_staging="(^|[[:space:]\"'])data-entorno[[:space:]]*=[[:space:]]*[\"']?staging([\"'[:space:]>/]|\$)"
+
+no_es_de_staging() { # <index.html>: a producción no se sube un index.html marcado como staging
+  [ "$a_staging" = 1 ] && return 0
+  # Falla cerrada: si grep no puede leer el archivo (código 2), no se sabe si lleva la marca y no
+  # se sube. El `|| codigo=$?` evita que set -e corte el script antes de mirar el código.
+  local codigo=0
+  if [ -r "$1" ]; then
+    grep -qiE "$marca_staging" "$1" || codigo=$?
+  else
+    codigo=2
+  fi
+  case "$codigo" in
+    0) error "$1 está marcado como staging (data-entorno=\"staging\"): no se sube a producción." ;;
+    1) ;;
+    *) error "No he podido leer $1 para comprobar si está marcado como staging: no se sube a producción." ;;
+  esac
+}
+
 if definida WEB_DIST; then
   [ -f "$WEB_DIST/index.html" ] && [ -d "$WEB_DIST/assets" ] || error "WEB_DIST ($WEB_DIST) debe tener index.html y assets/."
+  no_es_de_staging "$WEB_DIST/index.html"
 else
   vite=0
   for variable in VITE_API_URL VITE_COGNITO_USER_POOL_ID VITE_COGNITO_CLIENTE_ID; do
@@ -127,6 +167,7 @@ else
   (cd "$raiz/frontend" && npm run --silent build)
   dist="$raiz/frontend/dist"
   [ -f "$dist/index.html" ] && [ -d "$dist/assets" ] || { echo "El build no ha dejado index.html y assets/." >&2; exit 1; }
+  no_es_de_staging "$dist/index.html"
 fi
 
 echo "3. Assets con hash: caché de un año"

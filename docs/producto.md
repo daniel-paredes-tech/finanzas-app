@@ -16,6 +16,13 @@ Aplicación web de finanzas personales para mí y algunas personas cercanas.
 11. **Foto de ticket** procesada con IA, que yo confirmo antes de guardar.
 12. **Resumen mensual por email generado con IA** el día 1 de cada mes.
 
+## Interfaz (versión 2, ADR 0034)
+- Navegación con una barra (Inicio, Resumen, Tickets y **Más**, que agrupa Presupuestos, Plantillas, Recurrentes, Importar y Mi cuenta).
+- Registro con importe grande y chips de las categorías más usadas del mes; lo demás, en un desplegable.
+- El tema de color (verde, rosa o azul, en el dispositivo) tiñe toda la app, en claro y en oscuro; respeta el alto contraste y reducir movimiento.
+- "Cuánto puedo gastar hoy" (función 5) sigue en la proyección de Resumen; no hay un bloque propio en Inicio (decisión D3 del plan, reversible).
+- Staging se distingue de producción por un distintivo ámbar "Staging · datos reales" (usa los datos reales, ADR 0033).
+
 ## Contexto
 Proyecto **temporal**: vive mientras dure mi cuenta de AWS del **plan gratuito**. Lo importante es aprender, mantener el coste bajo y que todo sea **replicable**. Estrategia: se monta con la **AWS CLI**, registrando cada recurso en `docs/registro-recursos.md` y cada comando en `docs/comandos/`. La codificación en Terraform se descartó (ADR 0028).
 

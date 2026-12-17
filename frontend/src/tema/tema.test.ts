@@ -25,6 +25,31 @@ describe("tema", () => {
     expect(TEMA_POR_DEFECTO).toBe("verde");
   });
 
+  // Mejora 03, plan 6: la v2 mantiene clave y valores para poder volver a v1.0.0 sin perder el color.
+  it("la clave de almacenamiento sigue siendo finanzas-app.tema y los valores verde, rosa y azul", () => {
+    for (const valor of ["verde", "rosa", "azul"] as const) {
+      const limpio = new AlmacenEnMemoria();
+      guardarTema(valor, limpio);
+      expect(limpio.getItem("finanzas-app.tema")).toBe(valor);
+      expect(limpio.length).toBe(1);
+    }
+  });
+
+  it("lee lo que escribió la v1 con esa clave (preferencia de antes de la v2)", () => {
+    for (const valor of ["verde", "rosa", "azul"] as const) {
+      const deLaV1 = new AlmacenEnMemoria();
+      deLaV1.setItem("finanzas-app.tema", valor);
+      expect(leerTemaGuardado(deLaV1)).toBe(valor);
+    }
+  });
+
+  it("se aplica como data-tema con el mismo nombre del valor, que es lo que lee estilos.css", () => {
+    for (const valor of ["verde", "rosa", "azul"] as const) {
+      aplicarTema(valor);
+      expect(document.documentElement.getAttribute("data-tema")).toBe(valor);
+    }
+  });
+
   it("sin nada guardado, verde", () => {
     expect(leerTemaGuardado(almacen)).toBe("verde");
   });

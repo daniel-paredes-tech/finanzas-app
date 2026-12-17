@@ -41,11 +41,22 @@ const NOMINA = transaccion({
   naturalezaGasto: null,
 });
 
-function preparar(transacciones: Transaccion[] = [CENA, NOMINA]) {
+// La fecha de hoy se inyecta (prop `hoy`, como en PantallaRegistro): "Hoy" y "Ayer" salen de ella.
+const HOY = new Date(2026, 11, 16, 10, 0);
+
+interface Opciones {
+  hoy?: Date;
+  mes?: string;
+  /** Para preparar la API falsa antes de la primera lectura. */
+  antes?: (api: ApiFalsa) => void;
+}
+
+function preparar(transacciones: Transaccion[] = [CENA, NOMINA], { hoy = HOY, mes = "2026-12", antes }: Opciones = {}) {
   const api = new ApiFalsa();
   api.transacciones = [...transacciones];
+  antes?.(api);
   const cliente = crearClienteApi({ baseUrl: "https://api.ejemplo", obtenerToken: () => Promise.resolve("t"), fetch: api.fetch });
-  const vista = render(<ListaDelMes cliente={cliente} mesInicial="2026-12" />);
+  const vista = render(<ListaDelMes cliente={cliente} mesInicial={mes} hoy={hoy} />);
   return { api, cliente, vista };
 }
 
@@ -140,11 +151,202 @@ describe("ListaDelMes", () => {
     await screen.findAllByRole("listitem");
     const antes = rutasGet(api).length;
 
-    vista.rerender(<ListaDelMes cliente={cliente} mesInicial="2026-12" version={1} />);
+    vista.rerender(<ListaDelMes cliente={cliente} mesInicial="2026-12" hoy={HOY} version={1} />);
 
     await waitFor(() => {
       expect(rutasGet(api).length).toBe(antes + 1);
     });
+  });
+});
+
+// --- G: la lista agrupada por día (plan 4.5 y 8.2 G) ------------------------------------------
+// Título de cada día: "Hoy, 16/12", "Ayer, 15/12" y, para el resto, la fecha a secas "10/12"
+// (día y mes con dos cifras, como todas las fechas europeas de la app).
+
+const HOY_16 = transaccion({ id: "g-hoy", fecha: "2026-12-16", categoria: "RESTAURANTES", creadoEn: "2026-12-16T08:00:00Z" });
+const AYER_TARDE = transaccion({ id: "g-ayer-tarde", fecha: "2026-12-15", categoria: "TRANSPORTE", creadoEn: "2026-12-15T20:00:00Z" });
+const AYER_MANANA = transaccion({ id: "g-ayer-manana", fecha: "2026-12-15", categoria: "OCIO", creadoEn: "2026-12-15T09:00:00Z" });
+
+function titulos(): string[] {
+  return screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+}
+
+function categoriasDe(lista: HTMLElement): string[] {
+  return within(lista)
+    .getAllByRole("listitem")
+    .map((f) => within(f).getByText(/Restaurantes|Transporte|Ocio|Nómina|Alimentación/).textContent);
+}
+
+function respuestaConOrden(mes: string, transacciones: Transaccion[]) {
+  return () =>
+    new Response(JSON.stringify({ mes, transacciones, truncado: false }), { headers: { "content-type": "application/json" } });
+}
+
+describe("agrupada por día (G)", () => {
+  it("3 movimientos en 2 días dan 2 títulos h3 y 2 listas, cada título delante de su lista", async () => {
+    preparar([HOY_16, AYER_TARDE, AYER_MANANA]);
+
+    await screen.findAllByRole("listitem");
+    const encabezados = screen.getAllByRole("heading", { level: 3 });
+    const listas = screen.getAllByRole("list");
+    expect(encabezados).toHaveLength(2);
+    expect(listas).toHaveLength(2);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(listas.map((l) => within(l).getAllByRole("listitem").length)).toEqual([1, 2]);
+    // Clases que nombra el plan (4.5): h3.dia y ul.movimientos.
+    for (const h of encabezados) expect(h).toHaveClass("dia");
+    for (const l of listas) expect(l).toHaveClass("movimientos");
+    // Orden en el documento: título 1, lista 1, título 2, lista 2.
+    const delante = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(delante(fila(encabezados, 0), fila(listas, 0))).toBe(true);
+    expect(delante(fila(listas, 0), fila(encabezados, 1))).toBe(true);
+    expect(delante(fila(encabezados, 1), fila(listas, 1))).toBe(true);
+  });
+
+  it('los títulos son "Hoy, 16/12" y "Ayer, 15/12" según la fecha de hoy inyectada, y luego la fecha a secas', async () => {
+    const diez = transaccion({ id: "g-diez", fecha: "2026-12-10", creadoEn: "2026-12-10T09:00:00Z" });
+    preparar([HOY_16, AYER_TARDE, diez]);
+
+    await screen.findAllByRole("listitem");
+
+    expect(titulos()).toEqual(["Hoy, 16/12", "Ayer, 15/12", "10/12"]);
+    expect(screen.getByRole("heading", { level: 3, name: "Hoy, 16/12" })).toBeInTheDocument();
+  });
+
+  it("con otro hoy, cambian los títulos: el mismo día deja de ser Hoy y pasa a ser la fecha a secas", async () => {
+    preparar([HOY_16, AYER_TARDE], { hoy: new Date(2026, 11, 18, 10, 0) });
+
+    await screen.findAllByRole("listitem");
+
+    expect(titulos()).toEqual(["16/12", "15/12"]);
+  });
+
+  it("un día de una cifra se escribe con dos: 05/12 y 01/12", async () => {
+    preparar();
+
+    await screen.findAllByRole("listitem");
+
+    expect(titulos()).toEqual(["05/12", "01/12"]);
+  });
+
+  it("Ayer cruza el cambio de mes: hoy es 01/12 y los movimientos del 30/11 salen como Ayer, 30/11", async () => {
+    const hoy1 = transaccion({ id: "g-uno", fecha: "2026-12-01", creadoEn: "2026-12-01T09:00:00Z" });
+    const treinta = transaccion({ id: "g-treinta", fecha: "2026-11-30", creadoEn: "2026-11-30T09:00:00Z" });
+    preparar([hoy1, treinta], { hoy: new Date(2026, 11, 1, 10, 0) });
+    await screen.findByRole("heading", { level: 3, name: "Hoy, 01/12" });
+
+    await userEvent.click(screen.getByRole("button", { name: "← Mes anterior" }));
+
+    expect(await screen.findByRole("heading", { level: 3, name: "Ayer, 30/11" })).toBeInTheDocument();
+  });
+
+  it("Ayer en un mes corto: hoy es 01/03/2027 y el 28/02/2027 sale como Ayer, 28/02; el 27/02, a secas", async () => {
+    const veintiocho = transaccion({ id: "g-28", fecha: "2027-02-28", creadoEn: "2027-02-28T09:00:00Z" });
+    const veintisiete = transaccion({ id: "g-27", fecha: "2027-02-27", creadoEn: "2027-02-27T09:00:00Z" });
+    preparar([veintiocho, veintisiete], { hoy: new Date(2027, 2, 1, 10, 0), mes: "2027-02" });
+
+    await screen.findAllByRole("listitem");
+
+    expect(titulos()).toEqual(["Ayer, 28/02", "27/02"]);
+  });
+
+  it("Ayer tras el cambio de hora de marzo: el lunes 29/03/2027 a las 00:30, ayer es 28/03 (no 27/03)", async () => {
+    const domingo = transaccion({ id: "g-dom", fecha: "2027-03-28", creadoEn: "2027-03-28T09:00:00Z" });
+    const sabado = transaccion({ id: "g-sab", fecha: "2027-03-27", creadoEn: "2027-03-27T09:00:00Z" });
+    preparar([domingo, sabado], { hoy: new Date(2027, 2, 29, 0, 30), mes: "2027-03" });
+
+    await screen.findAllByRole("listitem");
+
+    expect(titulos()).toEqual(["Ayer, 28/03", "27/03"]);
+  });
+
+  it("los grupos van del más reciente al más antiguo, como la API entrega los movimientos", async () => {
+    const antiguo = transaccion({ id: "g-antiguo", fecha: "2026-12-03", categoria: "NOMINA", creadoEn: "2026-12-03T09:00:00Z" });
+    preparar([antiguo, AYER_TARDE, HOY_16]);
+
+    await screen.findAllByRole("listitem");
+
+    expect(titulos()).toEqual(["Hoy, 16/12", "Ayer, 15/12", "03/12"]);
+    expect(screen.getAllByRole("list").map((l) => categoriasDe(l))).toEqual([["Restaurantes"], ["Transporte"], ["Nómina"]]);
+  });
+
+  it("dentro de cada día se conserva el orden de la API (no se reordena por categoría ni por importe)", async () => {
+    // La API entrega primero el movimiento "de la mañana" y después el "de la tarde": se respeta.
+    const entregados = [HOY_16, AYER_MANANA, AYER_TARDE];
+    preparar(entregados, { antes: (api) => { api.preparar("GET", /mes=2026-12/, respuestaConOrden("2026-12", entregados)); } });
+
+    await screen.findAllByRole("listitem");
+
+    const listas = screen.getAllByRole("list");
+    expect(categoriasDe(fila(listas, 0))).toEqual(["Restaurantes"]);
+    expect(categoriasDe(fila(listas, 1))).toEqual(["Ocio", "Transporte"]);
+  });
+
+  it("el orden natural de la API (el más reciente primero dentro del día) también se mantiene", async () => {
+    preparar([AYER_MANANA, HOY_16, AYER_TARDE]);
+
+    await screen.findAllByRole("listitem");
+
+    expect(categoriasDe(fila(screen.getAllByRole("list"), 1))).toEqual(["Transporte", "Ocio"]);
+  });
+
+  it("la fecha ya no va dentro de la fila: solo está en el título del grupo", async () => {
+    preparar([HOY_16, AYER_TARDE]);
+
+    const filas = await screen.findAllByRole("listitem");
+
+    for (const f of filas) expect(f).not.toHaveTextContent(/\d{1,2} dic|\d{1,2}\/\d{2}/);
+  });
+
+  it("un mes vacío o sin resultados no pinta ningún título de día", async () => {
+    preparar([]);
+
+    await screen.findByText("No hay movimientos este mes.");
+
+    expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+    expect(screen.queryAllByRole("list")).toHaveLength(0);
+  });
+
+  it("el aria-label de Borrar sigue llevando la fecha ('del 5 dic')", async () => {
+    preparar();
+
+    expect(await screen.findByRole("button", { name: /^Borrar Restaurantes 12,50.€ del 5 dic$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Borrar Nómina 1800,00.€ del 1 dic$/ })).toBeInTheDocument();
+  });
+
+  it("la inicial de la categoría va en un círculo aria-hidden, fuera del botón Borrar, y no cambia su nombre", async () => {
+    preparar();
+
+    const filas = await screen.findAllByRole("listitem");
+
+    const inicialesDe = filas.map((f) => f.querySelector('[aria-hidden="true"]')?.textContent);
+    expect(inicialesDe).toEqual(["R", "N"]);
+    for (const f of filas) {
+      expect(within(f).getByRole("button", { name: /^Borrar / }).querySelector('[aria-hidden="true"]')).toBeNull();
+    }
+    // El nombre accesible del botón no incluye la inicial: empieza por "Borrar Restaurantes", no por "R".
+    expect(within(fila(filas, 0)).getByRole("button", { name: /^Borrar Restaurantes 12,50/ })).toBeInTheDocument();
+  });
+
+  it("los filtros siguen siendo los mismos controles: Etiqueta (búsqueda) y Método de pago (un select)", async () => {
+    preparar();
+    await screen.findAllByRole("listitem");
+
+    expect(screen.getByLabelText("Método de pago").tagName).toBe("SELECT");
+    expect(screen.getByRole("searchbox", { name: "Etiqueta" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtrar" })).toBeInTheDocument();
+  });
+
+  it("al borrar el único movimiento de un día, el grupo desaparece con su título", async () => {
+    preparar([HOY_16, AYER_TARDE]);
+    await userEvent.click(await screen.findByRole("button", { name: /Borrar Transporte/ }));
+
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Borrar" }));
+
+    await waitFor(() => {
+      expect(titulos()).toEqual(["Hoy, 16/12"]);
+    });
+    expect(screen.getAllByRole("list")).toHaveLength(1);
   });
 });
 

@@ -11,12 +11,13 @@ import { mensajeDeErrorDeApi } from "../api/mensajes";
 import { listarPlantillas, type Plantilla } from "../api/plantillas";
 import { eliminar, listarMes, registrar, type Transaccion } from "../api/transacciones";
 import { nombreDe } from "../dominio/catalogos";
+import { categoriasFrecuentes } from "../dominio/categoriasFrecuentes";
 import { METODO_INICIAL, transaccionDesdePlantilla, ultimoMetodoUsado } from "../dominio/desdePlantilla";
 import { formatearImporte } from "../dominio/dinero";
 import { fechaLocal, mesLocal } from "../fechas";
 import { type Aviso, AvisoRegistro } from "./AvisoRegistro";
 import { BotonPlantilla } from "./BotonPlantilla";
-import { FormularioRapido } from "./FormularioRapido";
+import { type CategoriasFrecuentes, FormularioRapido } from "./FormularioRapido";
 
 interface Props {
   cliente: ClienteApi;
@@ -30,6 +31,7 @@ type Plantillas = { estado: "cargando" } | { estado: "listas"; plantillas: Plant
 export function PantallaRegistro({ cliente, hoy, lista }: Props) {
   const [plantillas, setPlantillas] = useState<Plantillas>({ estado: "cargando" });
   const [metodoPorDefecto, setMetodoPorDefecto] = useState(METODO_INICIAL);
+  const [frecuentes, setFrecuentes] = useState<CategoriasFrecuentes | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [desdePlantilla, setDesdePlantilla] = useState<Plantilla | null>(null);
   const [version, setVersion] = useState(0);
@@ -44,6 +46,11 @@ export function PantallaRegistro({ cliente, hoy, lista }: Props) {
         if (!vigente) return;
         setPlantillas({ estado: "listas", plantillas: cargadas });
         setMetodoPorDefecto(ultimoMetodoUsado(delMes.transacciones));
+        // Una vez por carga: tras registrar o deshacer no se recalculan (nada se mueve bajo el dedo).
+        setFrecuentes({
+          GASTO: categoriasFrecuentes(delMes.transacciones, "GASTO"),
+          INGRESO: categoriasFrecuentes(delMes.transacciones, "INGRESO"),
+        });
       },
       (error: unknown) => {
         if (vigente) setPlantillas({ estado: "error", mensaje: mensajeDeErrorDeApi(error) });
@@ -133,26 +140,27 @@ export function PantallaRegistro({ cliente, hoy, lista }: Props) {
 
       {/* Tras la carga: así el formulario nace con el último método usado del mes. */}
       {plantillas.estado !== "cargando" && (
-      <FormularioRapido
-        // Una plantilla distinta (o volver al formulario vacío) empieza un formulario nuevo.
-        key={desdePlantilla?.id ?? "nuevo"}
-        cliente={cliente}
-        hoy={fechaHoy}
-        metodoPorDefecto={metodoPorDefecto}
-        plantilla={desdePlantilla}
-        alRegistrar={(transaccion) => {
-          registrado(transaccion, desdePlantilla?.nombre ?? nombreDe(transaccion.categoria));
-          setDesdePlantilla(null);
-        }}
-        alFallar={() => {
-          setVersion((v) => v + 1);
-        }}
-        {...(desdePlantilla && {
-          alCancelar: () => {
+        <FormularioRapido
+          // Una plantilla distinta (o volver al formulario vacío) empieza un formulario nuevo.
+          key={desdePlantilla?.id ?? "nuevo"}
+          cliente={cliente}
+          hoy={fechaHoy}
+          metodoPorDefecto={metodoPorDefecto}
+          {...(frecuentes && { categoriasFrecuentes: frecuentes })}
+          plantilla={desdePlantilla}
+          alRegistrar={(transaccion) => {
+            registrado(transaccion, desdePlantilla?.nombre ?? nombreDe(transaccion.categoria));
             setDesdePlantilla(null);
-          },
-        })}
-      />
+          }}
+          alFallar={() => {
+            setVersion((v) => v + 1);
+          }}
+          {...(desdePlantilla && {
+            alCancelar: () => {
+              setDesdePlantilla(null);
+            },
+          })}
+        />
       )}
 
       {lista?.(version)}

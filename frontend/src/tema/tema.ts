@@ -1,8 +1,9 @@
 // Tema de color de la app (ADR 0013, "Tema de color"): verde (el de siempre), rosa o azul.
 //
 // Es una preferencia visual de este dispositivo, no un dato de la persona: se guarda en
-// localStorage, sin API. Se aplica como `data-tema` en <html>, y estilos.css cambia con él la
-// variable `--acento` (en claro y en oscuro, todos con contraste 4,5:1 o más). main.tsx lo aplica
+// localStorage, sin API. Se aplica como `data-tema` en <html>, y estilos.css mueve con él el tono
+// `--h`, del que sale toda la paleta (acento, fondos, superficies y bordes, en claro y en oscuro,
+// con contraste 4,5:1 o más en el texto). main.tsx lo aplica
 // antes de pintar la app, así que no se ve un instante el verde al entrar.
 
 export type Tema = "verde" | "rosa" | "azul";

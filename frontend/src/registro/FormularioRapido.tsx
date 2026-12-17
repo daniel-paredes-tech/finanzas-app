@@ -1,10 +1,11 @@
-// Formulario rápido para registrar un gasto o un ingreso (docs/producto.md, 2).
+// Formulario rápido para registrar un gasto o un ingreso (docs/producto.md, 2; mejora 03, plan 4.4).
 //
-// El importe va primero y con teclado numérico con coma (inputmode="decimal"); lo demás llega
-// con valores por defecto (hoy, el último método usado, variable) para que baste con escribir
-// el importe y pulsar Registrar. Si viene de una plantilla sin importe, llega relleno con ella
-// y la transacción lleva origen PLANTILLA (ADR 0005). Si viene de un ticket, llega relleno con lo
-// que leyó la IA (el comercio, como nota) y la transacción lleva origen TICKET y **el id del
+// El importe va primero, grande y con teclado numérico con coma (inputmode="decimal"); el tipo es
+// un interruptor y la categoría y el método son chips. Lo demás (fecha, fijo o variable, etiquetas
+// y nota) va dentro de un <details> con valores por defecto (hoy, variable), para que baste con
+// escribir el importe y pulsar Registrar. Si viene de una plantilla sin importe, llega relleno con
+// ella y la transacción lleva origen PLANTILLA (ADR 0005). Si viene de un ticket, llega relleno con
+// lo que leyó la IA (el comercio, como nota) y la transacción lleva origen TICKET y **el id del
 // ticket** como id: confirmarlo dos veces (o desde dos dispositivos) da 409 y no duplica (ADR 0024).
 
 import { type SubmitEvent, useId, useState } from "react";
@@ -23,8 +24,10 @@ import {
   METODOS_PAGO,
   type NaturalezaGasto,
   NATURALEZAS,
+  nombreDe,
   type Tipo,
 } from "../dominio/catalogos";
+import { categoriasFrecuentes as calcularFrecuentes } from "../dominio/categoriasFrecuentes";
 import { importeParaEditar, leerImporte } from "../dominio/dinero";
 import { metodoParaTipo } from "../dominio/desdePlantilla";
 import { leerEtiquetas } from "../dominio/etiquetas";
@@ -41,10 +44,14 @@ interface Valores {
   nota: string;
 }
 
+export type CategoriasFrecuentes = Record<Tipo, Categoria[]>;
+
 interface Props {
   cliente: ClienteApi;
   hoy: string;
   metodoPorDefecto: MetodoPago;
+  /** Los chips de categoría de cada tipo; sin ellos (Tickets), las primeras del catálogo. */
+  categoriasFrecuentes?: CategoriasFrecuentes;
   /** Si viene de una plantilla sin importe: relleno con ella. */
   plantilla?: Plantilla | null;
   /** Si viene de un ticket: relleno con sus datos leídos (los que haya). */
@@ -54,6 +61,11 @@ interface Props {
   alFallar?: () => void;
   alCancelar?: () => void;
 }
+
+const CHIPS_DEL_CATALOGO: CategoriasFrecuentes = {
+  GASTO: calcularFrecuentes([], "GASTO"),
+  INGRESO: calcularFrecuentes([], "INGRESO"),
+};
 
 // Campos de la API → campos del formulario, para colocar cada error de validación (400).
 const CAMPOS_API: Record<string, keyof Valores> = {
@@ -67,13 +79,19 @@ const CAMPOS_API: Record<string, keyof Valores> = {
   nota: "nota",
 };
 
-function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla | null, ticket?: Ticket | null): Valores {
+// Los campos que viven dentro del <details>: un error en ellos lo abre, o no se vería.
+const CAMPOS_DENTRO: readonly (keyof Valores)[] = ["fecha", "naturalezaGasto", "etiquetas", "nota"];
+
+type Errores = Partial<Record<keyof Valores, string>>;
+
+function valoresIniciales(hoy: string, metodo: MetodoPago, chips: CategoriasFrecuentes, plantilla?: Plantilla | null, ticket?: Ticket | null): Valores {
+  const primerChip = chips.GASTO[0] ?? "ALIMENTACION";
   if (ticket) {
     const leidos = ticket.datosExtraidos ?? {};
     return {
       importe: leidos.importeCentimos == null ? "" : importeParaEditar(leidos.importeCentimos),
       tipo: "GASTO",
-      categoria: leidos.categoria ?? "ALIMENTACION",
+      categoria: leidos.categoria ?? primerChip,
       metodoPago: leidos.metodoPago ?? metodoParaTipo("GASTO", metodo),
       naturalezaGasto: "VARIABLE",
       fecha: leidos.fecha ?? hoy,
@@ -84,7 +102,7 @@ function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla
   return {
     importe: plantilla?.importeCentimos == null ? "" : importeParaEditar(plantilla.importeCentimos),
     tipo: plantilla?.tipo ?? "GASTO",
-    categoria: plantilla?.categoria ?? "ALIMENTACION",
+    categoria: plantilla?.categoria ?? primerChip,
     metodoPago: plantilla?.metodoPago ?? metodoParaTipo(plantilla?.tipo ?? "GASTO", metodo),
     naturalezaGasto: plantilla?.naturalezaGasto ?? "VARIABLE",
     fecha: hoy,
@@ -93,21 +111,49 @@ function valoresIniciales(hoy: string, metodo: MetodoPago, plantilla?: Plantilla
   };
 }
 
-export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, ticket, alRegistrar, alFallar, alCancelar }: Props) {
+/** Lo que hay dentro del <details>, sin abrirlo: "Hoy · Variable", "12/12 · Fijo · 2 etiquetas". */
+function resumenDeDetalles(valores: Valores, hoy: string): string {
+  const partes = [valores.fecha === hoy ? "Hoy" : valores.fecha === "" ? "Sin fecha" : `${valores.fecha.slice(8, 10)}/${valores.fecha.slice(5, 7)}`];
+  if (valores.tipo === "GASTO") partes.push(nombreDe(valores.naturalezaGasto));
+  const etiquetas = leerEtiquetas(valores.etiquetas).length;
+  if (etiquetas > 0) partes.push(etiquetas === 1 ? "1 etiqueta" : `${String(etiquetas)} etiquetas`);
+  return partes.join(" · ");
+}
+
+export function FormularioRapido({
+  cliente,
+  hoy,
+  metodoPorDefecto,
+  categoriasFrecuentes = CHIPS_DEL_CATALOGO,
+  plantilla,
+  ticket,
+  alRegistrar,
+  alFallar,
+  alCancelar,
+}: Props) {
   const ids = useId();
-  const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, plantilla, ticket));
-  const [errores, setErrores] = useState<Partial<Record<keyof Valores, string>>>({});
+  const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, categoriasFrecuentes, plantilla, ticket));
+  const [errores, setErrores] = useState<Errores>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   // Un método elegido a mano se respeta al cambiar de tipo; si no, se propone el del tipo.
   const [metodoElegido, setMetodoElegido] = useState(plantilla?.metodoPago != null || ticket?.datosExtraidos?.metodoPago != null);
+  // Abierto al empezar si viene de un ticket (hay que revisar la fecha leída). Después se abre
+  // cuando algo lo pide (fecha distinta de hoy, un error dentro) y la persona puede cerrarlo.
+  const [abierto, setAbierto] = useState(ticket != null);
   const { enviar, enviando } = useEnvioIdempotente<Transaccion>();
+
+  const chips = categoriasFrecuentes[valores.tipo];
+  const resto = categoriasDe(valores.tipo)
+    .map((c) => c.valor)
+    .filter((c) => !chips.includes(c));
+  const otras = !chips.includes(valores.categoria);
 
   function cambiar<K extends keyof Valores>(campo: K, valor: Valores[K]) {
     setValores((actuales) => {
       const nuevos = { ...actuales, [campo]: valor };
-      // Al cambiar de tipo, la categoría tiene que ser del tipo nuevo.
+      // Al cambiar de tipo, la categoría tiene que ser del tipo nuevo: el primer chip.
       if (campo === "tipo" && !categoriasDe(nuevos.tipo).some((c) => c.valor === nuevos.categoria)) {
-        nuevos.categoria = categoriasDe(nuevos.tipo)[0]?.valor ?? nuevos.categoria;
+        nuevos.categoria = categoriasFrecuentes[nuevos.tipo][0] ?? nuevos.categoria;
       }
       if (campo === "tipo" && !metodoElegido) {
         nuevos.metodoPago = metodoParaTipo(nuevos.tipo, metodoPorDefecto);
@@ -117,11 +163,16 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, ti
     setErrores((actuales) => ({ ...actuales, [campo]: undefined }));
   }
 
+  function mostrarErrores(nuevos: Errores) {
+    setErrores(nuevos);
+    if (CAMPOS_DENTRO.some((campo) => nuevos[campo] !== undefined)) setAbierto(true);
+  }
+
   async function registrarMovimiento(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
     const importe = leerImporte(valores.importe);
     if (!importe.ok) {
-      setErrores({ importe: importe.mensaje });
+      mostrarErrores({ importe: importe.mensaje });
       return;
     }
     setErrorGeneral(null);
@@ -156,12 +207,12 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, ti
         setValores((actuales) => ({ ...actuales, importe: "", etiquetas: "", nota: "" }));
       }
       const porCampo = erroresPorCampo(error);
-      const colocados: Partial<Record<keyof Valores, string>> = {};
+      const colocados: Errores = {};
       for (const [campo, mensaje] of porCampo) {
         const destino = CAMPOS_API[campo];
         if (destino) colocados[destino] = mensaje;
       }
-      setErrores(colocados);
+      mostrarErrores(colocados);
       setErrorGeneral(mensajeDeErrorDeApi(error));
       alFallar?.();
     }
@@ -184,6 +235,7 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, ti
       <input
         id={id("importe")}
         name="importe"
+        className="importe-grande"
         type="text"
         inputMode="decimal"
         autoComplete="off"
@@ -201,10 +253,10 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, ti
       />
       {mensaje("importe")}
 
-      <fieldset>
+      <fieldset className="interruptor">
         <legend>Tipo</legend>
         {(["GASTO", "INGRESO"] as const).map((tipo) => (
-          <label key={tipo} className="opcion">
+          <label key={tipo}>
             <input
               type="radio"
               name={id("tipo")}
@@ -219,100 +271,151 @@ export function FormularioRapido({ cliente, hoy, metodoPorDefecto, plantilla, ti
         ))}
       </fieldset>
 
-      <label htmlFor={id("categoria")}>Categoría</label>
-      <select
-        id={id("categoria")}
-        value={valores.categoria}
-        onChange={(e) => {
-          cambiar("categoria", e.target.value as Categoria);
-        }}
-        aria-describedby={descripcion("categoria")}
-      >
-        {categoriasDe(valores.tipo).map((c) => (
-          <option key={c.valor} value={c.valor}>
-            {c.nombre}
-          </option>
+      <fieldset className="chips" aria-describedby={descripcion("categoria")}>
+        <legend>Categoría</legend>
+        {chips.map((categoria) => (
+          <label key={categoria}>
+            <input
+              type="radio"
+              name={id("categoria")}
+              value={categoria}
+              checked={valores.categoria === categoria}
+              onChange={() => {
+                cambiar("categoria", categoria);
+              }}
+            />
+            {nombreDe(categoria)}
+          </label>
         ))}
-      </select>
+        {resto.length > 0 && (
+          <label>
+            <input
+              type="radio"
+              name={id("categoria")}
+              value="OTRAS"
+              checked={otras}
+              onChange={() => {
+                const primera = resto[0];
+                if (primera) cambiar("categoria", primera);
+              }}
+            />
+            Otras…
+          </label>
+        )}
+      </fieldset>
+      {otras && (
+        <>
+          <label htmlFor={id("otra-categoria")}>Otra categoría</label>
+          <select
+            id={id("otra-categoria")}
+            value={valores.categoria}
+            onChange={(e) => {
+              cambiar("categoria", e.target.value as Categoria);
+            }}
+            aria-describedby={descripcion("categoria")}
+          >
+            {resto.map((categoria) => (
+              <option key={categoria} value={categoria}>
+                {nombreDe(categoria)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       {mensaje("categoria")}
 
-      <label htmlFor={id("metodo")}>{etiquetaDelMetodo(valores.tipo)}</label>
-      <select
-        id={id("metodo")}
-        value={valores.metodoPago}
-        onChange={(e) => {
-          setMetodoElegido(true);
-          cambiar("metodoPago", e.target.value as MetodoPago);
+      <fieldset className="chips" aria-describedby={descripcion("metodoPago")}>
+        <legend>{etiquetaDelMetodo(valores.tipo)}</legend>
+        {METODOS_PAGO.map((m) => (
+          <label key={m.valor}>
+            <input
+              type="radio"
+              name={id("metodo")}
+              value={m.valor}
+              checked={valores.metodoPago === m.valor}
+              onChange={() => {
+                setMetodoElegido(true);
+                cambiar("metodoPago", m.valor);
+              }}
+            />
+            {m.nombre}
+          </label>
+        ))}
+      </fieldset>
+      {mensaje("metodoPago")}
+
+      <details
+        open={abierto}
+        onToggle={(e) => {
+          setAbierto(e.currentTarget.open);
         }}
       >
-        {METODOS_PAGO.map((m) => (
-          <option key={m.valor} value={m.valor}>
-            {m.nombre}
-          </option>
-        ))}
-      </select>
+        <summary>{resumenDeDetalles(valores, hoy)}</summary>
 
-      {valores.tipo === "GASTO" && (
-        <fieldset>
-          <legend>Gasto</legend>
-          {NATURALEZAS.map((n) => (
-            <label key={n.valor} className="opcion">
-              <input
-                type="radio"
-                name={id("naturaleza")}
-                value={n.valor}
-                checked={valores.naturalezaGasto === n.valor}
-                onChange={() => {
-                  cambiar("naturalezaGasto", n.valor);
-                }}
-              />
-              {n.nombre}
-            </label>
-          ))}
-        </fieldset>
-      )}
+        <label htmlFor={id("fecha")}>Fecha</label>
+        <input
+          id={id("fecha")}
+          type="date"
+          value={valores.fecha}
+          onChange={(e) => {
+            cambiar("fecha", e.target.value);
+            if (e.target.value !== hoy) setAbierto(true);
+          }}
+          aria-describedby={descripcion("fecha")}
+          required
+        />
+        {mensaje("fecha")}
 
-      <label htmlFor={id("fecha")}>Fecha</label>
-      <input
-        id={id("fecha")}
-        type="date"
-        value={valores.fecha}
-        onChange={(e) => {
-          cambiar("fecha", e.target.value);
-        }}
-        aria-describedby={descripcion("fecha")}
-        required
-      />
-      {mensaje("fecha")}
+        {valores.tipo === "GASTO" && (
+          <fieldset aria-describedby={descripcion("naturalezaGasto")}>
+            <legend>Gasto</legend>
+            {NATURALEZAS.map((n) => (
+              <label key={n.valor} className="opcion">
+                <input
+                  type="radio"
+                  name={id("naturaleza")}
+                  value={n.valor}
+                  checked={valores.naturalezaGasto === n.valor}
+                  onChange={() => {
+                    cambiar("naturalezaGasto", n.valor);
+                  }}
+                />
+                {n.nombre}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {mensaje("naturalezaGasto")}
 
-      <label htmlFor={id("etiquetas")}>Etiquetas (separadas por comas)</label>
-      <input
-        id={id("etiquetas")}
-        type="text"
-        autoComplete="off"
-        autoCapitalize="none"
-        placeholder="viaje-lisboa, cena"
-        value={valores.etiquetas}
-        onChange={(e) => {
-          cambiar("etiquetas", e.target.value);
-        }}
-        aria-invalid={errores.etiquetas ? true : undefined}
-        aria-describedby={descripcion("etiquetas")}
-      />
-      {mensaje("etiquetas")}
+        <label htmlFor={id("etiquetas")}>Etiquetas (separadas por comas)</label>
+        <input
+          id={id("etiquetas")}
+          type="text"
+          autoComplete="off"
+          autoCapitalize="none"
+          placeholder="viaje-lisboa, cena"
+          value={valores.etiquetas}
+          onChange={(e) => {
+            cambiar("etiquetas", e.target.value);
+          }}
+          aria-invalid={errores.etiquetas ? true : undefined}
+          aria-describedby={descripcion("etiquetas")}
+        />
+        {mensaje("etiquetas")}
 
-      <label htmlFor={id("nota")}>Nota (opcional)</label>
-      <input
-        id={id("nota")}
-        type="text"
-        maxLength={500}
-        value={valores.nota}
-        onChange={(e) => {
-          cambiar("nota", e.target.value);
-        }}
-        aria-describedby={descripcion("nota")}
-      />
-      {mensaje("nota")}
+        <label htmlFor={id("nota")}>Nota (opcional)</label>
+        <input
+          id={id("nota")}
+          type="text"
+          maxLength={500}
+          value={valores.nota}
+          onChange={(e) => {
+            cambiar("nota", e.target.value);
+          }}
+          aria-describedby={descripcion("nota")}
+        />
+        {mensaje("nota")}
+      </details>
 
       <div className="acciones">
         <button type="submit" disabled={enviando}>

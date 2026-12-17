@@ -15,7 +15,7 @@ export function ProyeccionDelMes({ proyeccion }: { proyeccion: Proyeccion }) {
   const p = proyeccion;
   const puede = p.puedoGastarHoy;
   return (
-    <section aria-labelledby="titulo-proyeccion">
+    <section aria-labelledby="titulo-proyeccion" className="tarjeta proyeccion">
       <h3 id="titulo-proyeccion">Este mes, hasta fin de mes</h3>
       <dl className="cifras">
         <div>

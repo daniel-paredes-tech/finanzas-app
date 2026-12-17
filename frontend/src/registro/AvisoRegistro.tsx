@@ -41,7 +41,7 @@ export function AvisoRegistro({ aviso, alCerrar }: Props) {
       {aviso && (
         <div className="acciones">
           {aviso.deshacer && (
-            <button type="button" disabled={deshaciendo} onClick={() => void deshacer(aviso.deshacer ?? (() => Promise.resolve()))}>
+            <button type="button" className="enlace" disabled={deshaciendo} onClick={() => void deshacer(aviso.deshacer ?? (() => Promise.resolve()))}>
               {deshaciendo ? "Deshaciendo…" : "Deshacer"}
             </button>
           )}

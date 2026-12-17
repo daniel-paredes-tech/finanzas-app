@@ -7,6 +7,17 @@ emails ni datos de nadie escritos: se pasan como argumento.
 - **Web:** https://d2p2v3xreq3qqe.cloudfront.net (en el móvil, "Añadir a pantalla de inicio").
 - **Región:** `eu-south-2` (España).
 
+## La interfaz v2 (dirección B · Hucha, ADR 0034)
+
+Qué cambia en el uso diario desde la `v2.0.0` (las rutas de la API y los datos no cambian):
+
+- **Navegación:** una barra flotante abajo con Inicio, Resumen, Tickets y **Más**. "Más" abre una hoja con Presupuestos, Plantillas, Recurrentes, Importar, Mi cuenta y Salir. Se cierra con Escape, con el fondo oscurecido o al elegir un destino; el foco vuelve a "Más". En el móvil, la barra se esconde mientras escribes con el teclado.
+- **Registrar un movimiento:** importe grande, interruptor Gasto/Ingreso y **chips** de categoría (las 4 más usadas del mes más "Otras…") y de método de pago. Fecha, fijo o variable, etiquetas y nota están en un desplegable (`<details>`) que se abre solo si vienes de un ticket, cambias la fecha o hay un error dentro; puedes cerrarlo. El día 1, sin movimientos del mes, los chips son las primeras categorías del catálogo.
+- **Inicio:** las plantillas son baldosas y la lista del mes va agrupada por día ("Hoy, 17/12", "Ayer, 16/12", luego `dd/mm`). Tras registrar, el aviso con "Deshacer" aparece como una píldora.
+- **Resumen:** la tasa de ahorro se ve en un anillo con su cifra en texto (sin ingresos pone "Sin ingresos este mes").
+- **El tema tiñe toda la app:** el verde, rosa o azul que eliges en **Mi cuenta** cambia fondos, tarjetas, botones y gráficos, no solo el acento, en claro y en oscuro. Se guarda en el dispositivo, con la misma clave que en la v1: al volver atrás a `v1.0.0` se conserva lo elegido.
+- **Accesibilidad:** respeta "Aumentar contraste" y el alto contraste de Windows, y "Reducir movimiento".
+
 ## Invitar a alguien
 
 ### Lo normal: el enlace y el código (ADR 0030)
@@ -125,12 +136,21 @@ resto. Detalle en el ADR 0027.
 - **El CI** (`ci.yml`) corre en cada push a una rama y en cada PR hacia `main`: `make lint test contratos` y las pruebas del frontend. Un test roto da el CI en rojo y no se fusiona.
 - **Staging:** cada fusión en `main` despliega la web en https://ds81h50kdlr13.cloudfront.net (`cd-staging.yml`).
   - Usa **la API, Cognito y los datos de producción**: no guardes nada de prueba ahí.
-  - Aún no tiene distintivo visual (queda para la mejora 03).
+  - **Cómo distinguirlo de producción (ADR 0033, enmienda):** arriba lleva el distintivo ámbar **"Staging · datos reales"** y la pestaña del navegador se titula **"[staging] finanzas-app"**. Producción no tiene ninguno de los dos. Si ves el distintivo, estás en staging.
+  - El distintivo sale de `VITE_ENTORNO=staging`: lo pone `cd-staging.yml` (valor fijo en el workflow, no una variable de GitHub) y lo marca solo en `index.html` (`data-entorno="staging"`). El resto de la web es idéntica en los dos entornos (mismo JS y CSS).
 - Las Lambdas se siguen desplegando a mano.
+
+## Qué hace `deploy-frontend.sh` con `VITE_ENTORNO`
+
+El script decide solo, según el destino, y no hay que pasarle nada:
+
+- Con un bucket `finanzas-web-staging-*` construye con `VITE_ENTORNO=staging`. Con cualquier otro destino (producción, también si no pasas `WEB_BUCKET`) **quita la variable**, aunque la tengas puesta en la terminal.
+- **Guarda:** nunca sube a producción un `index.html` marcado con `data-entorno="staging"` (con o sin comillas, en mayúsculas o minúsculas). Sale con código 2 y un mensaje. Lo comprueba antes de llamar a AWS si usas `WEB_DIST`, y tras construir y antes de subir si construye. **Falla cerrada:** si no puede leer `index.html`, tampoco sube.
+- Si ves ese error al desplegar en producción, no lo esquives: revisa que el destino sea el de producción y vuelve a construir.
 
 ## Publicar una versión
 
-La web de producción se despliega con una etiqueta `vX.Y.Z` sobre `main` (`cd-produccion.yml`). La primera es `v1.0.0`.
+La web de producción se despliega con una etiqueta `vX.Y.Z` sobre `main` (`cd-produccion.yml`). La primera es `v1.0.0`; la siguiente, `v2.0.0` (interfaz nueva). Comprueba después que producción sirve los mismos assets que staging y que su `index.html` no lleva `data-entorno`.
 
 1. Comprueba que no hay etiquetas `v*` inesperadas: `git ls-remote --tags origin`.
 2. Asegúrate de que el commit está en `main` y el CI en verde.
@@ -148,7 +168,7 @@ El workflow solo acepta etiquetas con formato `vN.N.N` sobre un commit de `main`
    WEB_BUCKET=finanzas-web-79d2d087 WEB_DISTRIBUCION=E11JG4XWC1ZG0Q scripts/deploy-frontend.sh
    ```
 
-Volver atrás la web es seguro mientras la API `/v1` siga siendo compatible con la versión anterior.
+Volver atrás la web es seguro mientras la API `/v1` siga siendo compatible con la versión anterior. La `v2.0.0` solo cambia la interfaz, así que `v1.0.0` sigue valiendo. El build es determinista: tras volver a `v1.0.0`, producción debe servir otra vez `index-TmK6WfrG.js`. Ensayo previsto en la parte B de la mejora 03 (ver `docs/estado.md`).
 
 ## Volver a desarrollar
 

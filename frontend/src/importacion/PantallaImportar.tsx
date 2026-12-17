@@ -82,7 +82,7 @@ export function PantallaImportar({ cliente, hacerFetch = fetch, esperar = espera
   }
 
   return (
-    <section aria-labelledby="titulo-importar">
+    <section aria-labelledby="titulo-importar" className="tarjeta">
       <h2 id="titulo-importar">Importar un extracto</h2>
       <p>
         Un archivo CSV con una fila por movimiento, separado por punto y coma, como lo guarda Excel:

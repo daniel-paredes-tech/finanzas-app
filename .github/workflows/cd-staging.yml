@@ -58,6 +58,7 @@ jobs:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_COGNITO_USER_POOL_ID: ${{ vars.VITE_COGNITO_USER_POOL_ID }}
           VITE_COGNITO_CLIENTE_ID: ${{ vars.VITE_COGNITO_CLIENTE_ID }}
+          VITE_ENTORNO: staging
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist

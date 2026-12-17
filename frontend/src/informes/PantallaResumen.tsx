@@ -23,6 +23,7 @@ import { mensajeDeErrorDeApi } from "../api/mensajes";
 import { CATEGORIAS_INGRESO } from "../dominio/catalogos";
 import { formatearImporte } from "../dominio/dinero";
 import { mesAnterior, mesConAnio, mesSiguiente, nombreDelMes } from "../fechas";
+import { AnilloTasa } from "./AnilloTasa";
 import { BarrasOrdenadas, type Parte } from "./BarrasOrdenadas";
 import { ComparativaDelMes } from "./ComparativaDelMes";
 import { formatearTasa } from "./formato";
@@ -111,7 +112,10 @@ export function PantallaResumen({ cliente, mesInicial, hoy }: Props) {
         </p>
       )}
       {mostrado.estado === "listo" && (
-        <div className={datos.estado === "cargando" ? "informe recargando" : "informe"}>
+        <div
+          className={datos.estado === "cargando" ? "informe recargando" : "informe"}
+          aria-busy={datos.estado === "cargando"}
+        >
           <Cifras resumen={mostrado.resumen} />
           {mostrado.proyeccion !== null && <ProyeccionDelMes proyeccion={mostrado.proyeccion} />}
 
@@ -151,14 +155,15 @@ function Cifras({ resumen }: { resumen: ResumenDelMes }) {
     <>
       <div className="cifra-principal">
         <p className="cifra-etiqueta">Tasa de ahorro</p>
-        <p className="cifra-valor">{formatearTasa(tasa)}</p>
-        <p className="ayuda">
-          {tasa === null
-            ? "Sin ingresos este mes."
-            : tasa < 0
+        {/* Sin ingresos, el anillo ya lo dice: aquí no se repite. */}
+        <AnilloTasa puntosBasicos={tasa} />
+        {tasa !== null && (
+          <p className="ayuda">
+            {tasa < 0
               ? "⚠ Este mes has gastado más de lo que has ingresado."
               : "De lo que has ingresado este mes, lo que no has gastado."}
-        </p>
+          </p>
+        )}
       </div>
       <dl className="cifras">
         <div>

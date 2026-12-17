@@ -1,10 +1,10 @@
 # Estado del proyecto
 
 - **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Mejora 01 de la versión 2, cinco agentes (PR #16). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
-- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerradas: **01, agentes** (PR #16 fusionado, 14/12/2026) y **02, CI/CD y staging** (cerrada el 14/12/2026: PR #17 y #18 fusionados, `v1.0.0` publicada en producción desde GitHub el 14/12/2026 y PR de cierre desde `mejoras/02-cierre`). Siguiente: **03, interfaz v2** (sin empezar; se empieza con `/empezar-etapa`). Ver "Versión 2".
+- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerradas: **01, agentes** (PR #16 fusionado, 14/12/2026) y **02, CI/CD y staging** (cerrada el 14/12/2026: PR #17 y #18 fusionados, `v1.0.0` publicada en producción desde GitHub el 14/12/2026 y PR de cierre desde `mejoras/02-cierre`). **En curso: 03, interfaz v2** (empezada el 14/12/2026, rama `mejoras/03-interfaz`): código terminado y revisado (`SIN BLOQUEANTES`, 17/12/2026) y E2E parte A hecha; **siguiente:** commits del usuario, PR, parte B de la E2E (staging desde GitHub, `v2.0.0` y ensayo de vuelta atrás a `v1.0.0`) y `/cerrar-etapa`. Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
-- **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
+- **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (producción, aún la interfaz v1.0.0; la v2 está solo en staging, `https://ds81h50kdlr13.cloudfront.net`; S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
 ## Etapa 0: qué quedó hecho
@@ -239,13 +239,62 @@ Ramas `mejoras/02-cicd`, `mejoras/02-cicd-oidc` y `mejoras/02-cierre`. CI de tod
   - Validar las entradas al principio del script hizo evidente el salto de línea de una variable, antes de llamar a AWS.
   - Build determinista: el mismo asset en staging y en producción.
 
-### Pendiente para la mejora 03
-- Ensayar la vuelta atrás real `v2.0.0` → `v1.0.0` con Run workflow desde la etiqueta.
-- `cors-desarrollo.sh`: reintentar la relectura de `get-bucket-cors` tras `put-bucket-cors`.
-- Mejoras menores de la segunda pasada del revisor (mejora 02, paso 6):
-  - En `cors-desarrollo.sh`, distinguir un error de `jq` (o un jq sin `walk`) de "difiere de infra/".
-  - Un test de fallo de lectura de un bucket (hoy solo falla la de la API).
-  - Alinear la numeración de pasos de la cabecera de `deploy-frontend.sh` con sus `echo`.
+### Mejora 03: interfaz v2 (en curso, empezada el 14/12/2026)
+Rama `mejoras/03-interfaz`. Interfaz más moderna con un tema que tiña toda la app (no solo el acento), distintivo visual en staging, publicación como `v2.0.0` y ensayo real de la vuelta atrás a `v1.0.0`. Plan aprobado por el usuario el 15/12/2026. **Código terminado y revisado (`SIN BLOQUEANTES` en la segunda pasada); parte A de la E2E hecha; faltan la parte B y el cierre.**
+- [x] **0** Pendientes de la mejora 02 (14/12/2026): `cors-desarrollo.sh` distingue un error de `jq` de una diferencia y relee hasta 5 veces `get-bucket-cors` (informativa); test de fallo de lectura de cada bucket; cabecera de `deploy-frontend.sh` numerada como sus `echo`. Con esto queda hecha toda la lista "Pendiente para la mejora 03" que había aquí. `make contratos` 872/872.
+- [x] **1** `arquitecto` (15/12/2026): tres maquetas en `docs/v2/maquetas/` (A Libreta, B Hucha, C Cuadro); **el usuario eligió B · Hucha**. Plan `docs/v2/03-interfaz.md`, ADR 0034 y enmiendas a 0013 y 0033, **aceptados el 15/12/2026**. Por defecto y reversibles: fuente del sistema (D2) y sin "Hoy puedes gastar" en Inicio (D3). Paso 0 del plan: regla de ESLint contra el atributo `style` en JSX y `test.css.include` en `vite.config.ts`.
+- [x] **2-3** `tester` e `implementador`, en ocho tandas (15 y 16/12/2026), cada una con `make lint-frontend test-frontend` en verde. Sin recursos de AWS ni dependencias nuevas.
+
+  | Tanda | Qué quedó | Frontend |
+  |---|---|---|
+  | 1, tokens y capas | `estilos.css` en 5 capas con los tokens del plan (3.1), teñida por el tema; tests A (contraste calculado desde los tokens, `src/tema/contraste.test.ts`) y B (estructura, `src/estilos.test.ts`). Letra `ui-rounded` | 618 |
+  | 2, tarjetas | `.tarjeta` en las 6 vistas; listas con separadores `--linea`; nada de `opacity` para atenuar texto (`--texto-2`); marca "En pausa" en recurrentes; `src/tarjetas.test.tsx` | 631 |
+  | 3, navegación | `nav.barra` flotante con iconos SVG (Inicio, Resumen, Tickets, Más); hoja "Más" en `<dialog>` modal (`navegacion/HojaMas.tsx`) con Presupuestos, Plantillas, Recurrentes, Importar, Mi cuenta y Salir; foco a `<main>` al cambiar de vista; barra oculta con el teclado en táctiles (`:has()`); `.barra-grafico` separado de `.barra`; `App.test.tsx` reescrito | 673 |
+  | 4, formulario | `dominio/categoriasFrecuentes.ts` (función pura, sin llamadas nuevas), importe grande, interruptor Gasto/Ingreso, chips de categoría (4 más "Otras…") y de método, `<details>` con fecha, fijo/variable, etiquetas y nota. Envío idempotente, doble toque, 409 y 422 intactos | 741 |
+  | 5, Inicio | Lista del mes agrupada por día (`tituloDelDia` en `fechas.ts`, prop `hoy`), inicial de la categoría en círculo, aviso en píldora (`.avisos:has(.acciones)`), baldosas de plantilla. Probado en `Europe/Madrid`, `UTC` y `America/New_York` | 769 |
+  | 6, Resumen y Mi cuenta | `informes/AnilloTasa.tsx` (prop `puntosBasicos`, ADR 0017), cifras en mini tarjetas, proyección en tarjeta, muestras del tema derivadas, guardas de `tema.ts` (vuelta a v1.0.0) | 813 |
+  | 7, distintivo | `src/entorno.ts`, `src/pluginEntorno.ts` (el hilo principal lo registró en `vite.config.ts`), "Staging · datos reales" (`role="note"`, ámbar fijo), `cd-staging.yml` con `VITE_ENTORNO: staging` literal y `deploy-frontend.sh` con su guarda. Contratos 912/912 | 888 |
+  | 8, ajustes | Todo `forced-colors` en `ajustes`; par `error` sobre `superficie-2` en el test de contraste; foco visible en `.grupo-mes` (los gráficos no lo tenían desde la v1); 44 px; `src/estilosAjustes.test.ts` | 964 |
+
+  - **Pruebas de mutación del hilo principal (tanda 4):** desempate al revés (1 rojo), recalcular los chips tras registrar (2 rojos) y no abrir el `<details>` con un error (3 rojos); restaurado.
+  - **Dos builds reales comparados (tanda 7):** solo difiere `index.html` (`<html lang="es" data-entorno="staging">`); con `VITE_ENTORNO=Staging` el build falla.
+  - `make lint test contratos` al cerrar la tanda 8 (16/12/2026): 1.482 unitarios, 807 de integración, 964 del frontend y 912 de contratos.
+  - El `arquitecto` puso al día el plan (14.2) y el ADR 0034 con las correcciones de las tandas 4 a 8; aprobado el 16/12/2026.
+- [x] **Revisor, primera pasada (16/12/2026): `Veredicto: 1 BLOQUEANTES`.** Seguridad y CI/CD sin hallazgos que impidan publicar.
+  - **Bloqueante:** `.importe-grande` (52 px) dentro de `form { display: grid }` no encogía por debajo de su ancho propio (~500 px) y ensanchaba la página en el móvil. Corrección: `form { grid-template-columns: minmax(0, 1fr) }`.
+  - **Siete mejoras**, aprobadas por el usuario el 16/12/2026: hoja "Más" a 3 columnas con `minmax(0, 1fr)` y corte de palabras; foco en el destino actual tras `showModal()` (`autoFocus` no sirve con la hoja siempre montada); relleno de la hoja en un hijo `.hoja-mas-cuerpo` (un toque en el relleno ya no la cierra); alto contraste que distingue lo elegido del foco; anillo con `aria-hidden` (la cifra se leía dos veces); la guarda de `deploy-frontend.sh` ve `data-entorno=staging` sin comillas; menores de tests y plan.
+  - Ronda de correcciones aplicada el 17/12/2026. `make lint test contratos`: 1.482, 807, 1.017 y 935, en verde.
+- [x] **Revisor, segunda pasada (17/12/2026): `Veredicto: SIN BLOQUEANTES`**, con 7 mejoras ya aplicadas en una ronda corta: lo elegido en alto contraste pasa a borde `Highlight` (el foco conserva su `outline` `CanvasText`, así no se pisan); `minmax(0, 1fr)` en `form details[open]` y `.nuevo-presupuesto`; la guarda de `deploy-frontend.sh` no distingue mayúsculas, ve la marca pegada al atributo anterior y **falla cerrada** si no puede leer `index.html` (antes un `grep` con "Permission denied" se tomaba como "sin marca" y subía); limpieza de tests y de dos frases del plan. En `estilosCorrecciones.test.ts` se borró el test que exigía quitar la regla de alto contraste de los campos: la regla **se mantiene** (es inocua) y el plan 14.3, punto 8, lo dice.
+  - **Cifras finales (17/12/2026), `make lint test contratos` en verde:** 1.482 unitarios, 807 de integración, 1.033 del frontend y 952 de contratos.
+- [x] **4** AWS: ningún recurso nuevo ni cambiado (CSP, cabeceras, CORS y roles sin cambios). Solo despliegues de la web.
+- [x] **5A** E2E parte A, staging desde el equipo (17/12/2026; `docs/comandos/mejora-03.sh`): `deploy-frontend.sh` hacia `finanzas-web-staging-5edb5483` y `E13NVG9NCN8ZIB`, invalidación `IB1CMHBSL41BSF5N7J2HZK7SD6`. Staging sirve `<html lang="es" data-entorno="staging">` con `index-D0brO-o9.js`; producción sigue en `index-TmK6WfrG.js` (v1.0.0), sin tocar. **El usuario la revisó en el móvil y el ordenador: "está muy bien".**
+- [x] **6-7** `revisor` hasta `SIN BLOQUEANTES` (arriba) y `documentador` (este apartado, `uso.md`, CHANGELOG, `producto.md` y `arquitectura.md`, 17/12/2026). El `arquitecto` puso al día el plan (paso 8, 14.3, 14.4 nueva, 3.4, 5.2 y 8.2 H4) y el ADR 0034, y escribió el borrador del PR en `docs/v2/03-interfaz-pr.md` (17/12/2026), porque `docs/v2/` no es del documentador.
+- **Errores del plan que salieron al implementar** (corregidos en el plan, secciones 14.1 a 14.3, y en el ADR 0034):
+  - La razón de prohibir `style` en JSX no es la CSP (React aplica `style` por CSSOM y `style-src 'self'` lo permite), sino que se salta los tokens, el tema y el test de contraste.
+  - `?raw` devolvía `""` en Vitest: hizo falta `test.css.include`.
+  - Los fondos claros de rosa y azul se salen de sRGB hasta 1,054: el contraste se calcula sobre el color recortado (tope 0,06). El par prohibido `acento` sobre `superficie-2` da 4,58:1, no 4,50.
+  - `dialog::backdrop` necesitó el token `--velo`.
+  - El ejemplo de D1 daba `VIVIENDA, OCIO, SALUD, ROPA`; el orden del catálogo da `OCIO, VIVIENDA, SALUD, ROPA`.
+  - `open` del `<details>` es estado, no se deriva (si no, no se podía cerrar).
+  - El aviso no es `role="status"` sino `role="region"` con `<p aria-live="polite">`, y su clase es `.avisos`.
+  - La API da la tasa en puntos básicos (2340, 15000), no "23,4" ni "150".
+  - Los módulos del distintivo son `src/entorno.ts` y `src/pluginEntorno.ts`.
+- **Solo lo comprueba la E2E (jsdom no pinta CSS):** barra oculta con el teclado en Android, inerte del fondo con la hoja abierta, `Tab` sin salir de la hoja, 360 px sin desplazamiento horizontal, alto contraste (elegido frente a foco), sombras y `prefers-contrast`.
+- **Harness:**
+  - `exigir-verde` agotó sus 3 bloqueos dos veces (tandas 3 y 4) y dejó entregar en rojo con aviso. Las dos veces con razón: el test estaba mal (navegaba antes de cargar la sesión; copiaba el ejemplo errado de D1) y lo corrigió el `tester`.
+  - Los agentes heredan el directorio de trabajo del hilo principal: con `backend/` como directorio, la lista blanca del implementador no le dejó ejecutar nada (paso 0). Lanzarlos siempre desde la raíz del repo.
+- **Decisiones del usuario:** dirección B · Hucha; fuente del sistema y sin "Hoy puedes gastar" (por defecto, reversibles); aprobó el plan, las correcciones de 14.1 a 14.3 y las 7 mejoras de la primera pasada.
+- **Aprendido:**
+  - Un revisor independiente encontró lo que más de mil tests en verde no veían: la rejilla del formulario (bloqueante) y el foco frente a lo elegido en alto contraste.
+  - Una guarda de seguridad tiene que fallar cerrada (si `grep` no puede leer, no se sube).
+  - Calcular el contraste y comparar dos builds reales corrigió dos veces a los agentes.
+  - Un mismo build para los dos entornos y el distintivo solo en `index.html` hace segura la vuelta atrás.
+- **Pendiente tras fusionar:**
+  - [ ] **5B** E2E parte B (plan, sección 11): staging desde GitHub al fusionar (el distintivo sale del workflow); etiqueta `v2.0.0` sobre el commit de fusión (`cd-produccion`: mismos assets que staging e `index.html` sin `data-entorno`); vuelta atrás a `v1.0.0` con *Run workflow* (la lanza el usuario; producción debe volver a `index-TmK6WfrG.js`) y regreso a `v2.0.0`.
+  - [ ] **8** Commits (agrupados al final) y PR: los hace el usuario. Borrador del PR en el informe del documentador.
+  - Menor: imports sin extensión en `vite.config.ts` y `pluginEntorno.ts`, incompatibles con un futuro `configLoader: 'native'` de Vite (hoy no rompe nada).
+- **Siguiente:** commits del usuario, PR, parte B de la E2E y `/cerrar-etapa` (lo lanza el usuario).
+- **ADRs:** 0034 (sistema de diseño de la v2), con enmiendas al 0013 (tema como paleta completa) y al 0033 (distintivo de staging), aceptados el 15/12/2026.
 
 ## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).

@@ -71,7 +71,7 @@ export function PantallaCuenta({ servicio, email }: Props) {
   }
 
   return (
-    <section aria-labelledby="titulo-cuenta">
+    <section aria-labelledby="titulo-cuenta" className="tarjeta">
       <h2 id="titulo-cuenta">Mi cuenta</h2>
       <p>{email}</p>
       <h3>Apariencia</h3>

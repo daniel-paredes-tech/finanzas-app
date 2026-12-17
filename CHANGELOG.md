@@ -3,6 +3,26 @@
 Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versiones [SemVer](https://semver.org/lang/es/). Fechas en formato europeo.
 
 ## [Sin publicar]
+Será la `v2.0.0` (interfaz nueva, mejora 03, ADR 0034). La fecha se escribe al publicar la etiqueta (fecha por confirmar). No cambia la API, los datos ni los recursos de AWS: volver a `v1.0.0` sigue siendo seguro.
+
+### Añadido
+- Interfaz nueva, dirección B · Hucha: tarjetas, letra redondeada del sistema y colores que siguen el tema en claro y en oscuro.
+- Barra de navegación flotante (Inicio, Resumen, Tickets y Más) y hoja "Más" con Presupuestos, Plantillas, Recurrentes, Importar, Mi cuenta y Salir.
+- Registro más rápido: importe grande, interruptor Gasto/Ingreso, chips de las categorías más usadas del mes (con "Otras…") y de método de pago, y un desplegable para fecha, fijo o variable, etiquetas y nota.
+- Inicio con la lista del mes agrupada por día ("Hoy", "Ayer", `dd/mm`) y las plantillas como baldosas.
+- Resumen con la tasa de ahorro en un anillo.
+- Distintivo ámbar "Staging · datos reales" y título "[staging] finanzas-app" en staging, para no confundirlo con producción (ADR 0033, enmienda). Producción no lo lleva.
+- Alto contraste (`prefers-contrast` y `forced-colors`) y "Reducir movimiento"; foco visible en los gráficos, que no lo tenían.
+
+### Cambiado
+- El tema (verde, rosa o azul) tiñe toda la app y no solo el acento (ADR 0013, enmienda). Se guarda con la misma clave que antes: volver a `v1.0.0` conserva la elección. Se retiró la paleta azul y naranja.
+- `scripts/deploy-frontend.sh` construye con `VITE_ENTORNO=staging` solo hacia un bucket `finanzas-web-staging-*` y quita la variable en cualquier otro destino. `cd-staging.yml` la fija con un valor literal.
+- Los textos secundarios se atenúan con un color y no con `opacity`.
+
+### Seguridad
+- `deploy-frontend.sh` se niega a subir a producción un `index.html` marcado como staging (con o sin comillas, en mayúsculas o minúsculas) y falla cerrado si no puede leerlo.
+- Regla de ESLint y test que prohíben el atributo `style` en JSX: un estilo en línea se salta los tokens, el tema y el test de contraste. La CSP no cambia.
+- Contraste mínimo de 4,5:1 comprobado por tests para los tres temas en claro y en oscuro.
 
 ## [1.0.0] (14/12/2026)
 Primera versión publicada desde GitHub (etiqueta `v1.0.0`, `cd-produccion`). Esta sección se escribió tras publicar la etiqueta, que apunta a `b18a1fb`.

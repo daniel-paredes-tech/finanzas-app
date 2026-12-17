@@ -1,10 +1,10 @@
-// La lista del mes, de la más reciente a la más antigua, con filtros por etiqueta y método de
+// La lista del mes agrupada por día, de la más reciente a la más antigua, con filtros por etiqueta y método de
 // pago (docs/api.md). Borrar pide confirmación (DialogoConfirmacion, un <dialog> nativo).
 //
 // El texto de las personas (nota, etiquetas) se pinta siempre como texto: React lo escapa, y
 // ESLint prohíbe dangerouslySetInnerHTML (revisión de seguridad de la etapa 2, R8).
 
-import { type SubmitEvent, useEffect, useState } from "react";
+import { Fragment, type SubmitEvent, useEffect, useState } from "react";
 
 import type { ClienteApi } from "../api/cliente";
 import { ErrorDeApi } from "../api/errores";
@@ -13,11 +13,13 @@ import { mensajeDeErrorDeApi } from "../api/mensajes";
 import { eliminar, type FiltrosDelMes, type ListaDeTransacciones, listarMes, type Transaccion } from "../api/transacciones";
 import { type MetodoPago, METODOS_PAGO, nombreDe } from "../dominio/catalogos";
 import { formatearImporte } from "../dominio/dinero";
-import { fechaCorta, mesAnterior, mesSiguiente, nombreDelMes } from "../fechas";
+import { fechaCorta, mesAnterior, mesSiguiente, nombreDelMes, tituloDelDia } from "../fechas";
 
 interface Props {
   cliente: ClienteApi;
   mesInicial: string;
+  /** Se inyecta (como en PantallaRegistro) para titular los días "Hoy" y "Ayer". */
+  hoy: Date;
   /** Cambia cuando se registra o se deshace algo fuera: hay que recargar. */
   version?: number;
 }
@@ -34,7 +36,21 @@ function filtrosDe(etiqueta: string | undefined, metodoPago: MetodoPago | undefi
   };
 }
 
-export function ListaDelMes({ cliente, mesInicial, version = 0 }: Props) {
+/**
+ * Agrupa por día, del más reciente al más antiguo. Dentro de cada día se respeta el orden en que
+ * los entrega la API (sort es estable y los grupos se crean en ese orden).
+ */
+function agruparPorDia(transacciones: Transaccion[]): [string, Transaccion[]][] {
+  const grupos = new Map<string, Transaccion[]>();
+  for (const t of transacciones) {
+    const delDia = grupos.get(t.fecha);
+    if (delDia === undefined) grupos.set(t.fecha, [t]);
+    else delDia.push(t);
+  }
+  return [...grupos.entries()].sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0));
+}
+
+export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
   const [mes, setMes] = useState(mesInicial);
   const [filtros, setFiltros] = useState<FiltrosDelMes>({});
   const [etiquetaEscrita, setEtiquetaEscrita] = useState("");
@@ -149,31 +165,38 @@ export function ListaDelMes({ cliente, mesInicial, version = 0 }: Props) {
           {datos.lista.transacciones.length === 0 ? (
             <p>No hay movimientos {filtros.etiqueta !== undefined || filtros.metodoPago !== undefined ? "con estos filtros" : "este mes"}.</p>
           ) : (
-            <ul className="movimientos">
-              {datos.lista.transacciones.map((t) => (
-                <li key={t.id} className={t.tipo === "INGRESO" ? "ingreso" : "gasto"}>
-                  <span className="fecha">{fechaCorta(t.fecha)}</span>
-                  <span className="categoria">{nombreDe(t.categoria)}</span>
-                  <span className="importe">
-                    {t.tipo === "GASTO" ? "−" : "+"}
-                    {formatearImporte(t.importeCentimos)}
-                  </span>
-                  <span className="detalle">
-                    {nombreDe(t.metodoPago)}
-                    {t.etiquetas.map((e) => ` #${e}`).join("")}
-                  </span>
-                  {t.nota !== null && <span className="nota">{t.nota}</span>}
-                  <button
-                    type="button"
-                    className="secundario"
-                    aria-label={`Borrar ${nombreDe(t.categoria)} ${formatearImporte(t.importeCentimos)} del ${fechaCorta(t.fecha)}`}
-                    onClick={() => { setABorrar(t); }}
-                  >
-                    Borrar
-                  </button>
-                </li>
-              ))}
-            </ul>
+            agruparPorDia(datos.lista.transacciones).map(([fecha, delDia]) => (
+              <Fragment key={fecha}>
+                <h3 className="dia">{tituloDelDia(fecha, hoy)}</h3>
+                <ul className="movimientos">
+                  {delDia.map((t) => (
+                    <li key={t.id} className={t.tipo === "INGRESO" ? "ingreso" : "gasto"}>
+                      <span className="inicial" aria-hidden="true">
+                        {nombreDe(t.categoria).charAt(0)}
+                      </span>
+                      <span className="categoria">{nombreDe(t.categoria)}</span>
+                      <span className="importe">
+                        {t.tipo === "GASTO" ? "−" : "+"}
+                        {formatearImporte(t.importeCentimos)}
+                      </span>
+                      <span className="detalle">
+                        {nombreDe(t.metodoPago)}
+                        {t.etiquetas.map((e) => ` #${e}`).join("")}
+                      </span>
+                      {t.nota !== null && <span className="nota">{t.nota}</span>}
+                      <button
+                        type="button"
+                        className="secundario"
+                        aria-label={`Borrar ${nombreDe(t.categoria)} ${formatearImporte(t.importeCentimos)} del ${fechaCorta(t.fecha)}`}
+                        onClick={() => { setABorrar(t); }}
+                      >
+                        Borrar
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </Fragment>
+            ))
           )}
         </>
       )}

@@ -173,7 +173,7 @@ export function PantallaTickets({
 
   if (revisando !== null) {
     return (
-      <section aria-label="Revisar el ticket">
+      <section aria-label="Revisar el ticket" className="tarjeta">
         <FormularioRapido
           key={revisando.id}
           cliente={cliente}
@@ -195,7 +195,7 @@ export function PantallaTickets({
   }
 
   return (
-    <section aria-labelledby="titulo-tickets">
+    <section aria-labelledby="titulo-tickets" className="tarjeta">
       <h2 id="titulo-tickets">Tickets</h2>
       <p>Haz una foto de un ticket de compra: se lee solo y lo revisas antes de guardarlo.</p>
 
