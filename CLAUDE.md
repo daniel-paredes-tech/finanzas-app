@@ -9,7 +9,7 @@ Contexto y reglas del proyecto para Claude Code. Léelo entero al empezar cada s
 - Soy estudiante de AWS y quiero ser cloud engineer. El proyecto es para **aprender** y para mi **portfolio**. Háblame siempre en **español**.
 - Antes de ejecutar algo, explica **qué** vas a hacer, **por qué** (y qué alternativa descartamos) y **qué concepto** de AWS o de diseño hay detrás.
 - **Pide confirmación** antes de crear, modificar o borrar recursos en AWS. Los comandos de solo lectura (`describe`, `list`, `get`) puedes ejecutarlos directamente.
-- **Una etapa a la vez.** Empieza cada etapa con `/empezar-etapa` y ciérrala con `/cerrar-etapa`. No pases a la siguiente sin mi confirmación.
+- **Un bloque a la vez** (etapa, mantenimiento o mejora). Empieza cada uno con `/empezar-etapa` y ciérralo con `/cerrar-etapa`. No pases al siguiente sin mi confirmación.
 - Trabaja en **modo plan** para cualquier cambio que toque más de un archivo: primero el plan, luego mi visto bueno, luego el código.
 - Si algo falla, explica el error y su causa antes de arreglarlo.
 - De vez en cuando, propónme escribir yo un comando o una función para practicar.
@@ -121,7 +121,7 @@ Todo se diseña asumiendo que **cualquier mensaje puede llegar dos veces** (los 
 
 ### Git y GitHub (los hago yo, para practicar)
 - **Tú solo puedes leer el repositorio**: `git status`, `git diff`, `git log`, `git show`, `git blame`, `git rev-parse`, `git ls-files`, `git branch` (solo listar), `git remote -v`, `gh pr view`, `gh pr list`, `gh pr diff`. Todo lo demás lo bloquea el hook guardián.
-- **Flujo de ramas:** una rama por etapa (`etapa/NN-nombre`, por ejemplo `etapa/02-transacciones`), commits pequeños dentro de ella y un **pull request** hacia `main` al cerrar la etapa. Yo lo reviso, lo fusiono y borro la rama.
+- **Flujo de ramas:** una rama por bloque (`etapa/NN-nombre`, `mantenimiento/NN-nombre` o `mejoras/NN-nombre`), commits pequeños dentro de ella y un **pull request** hacia `main` al cerrarlo. Yo lo reviso, lo fusiono y borro la rama.
 - **Cuándo avisarme:** cada vez que un paso del bucle de trabajo deje un cambio coherente y con los tests en verde, para y dime: "buen momento para un commit". Entonces:
   1. Enséñame qué ha cambiado (`git status` y un resumen de `git diff`).
   2. Dime **qué archivos** añadir y **por qué** van juntos en ese commit (y si algo debería ir en un commit aparte).
@@ -167,7 +167,7 @@ finanzas-app/
     ├── estado.md               # dónde estamos (lo lee el hook de inicio de sesión)
     ├── registro-recursos.md
     ├── decisiones/             # ADRs
-    └── comandos/               # etapa-N.sh con los comandos ejecutados (sin secretos)
+    └── comandos/               # etapa-N.sh, mantenimiento-NN.sh o mejora-NN.sh con los comandos ejecutados (sin secretos)
 ```
 
 ---
@@ -185,10 +185,10 @@ El harness es lo que convierte a Claude Code en un colaborador fiable: reglas (e
 | Skill | `/empezar-etapa` | Lee el estado, propone el plan de la etapa y espera aprobación (solo la lanzo yo) |
 | Skill | `/cerrar-etapa` | Ejecuta la *Definition of Done* completa (solo la lanzo yo) |
 | Skill | `/registrar-recurso` | Añade un recurso al registro con el formato correcto |
-| Hooks de agentes | `.claude/hooks/agentes/` | Cada agente lleva los suyos en su frontmatter: rutas en las que puede escribir, lista blanca de comandos (ninguno ejecuta `aws`), no terminar en rojo (implementador), veredicto obligatorio (revisor), formato de ADR (arquitecto) y sin secretos (los cuatro que escriben). Se prueban con `scripts/probar-hooks-agentes.sh` (ADR 0031) |
+| Hooks de agentes | `.claude/hooks/agentes/` | Cada agente lleva los suyos en su frontmatter: rutas en las que puede escribir, lista blanca de comandos (ninguno ejecuta `aws`), no entregar en rojo (implementador: hasta 3 bloqueos, después entrega con aviso), veredicto obligatorio (revisor), formato de ADR (arquitecto) y sin secretos (los cuatro que escriben). Se prueban con `scripts/probar-hooks-agentes.sh` (ADR 0031) |
 | Subagente | `arquitecto` | Plan de cada tarea, contratos, ADRs, sistema de diseño y maquetas. Solo escribe en `docs/decisiones/`, `docs/v2/` y `contratos/` |
 | Subagente | `tester` | Tests en rojo antes del código, casos límite, contraste de los temas y pruebas de staging. Solo escribe tests |
-| Subagente | `implementador` | Código mínimo hasta poner los tests en verde. No toca tests, docs ni AWS, y no puede terminar con lint o tests en rojo |
+| Subagente | `implementador` | Código mínimo hasta poner los tests en verde. No toca tests, docs ni AWS. El hook lo bloquea si entrega con lint o tests en rojo; tras 3 bloqueos le deja entregar con un aviso, y el hilo principal decide (normalmente, un test que está mal) |
 | Subagente | `revisor` | Solo lectura. Tres listas (arquitectura, seguridad e interfaz) y una última línea `Veredicto: ...` |
 | Subagente | `documentador` | `docs/estado.md`, `CHANGELOG.md`, guías y borrador del PR. No toca código, ADRs ni CLAUDE.md |
 
@@ -206,7 +206,7 @@ El hilo principal orquesta a los agentes y es el único que habla conmigo y toca
 ### Definition of Done (la comprueba `/cerrar-etapa`)
 - [ ] `make lint test contratos` en verde.
 - [ ] Prueba de extremo a extremo superada, incluido **repetir la misma petición con la misma `Idempotency-Key`** y **editar con un `If-Match` antiguo** (debe dar 412) cuando aplique.
-- [ ] Todos los recursos nuevos en `docs/registro-recursos.md` y comandos en `docs/comandos/etapa-N.sh`, **sin secretos**.
+- [ ] Todos los recursos nuevos en `docs/registro-recursos.md` y comandos en el archivo del bloque en `docs/comandos/`, **sin secretos**.
 - [ ] ADR escrito para cada decisión nueva.
 - [ ] El `revisor` termina con `Veredicto: SIN BLOQUEANTES`.
 - [ ] `docs/estado.md` actualizado.
