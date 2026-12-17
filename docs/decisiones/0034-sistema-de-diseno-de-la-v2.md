@@ -53,7 +53,7 @@ La versión 2 quiere una interfaz más moderna en la que el tema de color tiña 
 - Un cambio de un token que baje el contraste de cualquier par en uso, en cualquiera de los seis casos, rompe un test.
 - `ui-rounded` solo existe en Apple: en Android y Windows se ve la letra del sistema.
 - Mínimo de navegador: Safari 17.5, Chrome 123 y Firefox 120 (por `light-dark()`, que ya usaba la v1); `:has()` es Baseline desde 12/2023.
-- Sin cambios en AWS, la CSP, las cabeceras ni la API. Volver a `v1.0.0` es seguro: misma API y misma clave y valores del tema en `localStorage`.
+- Sin cambios en AWS, la CSP, las cabeceras ni la API. Volver a `v1.0.0` es seguro (ensayado el 17/12/2026: `v2.0.0` → `v1.0.0` → `v2.0.0`, ver `docs/estado.md`): misma API y misma clave y valores del tema en `localStorage`.
 - Los chips el día 1 de cada mes vuelven a las cuatro primeras del catálogo hasta que haya movimientos.
 - El contraste se calcula sobre el color recortado canal a canal. Si un navegador redujera el croma en su lugar (CSS Color 4 lo permite), el color pintado diferiría muy poco, con un recorte de 0,06 como máximo.
 
