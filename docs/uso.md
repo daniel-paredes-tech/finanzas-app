@@ -168,7 +168,7 @@ El workflow solo acepta etiquetas con formato `vN.N.N` sobre un commit de `main`
    WEB_BUCKET=finanzas-web-79d2d087 WEB_DISTRIBUCION=E11JG4XWC1ZG0Q scripts/deploy-frontend.sh
    ```
 
-Volver atrás la web es seguro mientras la API `/v1` siga siendo compatible con la versión anterior. La `v2.0.0` solo cambia la interfaz, así que `v1.0.0` sigue valiendo. El build es determinista: tras volver a `v1.0.0`, producción debe servir otra vez `index-TmK6WfrG.js`. Ensayo previsto en la parte B de la mejora 03 (ver `docs/estado.md`).
+Volver atrás la web es seguro mientras la API `/v1` siga siendo compatible con la versión anterior. La `v2.0.0` solo cambia la interfaz, así que `v1.0.0` sigue valiendo. El build es determinista: tras volver a `v1.0.0`, producción debe servir otra vez `index-TmK6WfrG.js`. Ensayado el 17/12/2026 (`v2.0.0` → `v1.0.0` → `v2.0.0`, con *Run workflow* de `cd-produccion`; ver `docs/estado.md`): producción volvió a servir `index-TmK6WfrG.js` y después `index-D0brO-o9.js`. Nota: el asset de la otra versión puede seguir respondiendo un tiempo por la caché `immutable` de CloudFront. No importa, porque el `index.html` servido (`no-cache`) ya no lo pide.
 
 ## Volver a desarrollar
 

@@ -3,7 +3,9 @@
 Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versiones [SemVer](https://semver.org/lang/es/). Fechas en formato europeo.
 
 ## [Sin publicar]
-Será la `v2.0.0` (interfaz nueva, mejora 03, ADR 0034). La fecha se escribe al publicar la etiqueta (fecha por confirmar). No cambia la API, los datos ni los recursos de AWS: volver a `v1.0.0` sigue siendo seguro.
+
+## [2.0.0] (17/12/2026)
+Interfaz nueva (mejora 03, ADR 0034), etiqueta `v2.0.0` sobre el commit `c27644e`. No cambia la API, los datos ni los recursos de AWS: volver a `v1.0.0` está ensayado el 17/12/2026.
 
 ### Añadido
 - Interfaz nueva, dirección B · Hucha: tarjetas, letra redondeada del sistema y colores que siguen el tema en claro y en oscuro.

@@ -1,6 +1,6 @@
 # Mejora 03: interfaz v2 (plan)
 
-- **Estado:** aprobado por el usuario el 15/12/2026; corregido tras la tanda 1 el 15/12/2026, tras las tandas 4 a 7 el 16/12/2026 y tras la primera y la segunda pasada del `revisor` el 17/12/2026 (sección 14)
+- **Estado:** terminado; mejora cerrada el 17/12/2026 (sección 12). Aprobado por el usuario el 15/12/2026; corregido tras la tanda 1 el 15/12/2026, tras las tandas 4 a 7 el 16/12/2026 y tras la primera y la segunda pasada del `revisor` el 17/12/2026 (sección 14)
 - **Fecha:** 15/12/2026
 - **Rama:** `mejoras/03-interfaz`
 - **Dirección elegida:** B · Hucha ([`maquetas/b-hucha.html`](maquetas/b-hucha.html)), elegida por el usuario el 15/12/2026
@@ -113,7 +113,7 @@ Sin `!important` (con capas, invierte el orden y confunde).
 - **`prefers-contrast: more`** (iOS y macOS, "Aumentar contraste"): `--texto-2: var(--texto)`, `--linea: var(--texto)`, `--contorno: var(--texto)` y `--serie-gastos-trazo: var(--texto)`.
 - **`forced-colors: active`** (alto contraste de Windows): el navegador quita las sombras y fuerza los colores. Todas estas reglas van en la capa `ajustes` (sección 3.3), incluidas las de los chips y el interruptor.
   - Toda superficie (`.tarjeta`, `.barra`, `.hoja-mas`, `.movimientos`, `.avisos` con aviso, chips, interruptor) lleva siempre `border: 1px solid transparent`, que en este modo se pinta del color del texto. En `ajustes`, además, `border-color: CanvasText` explícito.
-  - **Lo elegido** (chip, interruptor, destino de la barra, "Más" activo y baldosa actual de la hoja): **borde** `border: 3px solid Highlight`, sin `outline`. Grosor y estilo explícitos, porque `.barra button` y `.hoja-mas button` traen `border: 0` y un `border-color` a secas no pintaría nada. El relleno horizontal se compensa (`calc(<relleno> - 2px)` en chips e interruptor, que ya tenían 1 px de borde; `calc(<relleno> - 3px)` en la barra y la hoja) para que el texto no se mueva.
+  - **Lo elegido** (chip, interruptor, destino de la barra, "Más" activo y baldosa actual de la hoja): **borde** `border: 3px solid Highlight`, sin `outline`. Grosor y estilo explícitos, porque los botones de la barra y de la hoja heredan `border: 0` de la regla `button` de la capa `base` y un `border-color` a secas no pintaría nada. El relleno horizontal se compensa (`calc(<relleno> - 2px)` en chips e interruptor, que ya tenían 1 px de borde; `calc(<relleno> - 3px)` en la barra y la hoja) para que el texto no se mueva.
   - **El foco** (`:focus-visible` en chips e interruptor, con `label:has(input:focus-visible)`, en los botones de la barra y en las baldosas de la hoja): `outline: 3px solid CanvasText` con `outline-offset: 2px`, hacia fuera. Se declara después de lo elegido, dentro del mismo bloque de `ajustes`.
   - Así, en este modo, elegido y foco no se confunden ni se pisan: son **propiedades distintas** (borde frente a `outline`), con distinto color de sistema y en distinta posición, y un elemento elegido y enfocado a la vez enseña los dos. Antes los dos eran un `outline` de 3 px en el mismo sitio y, con el foco del acento forzado por el navegador, un chip elegido y uno enfocado se veían iguales (primera revisión, sección 14.3); la primera corrección, con dos `outline` de distinto offset, hacía que el foco tapara lo elegido en la baldosa actual de la hoja (segunda revisión, sección 14.4).
   - Gráficos: ingresos (y `.barra-grafico`) `fill: CanvasText`; gastos `fill: Canvas` con `stroke: CanvasText` (lleno frente a hueco); anillo `stroke: CanvasText`.
@@ -245,7 +245,7 @@ Heredan el estilo sobre todo desde la capa `base`, con cambios mínimos de marca
    - `cd-staging.yml`, job `construir`, paso `npm run build`: `VITE_ENTORNO: staging` como **literal** en su `env:` (no hace falta ninguna variable nueva en GitHub).
    - `cd-produccion.yml` y `ci.yml`: no la nombran. Si falta, es producción.
    - `scripts/deploy-frontend.sh`, cuando construye en local: la fija él según el destino (`export VITE_ENTORNO=staging` si `WEB_BUCKET` encaja con `^finanzas-web-staging-`; si no, `unset VITE_ENTORNO`), para que una variable olvidada en la terminal no marque producción.
-   - **Guarda nueva** en `deploy-frontend.sh`: si el destino es producción (modo local, o `WEB_BUCKET` con `^finanzas-web-[0-9a-f]{8}$`) y el `index.html` que va a subir lleva la marca de staging, sale con código 2 **antes de subir nada** (con `WEB_DIST`, antes de cualquier llamada a AWS; si construye, tras el build y antes de subir).
+   - **Guarda nueva** en `deploy-frontend.sh`: si el destino **no es staging** (modo local sin `WEB_BUCKET`, que es producción, o cualquier `WEB_BUCKET` que no encaje con `^finanzas-web-staging-`, no solo el de producción; es lo seguro) y el `index.html` que va a subir lleva la marca de staging, sale con código 2 **antes de subir nada** (con `WEB_DIST`, antes de cualquier llamada a AWS; si construye, tras el build y antes de subir).
      - **La marca se detecta escrita de cualquier forma válida en HTML:** `data-entorno="staging"`, `data-entorno='staging'` o `data-entorno=staging` sin comillas (también con espacios junto al `=` o seguida de un salto de línea o de `>`). Hoy el plugin la escribe con comillas dobles, pero un minificador de HTML puede quitarlas, y la guarda no debe depender de cómo se formatea el `index.html`. Otro valor (`data-entorno=produccion`) no la dispara (corrección del `revisor`, sección 14.3; antes solo buscaba el texto literal con comillas dobles).
      - **No distingue mayúsculas** (`grep -i`, como los nombres de atributo HTML): `DATA-ENTORNO="STAGING"` también la dispara, que es lo seguro.
      - **Ve la marca pegada al atributo anterior**, tras sus comillas (`lang="es"data-entorno=staging`), porque un minificador puede quitar también los espacios.
@@ -280,7 +280,7 @@ Heredan el estilo sobre todo desde la capa `base`, con cambios mínimos de marca
 | `frontend/vite.config.ts` | **hilo principal** | `test.css.include: [/estilos\.css/]` para que los tests lean el CSS con `?raw` (hecho en la tanda 1, sección 8.2); registrar el plugin `finanzas-entorno` de `src/pluginEntorno.ts` (hecho en la tanda 7) |
 | `frontend/eslint.config.js` | **hilo principal** | prohibir el atributo JSX `style` (`no-restricted-syntax` con `JSXAttribute[name.name='style']`) para que todo el aspecto salga de los tokens (no por la CSP, sección 4.7). Hecho en el paso 0 |
 | `.github/workflows/cd-staging.yml` | implementador | `VITE_ENTORNO: staging` en el `env:` del build |
-| `scripts/deploy-frontend.sh` | implementador | `VITE_ENTORNO` según el destino y la guarda de producción (marca con o sin comillas, sección 14.3) |
+| `scripts/deploy-frontend.sh` | implementador | `VITE_ENTORNO` según el destino y la guarda que no sube un `index.html` de staging a ningún destino que no sea staging (marca con o sin comillas, secciones 5.2, 14.3 y 14.4) |
 | tests (sección 8) | tester | además de los `*.test.ts(x)` de cada pieza (entre ellos `src/tarjetas.test.tsx`, `src/viteConfig.test.ts` y `src/estilosAjustes.test.ts`, y los de la sección 14.3, `src/estilosCorrecciones.test.ts` y `navegacion/HojaMas.test.tsx`), las ayudas de `src/pruebas/`: `color.ts` (cálculo de color), `tokens.ts`, `cssTexto.ts`, `estructuraCss.ts`, `cssDelPlan.ts`, `cssFormulario.ts` y `cssLista.ts` (lectura del CSS), y la simulación de `<dialog>` ampliada en `preparacion.ts` (con `preparacion.test.ts`); en el backend, `test_ci_workflows.py` y `test_ci_deploy_frontend.py` |
 | `docs/uso.md`, `docs/producto.md`, `docs/estado.md`, `CHANGELOG.md` | documentador | distintivo, temas y navegación nueva |
 
@@ -426,13 +426,13 @@ Cada tanda termina con `make lint-frontend test-frontend` en verde (y `make cont
 2. **En el móvil** (iPhone y, si se puede, un Android) y **en el ordenador**, con la cuenta del propietario y solo lecturas (lo que se cree para probar, se borra; ADR 0033):
    - distintivo "Staging · datos reales" visible y título "[staging] finanzas-app";
    - los tres temas (verde, rosa, azul), cada uno en claro y en oscuro: Inicio, Resumen y las 6 vistas;
-   - alto contraste: "Aumentar contraste" en iOS o macOS (`prefers-contrast: more`) y, si hay un Windows a mano, alto contraste (`forced-colors`): bordes visibles, chip elegido con contorno y gráficos lleno frente a hueco;
+   - alto contraste: "Aumentar contraste" en iOS o macOS (`prefers-contrast: more`) y, si hay un Windows a mano, alto contraste (`forced-colors`): bordes visibles, chip elegido con borde `Highlight` y gráficos lleno frente a hueco;
    - "Reducir movimiento": la hoja aparece sin animación;
    - navegación solo con teclado en el ordenador: Tab por la barra, "Más" (el foco cae en la baldosa de la vista actual, o en Presupuestos desde Inicio, Resumen o Tickets), Escape devuelve el foco a "Más", y elegir un destino lleva el foco a `<main>`;
    - **Tab con la hoja abierta:** recorrer las 6 baldosas con `Tab` y `Mayús+Tab` varias vueltas; el foco no sale nunca a la barra, la cabecera ni la página de detrás (sección 14.3);
    - **360 px de ancho** (un móvil Android pequeño, o el modo responsive del navegador a 360 × 740): **sin desplazamiento horizontal** en Inicio (con el importe grande, los chips y la lista) ni con la hoja "Más" abierta (las 6 baldosas caben en 3 columnas y ninguna palabra desborda). Se comprueba arrastrando a un lado y, en el ordenador, con `document.documentElement.scrollWidth <= innerWidth` en la consola (sección 14.3);
    - un toque en el margen interior de la hoja, o en su título, no la cierra; uno en el fondo oscurecido, sí;
-   - en alto contraste de Windows (si lo hay): un chip elegido y otro enfocado se distinguen (contorno `Highlight` por dentro frente a `CanvasText` por fuera);
+   - en alto contraste de Windows (si lo hay): un chip elegido y otro enfocado se distinguen (borde `Highlight` en lo elegido frente a contorno `CanvasText` hacia fuera en el foco, sección 14.4), y uno elegido y enfocado a la vez enseña los dos;
    - con el lector de pantalla en Resumen, la tasa de ahorro se oye una sola vez;
    - VoiceOver en el iPhone: barra "Principal", la hoja se anuncia como diálogo y los chips como botones de opción;
    - **Android:** al tocar el importe, la barra desaparece y no tapa el campo; al salir, vuelve;
@@ -456,6 +456,12 @@ Cada tanda termina con `make lint-frontend test-frontend` en verde (y `make cont
 - ADR 0034 y las enmiendas del 0013 y del 0033 aceptados.
 - `revisor` con `Veredicto: SIN BLOQUEANTES` (que mire sobre todo contraste, foco, `forced-colors`, la regla de "acento sobre superficie-2" y que no haya `style=`).
 - `docs/uso.md` con el distintivo y cómo ver staging.
+
+**Todos se cumplieron el 17/12/2026** (evidencia en `docs/estado.md`, con las invalidaciones de CloudFront `I5I49RW4PJOWY4K8PIW04IBV63`, `I67558H9X7W3YSZSGZWPF4FQXX`, `I5DL1863HGKIGASGWXP1YGIGWD` e `I1ZHCRGG6MQ97D5H16SJD2FIIV`):
+- E2E, parte A, superada;
+- parte B: `cd-staging` en verde y la `v2.0.0` en producción con los mismos assets que staging, byte a byte;
+- ensayo de vuelta atrás `v2.0.0` → `v1.0.0` (vuelve `index-TmK6WfrG.js`, idéntico al del 14/12/2026) → `v2.0.0`, lanzado por el usuario con *Run workflow*;
+- pasada final del `revisor` (17/12/2026) con `Veredicto: SIN BLOQUEANTES`.
 
 ## 13. Riesgos y fuera de alcance
 **Riesgos:**

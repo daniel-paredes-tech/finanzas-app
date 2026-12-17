@@ -1,10 +1,10 @@
 # Estado del proyecto
 
-- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Mejora 01 de la versión 2, cinco agentes (PR #16). Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
-- **En curso: versión 2** (plan aprobado el 13/12/2026), en tres bloques de mejora. Cerradas: **01, agentes** (PR #16 fusionado, 14/12/2026) y **02, CI/CD y staging** (cerrada el 14/12/2026: PR #17 y #18 fusionados, `v1.0.0` publicada en producción desde GitHub el 14/12/2026 y PR de cierre desde `mejoras/02-cierre`). **En curso: 03, interfaz v2** (empezada el 14/12/2026, rama `mejoras/03-interfaz`): código terminado y revisado (`SIN BLOQUEANTES`, 17/12/2026) y E2E parte A hecha; **siguiente:** commits del usuario, PR, parte B de la E2E (staging desde GitHub, `v2.0.0` y ensayo de vuelta atrás a `v1.0.0`) y `/cerrar-etapa`. Ver "Versión 2".
+- **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) descartada (ADR 0028). Mantenimientos 01 (PR #12), 02 (PR #13) y 03, registro con código de invitación (PR #15). Versión 2 terminada (17/12/2026): mejoras 01 (PR #16), 02 (PR #17 y #18) y 03 (PR #20), producción en la `v2.0.0`. Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
+- **Versión 2 terminada** (plan aprobado el 13/12/2026), con las tres mejoras cerradas: **01, agentes** (PR #16 fusionado, 14/12/2026), **02, CI/CD y staging** (14/12/2026: PR #17 y #18 fusionados, `v1.0.0` publicada desde GitHub) y **03, interfaz v2** (17/12/2026: PR #20 fusionado, `v2.0.0` publicada, vuelta atrás a `v1.0.0` ensayada, y PR de cierre desde `mejoras/03-cierre`). Ver "Versión 2".
 - **Última etapa cerrada:** 9, Resumen mensual con IA y borrado de datos (13/12/2026, PR #10 fusionado en `main`)
 - **API:** `https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com` · **exige el access token de Cognito** en las 29 rutas (transacciones, plantillas, informes, importaciones, presupuestos, recurrentes y tickets, ADR 0011) · tema SNS `finanzas-avisos` (emails de presupuestos y del resumen con IA, filtro por persona) · EventBridge Scheduler `finanzas-app/finanzas-ejecutor-recurrentes` (06:00 Europe/Madrid) y `finanzas-app/finanzas-generador-resumen-ia` (día 1, 08:00; ADR 0026) · cupo diario por persona y throttling por ruta (ADR 0019) · bucket `finanzas-importaciones-48109cfd` · tickets: bucket `finanzas-tickets-340cec2e`, cola `finanzas-tickets-subidos` (mapeo con `MaximumConcurrency=2`), Bedrock `eu.amazon.nova-2-lite-v1:0` (ADR 0024 y 0025) · bus `finanzas-eventos` · User Pool `eu-south-2_EVKzVxutg`, cliente web `36jurarn0e47hgdkc05t0igvbm`
-- **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (producción, aún la interfaz v1.0.0; la v2 está solo en staging, `https://ds81h50kdlr13.cloudfront.net`; S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
+- **Web:** `https://d2p2v3xreq3qqe.cloudfront.net` (producción, **v2.0.0** desde el 17/12/2026; staging, `https://ds81h50kdlr13.cloudfront.net`, con el mismo build y el distintivo; S3 privado `finanzas-web-79d2d087` + CloudFront `E11JG4XWC1ZG0Q` con OAC; despliegue con `scripts/deploy-frontend.sh`, ADR 0014)
 - **Región:** `eu-south-2` (ADR 0003) · **Perfil de CLI:** `finanzas` con `aws login` (ADR 0004)
 
 ## Etapa 0: qué quedó hecho
@@ -239,8 +239,8 @@ Ramas `mejoras/02-cicd`, `mejoras/02-cicd-oidc` y `mejoras/02-cierre`. CI de tod
   - Validar las entradas al principio del script hizo evidente el salto de línea de una variable, antes de llamar a AWS.
   - Build determinista: el mismo asset en staging y en producción.
 
-### Mejora 03: interfaz v2 (en curso, empezada el 14/12/2026)
-Rama `mejoras/03-interfaz`. Interfaz más moderna con un tema que tiña toda la app (no solo el acento), distintivo visual en staging, publicación como `v2.0.0` y ensayo real de la vuelta atrás a `v1.0.0`. Plan aprobado por el usuario el 15/12/2026. **Código terminado y revisado (`SIN BLOQUEANTES` en la segunda pasada); parte A de la E2E hecha; faltan la parte B y el cierre.**
+### Mejora 03: interfaz v2 (cerrada el 17/12/2026, PR #20 fusionado)
+Ramas `mejoras/03-interfaz` y `mejoras/03-cierre` (PR de cierre del usuario, solo documentación). Interfaz más moderna con un tema que tiñe toda la app (no solo el acento), distintivo visual en staging, publicación como `v2.0.0` y ensayo real de la vuelta atrás a `v1.0.0`. Plan aprobado por el usuario el 15/12/2026. **Hecha del todo: código revisado (`SIN BLOQUEANTES`), E2E partes A y B, `v2.0.0` en producción y vuelta atrás ensayada.**
 - [x] **0** Pendientes de la mejora 02 (14/12/2026): `cors-desarrollo.sh` distingue un error de `jq` de una diferencia y relee hasta 5 veces `get-bucket-cors` (informativa); test de fallo de lectura de cada bucket; cabecera de `deploy-frontend.sh` numerada como sus `echo`. Con esto queda hecha toda la lista "Pendiente para la mejora 03" que había aquí. `make contratos` 872/872.
 - [x] **1** `arquitecto` (15/12/2026): tres maquetas en `docs/v2/maquetas/` (A Libreta, B Hucha, C Cuadro); **el usuario eligió B · Hucha**. Plan `docs/v2/03-interfaz.md`, ADR 0034 y enmiendas a 0013 y 0033, **aceptados el 15/12/2026**. Por defecto y reversibles: fuente del sistema (D2) y sin "Hoy puedes gastar" en Inicio (D3). Paso 0 del plan: regla de ESLint contra el atributo `style` en JSX y `test.css.include` en `vite.config.ts`.
 - [x] **2-3** `tester` e `implementador`, en ocho tandas (15 y 16/12/2026), cada una con `make lint-frontend test-frontend` en verde. Sin recursos de AWS ni dependencias nuevas.
@@ -288,13 +288,43 @@ Rama `mejoras/03-interfaz`. Interfaz más moderna con un tema que tiña toda la 
   - Un revisor independiente encontró lo que más de mil tests en verde no veían: la rejilla del formulario (bloqueante) y el foco frente a lo elegido en alto contraste.
   - Una guarda de seguridad tiene que fallar cerrada (si `grep` no puede leer, no se sube).
   - Calcular el contraste y comparar dos builds reales corrigió dos veces a los agentes.
-  - Un mismo build para los dos entornos y el distintivo solo en `index.html` hace segura la vuelta atrás.
-- **Pendiente tras fusionar:**
-  - [ ] **5B** E2E parte B (plan, sección 11): staging desde GitHub al fusionar (el distintivo sale del workflow); etiqueta `v2.0.0` sobre el commit de fusión (`cd-produccion`: mismos assets que staging e `index.html` sin `data-entorno`); vuelta atrás a `v1.0.0` con *Run workflow* (la lanza el usuario; producción debe volver a `index-TmK6WfrG.js`) y regreso a `v2.0.0`.
-  - [ ] **8** Commits (agrupados al final) y PR: los hace el usuario. Borrador del PR en el informe del documentador.
-  - Menor: imports sin extensión en `vite.config.ts` y `pluginEntorno.ts`, incompatibles con un futuro `configLoader: 'native'` de Vite (hoy no rompe nada).
-- **Siguiente:** commits del usuario, PR, parte B de la E2E y `/cerrar-etapa` (lo lanza el usuario).
+  - Un mismo build para los dos entornos y el distintivo solo en `index.html` hace segura la vuelta atrás. El build es determinista (mismas fuentes y dependencias dan los mismos bytes y el mismo nombre con *hash*), así que volver a `v1.0.0` reconstruye `index-TmK6WfrG.js` idéntico al del 14/12/2026 y `v2.0.0` vuelve con el mismo SHA-256. "Mismo asset" es lo que permite volver atrás sin sorpresas, y el ensayo del 17/12/2026 lo comprobó.
+  - Los ejemplos de un plan se comprueban contra el código: el de D1 (categorías frecuentes) y varios datos más del plan estaban mal (secciones 14.1 a 14.4) y los encontraron los tests o la implementación.
+  - `exigir-verde` dejó entregar en rojo con razón las dos veces que agotó sus bloqueos: el test estaba mal, no el código. Un freno que avisa, y no solo bloquea, ayuda a ver que el fallo puede estar en el test.
+  - Un ensayo real de la vuelta atrás vale más que afirmar que es segura: los documentos pasaron de "es seguro" a "ensayado el 17/12/2026".
+- [x] **5B** E2E parte B (17/12/2026): staging desde GitHub, `v2.0.0` en producción y ensayo de vuelta atrás. Detalle en el apartado siguiente.
+- [x] **8** Commits y PR #20, fusionado por el usuario (17/12/2026, `c27644e`).
+- **Pendientes menores (mejoras opcionales del revisor, sin aplicar):**
+  - `contornoHighlightEn` (`frontend/src/pruebas/cssAjustes.ts`) solo busca `3px solid Highlight` exacto.
+  - No hay test de la compensación del relleno con `calc()` en el borde `Highlight` de lo elegido en alto contraste.
+  - Comentarios que atribuyen el `border: 0` a `.barra button` y `.hoja-mas button`, cuando viene de la regla `button` de `base`: `frontend/src/estilos.css` (~1069), `frontend/src/pruebas/cssAjustes.ts` (~146) y `frontend/src/estilosCorrecciones.test.ts` (~442).
+  - Imports sin extensión en `vite.config.ts` y `pluginEntorno.ts`, incompatibles con un futuro `configLoader: 'native'` de Vite (hoy no rompe nada).
+- **Siguiente:** nada pendiente de la versión 2. Queda el PR de cierre (`mejoras/03-cierre`) y el resumen de lo aprendido.
 - **ADRs:** 0034 (sistema de diseño de la v2), con enmiendas al 0013 (tema como paleta completa) y al 0033 (distintivo de staging), aceptados el 15/12/2026.
+
+### Mejora 03, E2E parte B (17/12/2026, tras fusionar el PR #20)
+- [x] **PR #20 fusionado** por el usuario (commit de fusión `c27644e`, 17/12/2026 a las 00:18 UTC), con el CI en verde (backend y frontend). Commits `1203a62` (frontend), `365d81e` (CI) y `7aa757b` (docs).
+- [x] **Staging desde GitHub:** `cd-staging` en verde; invalidación `I5I49RW4PJOWY4K8PIW04IBV63` (00:22 UTC). Sirve `data-entorno="staging"` con `index-D0brO-o9.js`, el mismo asset que el despliegue local (build determinista).
+- [x] **`v2.0.0`** (etiqueta anotada del usuario sobre `c27644e`): `cd-produccion` en verde; invalidación `I67558H9X7W3YSZSGZWPF4FQXX` (00:26 UTC). Producción sirve `<html lang="es">` sin `data-entorno`, con `index-D0brO-o9.js` e `index-DBTmFek-.css`, **idénticos byte a byte a staging** (SHA-256 `a017a6de...` y `d52f76b8...`); CSP y `no-cache` del `index.html` sin cambios; el asset de la v1 (`index-TmK6WfrG.js`) ya no se sirve (403).
+- [x] **Ensayo de vuelta atrás `v2.0.0` → `v1.0.0` → `v2.0.0` con *Run workflow*** (17/12/2026, lo lanzó el usuario; pendiente desde la mejora 02):
+  - `cd-produccion` desde la etiqueta `v1.0.0`, en verde: invalidación `I5DL1863HGKIGASGWXP1YGIGWD` (09:59 UTC). Producción vuelve a servir `index-TmK6WfrG.js`, **el mismo asset que publicó la v1.0.0 el 14/12/2026** (build determinista con el workflow y el script de la etiqueta, que no conocen el distintivo), sin `data-entorno`.
+  - `cd-produccion` desde `v2.0.0`, en verde: invalidación `I1ZHCRGG6MQ97D5H16SJD2FIIV` (10:05 UTC). Vuelve `index-D0brO-o9.js` con el mismo SHA-256 (`a017a6de...`).
+  - El asset de la otra versión sigue respondiendo 200 un tiempo por la caché `immutable` de CloudFront; no importa, porque el `index.html` servido no lo pide.
+- **`/cerrar-etapa` en curso (17/12/2026):**
+  - [x] 1. `make lint test contratos` en verde: 1.482, 807, 1.033 y 952.
+  - [x] 2. Criterios de la sección 12 del plan: **todos cumplidos**, también el ensayo de vuelta atrás (17/12/2026).
+  - [x] 3. Sin recursos de AWS nuevos (ninguno etiquetado con la mejora 03; solo despliegues, en `docs/comandos/mejora-03.sh`).
+  - [x] 4. Sin secretos en comandos ni registro.
+  - [x] 5. ADR 0034 y enmiendas a 0013 y 0033, aceptados.
+  - [x] 6. Pasada final del `revisor` (17/12/2026): **`Veredicto: SIN BLOQUEANTES`**. La ronda corta está bien (borde `Highlight` con relleno compensado, rejillas, guarda que falla cerrada) y los identificadores son coherentes en todos los documentos. Mejoras, casi todas de documentación, **para el `documentador` en el paso 7**:
+    - Este archivo: líneas de cabecera (producción ya está en v2.0.0, no en v1.0.0) y apartados de la mejora 03 que aún dicen "falta la parte B" o dejan 5B y 8 sin marcar.
+    - `CHANGELOG.md`: `[Sin publicar]` pasa a `[2.0.0] (17/12/2026)`, etiqueta sobre `c27644e`.
+    - Ensayo de vuelta atrás: `uso.md` ("previsto en la parte B"), ADR 0034 y CHANGELOG ("volver a v1.0.0 es seguro") lo afirman sin ensayo. Si se aplaza, decir "diseñado para ser seguro; ensayo pendiente" y anotarlo también en el plan (sección 12 o una 14.5, como en la mejora 02).
+    - Plan: la E2E A (líneas ~429 y ~435) aún habla del contorno `Highlight` hacia dentro (sustituido por el borde en la 14.4), y la línea ~248 describe la guarda solo para destinos de producción (el código la aplica a todo destino que no sea staging, más seguro).
+    - Comentarios que atribuyen el `border: 0` a `.barra button` y `.hoja-mas button`; viene de la regla `button` de `base` (`estilos.css`, `cssAjustes.ts`, `estilosCorrecciones.test.ts`, plan línea ~116).
+    - Opcionales: `contornoHighlightEn` solo busca `3px solid Highlight` exacto; sin test de la compensación del relleno con `calc()`.
+  - [ ] 7. `documentador` hecho (17/12/2026): estado cerrado, `[2.0.0] (17/12/2026)` en el CHANGELOG, ensayo anotado en `uso.md` y en el ADR 0034. **Pendiente del usuario:** rama `mejoras/03-cierre` con estos cambios y `docs/comandos/mejora-03.sh`, y PR de cierre. Quedan para el `arquitecto` las dos correcciones del plan (`docs/v2/`).
+  - [ ] 8. Resumen de lo aprendido (y `~/Documents/resumen_mejora03.txt`).
 
 ## Mantenimiento 03: registro con código de invitación (13/12/2026, PR #15 fusionado)
 Pasar el enlace de la app y un código, y que la persona se dé de alta sola (ADR 0030).
