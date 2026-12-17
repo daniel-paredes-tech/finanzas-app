@@ -39,10 +39,10 @@ CI/CD:      push o PR ─► GitHub Actions ci.yml (make lint test contratos, fr
 | Identidad | Cognito User Pool `finanzas-usuarios` (plan Lite, MFA TOTP opcional). Registro con código de invitación y tope de 8 cuentas: triggers `finanzas-pre-registro` y `finanzas-tras-confirmar` (`backend/plataforma/alta/`, ADR 0030); también `invitar-persona.sh`. Clientes `finanzas-web` (SRP, el del frontend) y `finanzas-pruebas` (solo `ADMIN_USER_PASSWORD_AUTH`, para la prueba E2E). La API recibe el **access token**; el usuario es su `sub` (`compartido/identidad.py`). ADR 0011 |
 | Datos | DynamoDB bajo demanda: `finanzas-datos` (tabla única con Streams) y `finanzas-idempotencia` |
 | Eventos | EventBridge, bus propio `finanzas-eventos` |
-| Frontend | React + Vite + TypeScript, `aws-amplify` (solo Auth). Sin Amplify Hosting |
+| Frontend | React + Vite + TypeScript, `aws-amplify` (solo Auth). Sin Amplify Hosting. Interfaz v2 (ADR 0034): `estilos.css` en 5 capas con tokens teñidos por el tema, sin atributo `style` en JSX (ESLint y test), navegación en `src/navegacion/`; sin dependencias nuevas |
 | IA | Bedrock, modelo pequeño con visión mediante perfil de inferencia `eu.` (la inferencia no sale de la UE). ID por variable de entorno |
 | CI/CD | GitHub Actions (ADR 0032): CI en cada push y PR; la web se despliega a staging al fusionar en `main` y a producción con una etiqueta `vX.Y.Z`. Sin claves: OIDC y un rol por entorno (`finanzas-github-staging`, `finanzas-github-produccion`), cada uno limitado a su bucket y su distribución |
-| Staging | Bucket `finanzas-web-staging-5edb5483` y CloudFront `E13NVG9NCN8ZIB` (OAC propio) contra la API, Cognito y datos de producción (ADR 0033). Su origen está en el CORS de la API y de los buckets de importaciones y tickets |
+| Staging | Bucket `finanzas-web-staging-5edb5483` y CloudFront `E13NVG9NCN8ZIB` (OAC propio) contra la API, Cognito y datos de producción (ADR 0033). Su origen está en el CORS de la API y de los buckets de importaciones y tickets. Se distingue por `VITE_ENTORNO=staging` (distintivo y título, solo en `index.html`; mismo JS y CSS que producción) y `deploy-frontend.sh` no sube a producción un `index.html` marcado |
 | IaC | Ninguna: AWS CLI, con el registro de recursos y `docs/comandos/` como fuente (ADR 0028) |
 
 ## Contextos y Lambdas
