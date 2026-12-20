@@ -34,6 +34,7 @@ from aws_lambda_powertools.utilities.idempotency.exceptions import (
 )
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
+from compartido.errores_en_logs import resumen_del_error
 from compartido.etag import FaltaIfMatch, etag
 from compartido.identidad import NoAutenticado, usuario_de_claims
 from compartido.peticion_http import (
@@ -168,9 +169,10 @@ def crear_app(dependencias: Dependencias) -> APIGatewayHttpResolver:
         logger.warning("Identidad rechazada", motivo=error.motivo)
         return _problema(Problema(TipoDeProblema.NO_AUTENTICADO))
 
-    def error_interno(_: Exception) -> Response[Any]:
-        # La traza va al log (con el correlation_id); al cliente, solo un 500 genérico.
-        logger.exception("Error no previsto")
+    def error_interno(error: Exception) -> Response[Any]:
+        # Al log, el tipo y el código (con el correlation_id), nunca la traza (H-09); al
+        # cliente, solo un 500 genérico.
+        logger.error("Error no previsto", extra=resumen_del_error(error))
         return _problema(Problema(TipoDeProblema.ERROR_INTERNO))
 
     app.exception_handler(PeticionInvalida)(peticion_invalida)
@@ -237,7 +239,9 @@ def _app() -> APIGatewayHttpResolver:
     return crear_app(Dependencias.desde_entorno())
 
 
-@logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP)
+@logger.inject_lambda_context(
+    correlation_id_path=correlation_paths.API_GATEWAY_HTTP, log_event=False
+)
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:

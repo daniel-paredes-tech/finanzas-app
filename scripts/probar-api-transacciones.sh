@@ -123,7 +123,7 @@ echo "8. CORS (preflight del navegador)"
 # El origen de la web (CloudFront): localhost solo está permitido mientras se desarrolla (scripts/cors-desarrollo.sh).
 curl -sS -o /dev/null -D "$T/cors.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: https://d2p2v3xreq3qqe.cloudfront.net" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: authorization,if-match,content-type"
 comprobar "origen permitido" "https://d2p2v3xreq3qqe.cloudfront.net" "$(cabecera cors access-control-allow-origin)"
-comprobar "authorization permitida" "authorization,content-type,idempotency-key,if-match" "$(cabecera cors access-control-allow-headers)"
+comprobar "authorization permitida" "authorization,content-type,idempotency-key,if-match,if-none-match" "$(cabecera cors access-control-allow-headers)"
 curl -sS -o /dev/null -D "$T/cors_vieja.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: https://d2p2v3xreq3qqe.cloudfront.net" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: x-usuario-prueba"
 comprobar "x-usuario-prueba ya no permitida" "" "$(cabecera cors_vieja access-control-allow-headers)"
 curl -sS -o /dev/null -D "$T/cors2.h" "$API/v1/transacciones?mes=2026-12" -H "Origin: https://d2p2v3xreq3qqe.cloudfront.net" -H "Authorization: Bearer $TOKEN_A"

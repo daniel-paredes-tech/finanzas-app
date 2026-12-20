@@ -4,6 +4,33 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
+## [2.1.0] (sin publicar)
+Actualización v2.1 (mejora 04, ADR 0035): auditoría con pruebas de las buenas prácticas, 20 comprobaciones automáticas de arquitectura y las correcciones que salieron. La API sigue en `/v1` y no cambia de forma incompatible. **Las 22 Lambdas ya llevan este código desde el 20/12/2026** (se despliegan a mano); producción de la web sigue en `v2.0.0` hasta publicar la etiqueta `v2.1.0`. Fecha y commit se añaden al publicarla.
+
+### Arreglado
+- **Crear un presupuesto desde la web** funciona: el CORS de la API no admitía la cabecera `if-none-match`, que usa la web para crear (cambiar uno existente ya funcionaba).
+
+### Añadido
+- 20 comprobaciones automáticas de arquitectura (*fitness functions*, `backend/tests/arquitectura/`) que corren en cada `make test` y en el CI: dependencias entre capas, un caso de uso por archivo, paridad entre la API y su contrato, permisos y confianzas de IAM, CORS frente al contrato, ausencia de secretos en el repositorio, entre otras.
+- Job `harness` en el CI: ejecuta las pruebas de las barreras del harness (`scripts/probar-hooks-agentes.sh`, 354/354 con 32 casos nuevos).
+- `scripts/comprobar-deriva.sh`: solo lectura; compara el código de las 22 Lambdas desplegadas con el del repositorio.
+- Métrica `CupoAgotado` en CloudWatch (dimensión `tipo`, lectura o escritura; sin datos de personas) cada vez que alguien llega al tope diario.
+- `infra/apigateway/stage.json`: la configuración del stage de la API (límites de peticiones y logs de acceso) guardada en el repositorio y vigilada por un test.
+- Seguridad en la cuenta de AWS: IAM Access Analyzer (analizador de acceso externo `finanzas-acceso-externo`, con una regla que archiva los accesos esperados de GitHub) y bloqueo de acceso público de S3 en toda la cuenta.
+- Informe de auditoría `docs/v2/04-auditoria.md`: 12 principios, 25 hallazgos (0 bloqueantes) y su resultado final.
+
+### Cambiado
+- Los errores que se escriben en los logs llevan solo un resumen del error, sin los mensajes de las excepciones de AWS (`compartido/errores_en_logs.py`), en 6 APIs y en el consumidor de solicitudes de transacciones (tickets ya lo hacía y ahora usa la misma pieza).
+- `log_event=False` escrito de forma explícita en las 7 APIs, para que ninguna variable de entorno pueda volcar los eventos a los logs.
+- El cálculo del día de la invocación del ejecutor de recurrentes pasa al dominio (`recurrentes/dominio/calendario.py`) y tiene tests de los casos límite (fin de mes, meses cortos, cambio de hora).
+- Las 22 Lambdas se redespliegan con el código del repositorio (antes, 19 llevaban una versión anterior de `compartido/ids.py`); deriva 0.
+- Comentarios desfasados corregidos (cupo en las 7 APIs, recurrentes pendientes).
+
+### Documentación
+- ADR 0035, fitness functions de arquitectura en CI.
+- Enmiendas al ADR 0001 (qué reglas se comprueban de forma automática), al 0005 (la condición `<` de la marca de recurrentes, como el 0023) y al 0017 (el índice `TAG#` no tiene lector y se retirará en una mejora propia).
+- `docs/arquitectura.md` con las 22 Lambdas; `docs/modelo-datos.md` con las excepciones a la cadena de upcasters y el cupo en las 7 APIs; `docs/uso.md` con la comprobación de deriva, Access Analyzer y las pruebas E2E.
+
 ## [2.0.0] (17/12/2026)
 Interfaz nueva (mejora 03, ADR 0034), etiqueta `v2.0.0` sobre el commit `c27644e`. No cambia la API, los datos ni los recursos de AWS: volver a `v1.0.0` está ensayado el 17/12/2026.
 

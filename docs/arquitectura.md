@@ -53,9 +53,9 @@ CI/CD:      push o PR ─► GitHub Actions ci.yml (make lint test contratos, fr
 | transacciones | `finanzas-solicitudes-transacciones` | Cola SQS | Crear las transacciones que piden otros contextos (`TransaccionSolicitada`, ADR 0005), a ritmo controlado (ADR 0020, E4) |
 | plantillas | `finanzas-plantillas-api` | HTTP | Gestionar plantillas (registrar desde una plantilla lo hace el frontend con la API de transacciones, ADR 0005) |
 | plantillas | `finanzas-contador-usos-plantillas` | Evento | Recalcular cuántas veces se ha usado cada plantilla (ADR 0018; etapa 6) |
-| informes | `finanzas-informes-api` | HTTP | Leer resúmenes, proyección, comparativas, etiquetas |
+| informes | `finanzas-informes-api` | HTTP | Leer resúmenes, proyección, comparativas y evolución. **No lee etiquetas**: el filtro por etiqueta lo hace la API de transacciones (`GET /v1/transacciones?etiqueta=`) |
 | informes | `finanzas-proyector-resumen` | Evento | Recalcular el resumen mensual afectado |
-| informes | `finanzas-proyector-etiquetas` | Evento | Mantener los índices por etiqueta |
+| informes | `finanzas-proyector-etiquetas` | Evento | Mantener el índice `TAG#`, **que hoy ningún caso de uso lee** (auditoría H-02, ADR 0017 enmendado). Se retirará, con su migración, regla, rol, cola y alarma, en una mejora propia |
 | presupuestos | `finanzas-presupuestos-api` | HTTP | Definir presupuestos |
 | presupuestos | `finanzas-alertas-presupuesto` | Evento | Avisar al superar un presupuesto: un email por categoría y mes, por el tema SNS `finanzas-avisos` con una *filter policy* por persona (ADR 0022; etapa 7) |
 | recurrentes | `finanzas-recurrentes-api` | HTTP | Definir recurrentes |
@@ -69,6 +69,10 @@ CI/CD:      push o PR ─► GitHub Actions ci.yml (make lint test contratos, fr
 | resumen-ia | `finanzas-copia-resumen-ia` | Evento | Guardar su copia de cada resumen mensual (`ResumenMensualRecalculado`, solo cifras agregadas) para no leer los `SUMMARY#` de informes (ADR 0026, D1; etapa 9) |
 | resumen-ia | `finanzas-generador-resumen-ia` | Programado | Redactar con IA (Nova 2 Lite, perfil `eu.`) y enviar por `finanzas-avisos` el resumen del mes anterior: un email por persona y mes, como mucho (EventBridge Scheduler `finanzas-app/finanzas-generador-resumen-ia`, día 1 a las 08:00 Europe/Madrid, ADR 0026; etapa 9) |
 | plataforma | `finanzas-publicador-eventos` | Streams | Traducir cambios de la tabla a eventos de dominio. Código en `backend/plataforma/publicador/`; el formato de cada ítem lo traduce su contexto dueño (`contextos/<x>/publicacion/`, ADR 0015) |
+| plataforma | `finanzas-pre-registro` | Trigger de Cognito (pre sign-up) | Dejar registrarse solo con el código de invitación y mientras queden plazas (tope de 8 cuentas). Código en `backend/plataforma/alta/` (ADR 0030) |
+| plataforma | `finanzas-tras-confirmar` | Trigger de Cognito (post confirmation) | Suscribir a la persona recién confirmada a los avisos (`finanzas-avisos`), con su filtro. Código en `backend/plataforma/alta/` (ADR 0030) |
+
+En total son **22 Lambdas**, cada una con su rol (los 22 roles de Lambda están en el corte de Budgets, ADR 0019). Lo desplegado se comprueba con `scripts/comprobar-deriva.sh` (ADR 0035, punto 8).
 
 Cada Lambda tiene **su propio rol IAM** con mínimo privilegio y **su propio grupo de logs** (retención 7 días).
 

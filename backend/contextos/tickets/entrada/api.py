@@ -31,6 +31,7 @@ from aws_lambda_powertools.utilities.idempotency.exceptions import (
 )
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
+from compartido.errores_en_logs import resumen_del_error
 from compartido.etag import FaltaIfMatch, etag
 from compartido.identidad import NoAutenticado, usuario_de_claims
 from compartido.peticion_http import (
@@ -50,7 +51,6 @@ from contextos.tickets.dominio.errores import (
 )
 from contextos.tickets.entrada import peticion
 from contextos.tickets.entrada.dependencias import PREFIJO_IDEMPOTENCIA, Dependencias
-from contextos.tickets.entrada.errores_en_logs import resumen_del_error
 from contextos.tickets.entrada.respuestas import lista_a_json, ticket_a_json, url_a_json
 from plataforma.cupo.entrada.cupo_http import instalar_cupo
 
@@ -192,7 +192,9 @@ def _app() -> APIGatewayHttpResolver:
     return crear_app(Dependencias.desde_entorno())
 
 
-@logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP)
+@logger.inject_lambda_context(
+    correlation_id_path=correlation_paths.API_GATEWAY_HTTP, log_event=False
+)
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:

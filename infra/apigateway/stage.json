@@ -1,0 +1,73 @@
+{
+  "AccessLogSettings": {
+    "DestinationArn": "arn:aws:logs:eu-south-2:211107604348:log-group:/aws/apigateway/finanzas-api",
+    "Format": "{\"requestId\":\"$context.requestId\",\"time\":\"$context.requestTime\",\"routeKey\":\"$context.routeKey\",\"status\":\"$context.status\",\"latencyMs\":\"$context.responseLatency\",\"integrationStatus\":\"$context.integrationStatus\",\"integrationLatencyMs\":\"$context.integrationLatency\",\"integrationError\":\"$context.integrationErrorMessage\",\"error\":\"$context.error.message\"}"
+  },
+  "DefaultRouteSettings": {
+    "DetailedMetricsEnabled": false,
+    "ThrottlingBurstLimit": 5,
+    "ThrottlingRateLimit": 1.0
+  },
+  "RouteSettings": {
+    "GET /v1/importaciones/{id}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/informes/comparativa": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/informes/evolucion": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/informes/proyeccion": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/informes/resumen": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/plantillas": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/plantillas/{id}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/presupuestos": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/presupuestos/{categoria}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/recurrentes": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/recurrentes/{id}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/tickets": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/tickets/{id}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/transacciones": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/transacciones/{fecha}/{id}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    }
+  }
+}

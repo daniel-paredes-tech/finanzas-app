@@ -131,6 +131,39 @@ resto. Detalle en el ADR 0027.
   Reglas (ADR 0029): de ella **nunca** se copian ítems de una persona borrada (mira tus notas), y se
   borra ese mismo día (cuesta como una tabla más y no lleva las etiquetas del proyecto).
 
+## Comprobar que lo desplegado es lo del repositorio (deriva)
+
+Las Lambdas se despliegan a mano, así que conviene comprobar que lo que hay en AWS es lo que hay en `main`.
+
+```zsh
+scripts/comprobar-deriva.sh
+```
+
+Es de solo lectura: empaqueta los 9 zips, calcula su SHA-256 en base64 y lo compara con el `CodeSha256` de las 22 Lambdas. Dice "22 de 22" y sale con 0 si coinciden; si una difiere, escribe `DERIVA` con su nombre y sale con 1. Si da deriva, redespliega esa Lambda (`scripts/empaquetar-lambda.sh <contexto>` y `aws lambda update-function-code`, ver "Volver a desarrollar") y vuelve a lanzarlo. Conviene ejecutarlo antes y después de cada despliegue y al cerrar un bloque. Solo mira el **código**: la deriva de IAM y de la configuración se comprueba a mano con los comandos de la sección 6 de `docs/v2/04-actualizacion-v2.1.md`.
+
+## Si Access Analyzer muestra un hallazgo
+
+El analizador `finanzas-acceso-externo` (ADR 0035; gratis) avisa de recursos compartidos con algo fuera de la cuenta. Tiene una regla de archivo, `github-oidc-esperado`, que archiva los hallazgos **esperados** de los dos roles de GitHub (OIDC, ADR 0032). Por eso **cualquier hallazgo `ACTIVE` es nuevo**:
+
+```zsh
+aws accessanalyzer list-analyzers --profile finanzas --query "analyzers[].arn" --output text
+aws accessanalyzer list-findings-v2 --analyzer-arn "<ARN_DEL_ANALIZADOR>" --filter '{"status":{"eq":["ACTIVE"]}}' --profile finanzas --query "findings[].[resourceType,resource]" --output text
+```
+
+- Si no sale nada, no hay nada abierto.
+- Si sale algo, mira qué recurso es y quién tiene acceso. Si no lo esperabas, **quita el acceso** (política del bucket, confianza del rol...) y repite la consulta. Si es un acceso que sí querías, documéntalo (ADR) y archívalo a mano.
+- La regla filtra solo por tipo y nombre de rol (`role/finanzas-github-`): si algún día se ampliara la confianza de esos dos roles, el hallazgo también quedaría archivado. Por eso la deriva de IAM sigue comprobándose a mano (ver "Pendiente" en `docs/estado.md`).
+
+## Pruebas de extremo a extremo (E2E) contra la API real
+
+Los scripts `scripts/probar-api-transacciones.sh`, `probar-presupuestos.sh`, `probar-recurrentes.sh` y `probar-cupo.sh` necesitan **dos cuentas de prueba**. Desde el mantenimiento 02 no existen (se borraron), así que hay que recrearlas para la ocasión y borrarlas al terminar:
+
+1. Crear las dos cuentas sin email (`aws cognito-idp admin-create-user ... --message-action SUPPRESS`, con direcciones `@example.com`; el ejemplo está en `docs/comandos/mejora-04.sh`, paso 6). La contraseña la pone cada script, aleatoria y en una variable: no la apuntes en ningún archivo.
+2. Exportar `AWS_PROFILE`, `API_URL`, `COGNITO_USER_POOL_ID` y `COGNITO_CLIENTE_PRUEBAS_ID` y lanzar los scripts.
+3. **Borrar las cuentas**, y sus datos, con `scripts/borrar-usuario.sh <sub>` (simula) y `scripts/borrar-usuario.sh <sub> --confirmar` (**pide escribir BORRAR**; lo ejecutas tú). Repite la simulación pasado un rato (ver "Borrar a alguien").
+
+Los scripts limpian lo que crean, pero los eventos llegan después: por eso se borra la cuenta entera.
+
 ## CI y staging (ADR 0032 y 0033)
 
 - **El CI** (`ci.yml`) corre en cada push a una rama y en cada PR hacia `main`: `make lint test contratos` y las pruebas del frontend. Un test roto da el CI en rojo y no se fusiona.

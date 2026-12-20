@@ -23,7 +23,8 @@ dir="$raiz/${1:-.claude/hooks/agentes}"
 # El guardián vive una carpeta por encima de los hooks de agentes (.claude/hooks o
 # harness-propuesto/hooks) y los agentes, dos (.claude/agents o harness-propuesto/agents).
 hook() {
-  if [ "$1" = guardia-comandos.sh ]; then
+  # Los hooks del hilo principal viven en .claude/hooks, no en .claude/hooks/agentes (mejora 04, H-14).
+  if [ "$1" = guardia-comandos.sh ] || [ "$1" = calidad-tras-editar.sh ] || [ "$1" = contexto-sesion.sh ]; then
     if [ -f "$dir/../$1" ]; then echo "$dir/../$1"; else echo "$raiz/.claude/hooks/$1"; fi
   elif [ -f "$dir/$1" ]; then echo "$dir/$1"; else echo "$definitivos/$1"; fi
 }
@@ -264,12 +265,19 @@ done
 
 echo "ejecutar-test-editado.sh"
 espera 0 "un archivo que no es test: nada" ejecutar-test-editado.sh - "$(archivo "$R/frontend/src/App.tsx")"
-total=$((total + 1))
-if printf '%s' "$(archivo "$R/frontend/src/tema/tema.test.ts")" | CLAUDE_PROJECT_DIR="$R" bash "$(hook ejecutar-test-editado.sh)" \
-  | jq -e '.hookSpecificOutput.additionalContext | test("PASA")' >/dev/null; then
-  echo "  ok   un test del frontend: devuelve PASA como contexto"
+# Este caso ejecuta Vitest de verdad: necesita el frontend instalado. El job harness del CI no lo
+# instala (lo hace el job frontend, que ya corre Vitest), así que sin node_modules se omite, como
+# el caso de ruff (mejora 04).
+if [ -d "$R/frontend/node_modules" ]; then
+  total=$((total + 1))
+  if printf '%s' "$(archivo "$R/frontend/src/tema/tema.test.ts")" | CLAUDE_PROJECT_DIR="$R" bash "$(hook ejecutar-test-editado.sh)" \
+    | jq -e '.hookSpecificOutput.additionalContext | test("PASA")' >/dev/null; then
+    echo "  ok   un test del frontend: devuelve PASA como contexto"
+  else
+    echo "  FALLO un test del frontend: no devuelve PASA"; fallos=$((fallos + 1))
+  fi
 else
-  echo "  FALLO un test del frontend: no devuelve PASA"; fallos=$((fallos + 1))
+  echo "  --   el frontend no está instalado: se omite el caso de Vitest"
 fi
 
 echo "exigir-verde.sh"
@@ -350,6 +358,63 @@ for c in "aws s3 ls --profile finanzas" "curl -s https://s3.eu-south-2.amazonaws
   "git grep -n --untracked Veredicto"; do
   espera 0 "guardián: $c" guardia-comandos.sh - "$(comando "$c")"
 done
+
+echo "mejora 04 (H-14): guardián, un caso por cada servicio de PROHIBIDOS y el estado de Terraform"
+for c in "aws organizations list-roots --profile finanzas" "aws controltower list-landing-zones --profile finanzas" \
+  "aws sso-admin list-instances --profile finanzas" "aws ec2 create-nat-gateway --subnet-id x --profile finanzas" \
+  "aws kms create-key --profile finanzas" "aws secretsmanager create-secret --name x --profile finanzas" \
+  "aws wafv2 list-web-acls --scope REGIONAL --profile finanzas" \
+  "aws route53 create-hosted-zone --name x --caller-reference y --profile finanzas" \
+  "aws route53domains list-domains --profile finanzas" "aws ec2 run-instances --image-id x --profile finanzas" \
+  "aws rds create-db-instance --db-instance-identifier x --profile finanzas" \
+  "cat infra/terraform.tfstate" "cat infra/terraform.tfstate.backup" "cat infra/produccion.tfvars"; do
+  espera 2 "guardián: $c" guardia-comandos.sh - "$(comando "$c")"
+done
+# Controles: leer o listar no está prohibido, y una plantilla de ejemplo no es un .tfvars real.
+for c in "aws ec2 describe-nat-gateways --profile finanzas" "aws kms list-keys --profile finanzas" \
+  "cat infra/ejemplo.tfvars.example"; do
+  espera 0 "guardián: $c" guardia-comandos.sh - "$(comando "$c")"
+done
+
+echo "mejora 04 (H-14): calidad-tras-editar.sh"
+# El hook lee archivos reales: se crean en el directorio temporal, bajo una carpeta backend/.
+py() { mkdir -p "$(dirname "$tmp/$1")"; printf '%b' "$2" >"$tmp/$1"; archivo "$tmp/$1"; }
+espera 2 "dominio importa boto3" calidad-tras-editar.sh - \
+  "$(py backend/contextos/demo/dominio/malo.py 'import boto3\n\nX = boto3\n')"
+espera 2 "dominio importa botocore sangrado" calidad-tras-editar.sh - \
+  "$(py backend/contextos/demo/dominio/sangrado.py 'def f():\n    from botocore import exceptions\n    return exceptions\n')"
+espera 2 "aplicacion importa Powertools" calidad-tras-editar.sh - \
+  "$(py backend/contextos/demo/aplicacion/malo.py 'from aws_lambda_powertools import Logger\n\nX = Logger\n')"
+espera 2 "aplicacion importa los tipos de boto3" calidad-tras-editar.sh - \
+  "$(py backend/contextos/demo/aplicacion/tipos.py 'import mypy_boto3_dynamodb\n\nX = mypy_boto3_dynamodb\n')"
+espera 2 "un contexto importa otro" calidad-tras-editar.sh - \
+  "$(py backend/contextos/tickets/aplicacion/ajeno.py 'from contextos.transacciones.dominio import transaccion\n\nX = transaccion\n')"
+espera 0 "infraestructura puede importar boto3" calidad-tras-editar.sh - \
+  "$(py backend/contextos/demo/infraestructura/bien.py 'import boto3\n\nCLIENTE = boto3.client("s3")\n')"
+espera 0 "un contexto importa su propio dominio" calidad-tras-editar.sh - \
+  "$(py backend/contextos/tickets/aplicacion/propio.py 'from contextos.tickets.dominio import ticket\n\nX = ticket\n')"
+espera 0 "dominio sin dependencias" calidad-tras-editar.sh - "$(py backend/contextos/demo/dominio/bien.py 'X = 1\n')"
+espera 0 "Python fuera del backend" calidad-tras-editar.sh - "$(py scripts/otro/dominio/x.py 'import boto3\n\nX = boto3\n')"
+espera 0 "archivo que no existe" calidad-tras-editar.sh - "$(archivo "$tmp/backend/contextos/demo/dominio/no-existe.py")"
+# El CI no instala el entorno de Python: sin ruff el hook deja pasar, así que este caso solo corre con ruff.
+if [ -x "$raiz/backend/.venv/bin/ruff" ] || command -v ruff >/dev/null 2>&1; then
+  espera 2 "ruff encuentra un import sin usar" calidad-tras-editar.sh - \
+    "$(py backend/contextos/demo/infraestructura/sin_usar.py 'import os\n')"
+else
+  echo "  --   ruff no está instalado: se omite el caso de ruff"
+fi
+
+echo "mejora 04 (H-14): contexto-sesion.sh"
+# contiene <descripción> <texto>: lo que imprimió el último hook debe incluir el texto.
+contiene() {
+  total=$((total + 1))
+  if grep -qF "$2" "$tmp/salida"; then echo "  ok   $1"; else echo "  FALLO $1 (falta: $2)"; fallos=$((fallos + 1)); fi
+}
+espera 0 "inyecta el estado" contexto-sesion.sh - "{}"
+contiene "imprime docs/estado.md" "# Estado del proyecto"
+mkdir -p "$tmp/proyecto-vacio"
+espera 0 "sin estado.md" contexto-sesion.sh - "{}" "$tmp/proyecto-vacio"
+contiene "sin estado.md avisa de la etapa 0" "Aún no existe docs/estado.md"
 
 echo
 echo "$((total - fallos))/$total correctas"

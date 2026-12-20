@@ -138,10 +138,17 @@ def test_los_traductores_publicos_no_cargan_aws() -> None:
     import subprocess
     import sys
 
+    # Todos los traductores de `contextos/*/publicacion/`, descubiertos con glob (auditoría H-05:
+    # la lista fija dejaba fuera `recurrentes` e `importacion`).
+    traductores = sorted(CONTEXTOS.glob("*/publicacion/traductor.py"))
+    assert len(traductores) >= 4
+    importaciones = "".join(
+        f"import contextos.{traductor.parts[-3]}.publicacion.traductor\n"
+        for traductor in traductores
+    )
     codigo = (
         "import sys\n"
-        "import contextos.transacciones.publicacion.traductor\n"
-        "import contextos.informes.publicacion.traductor\n"
+        f"{importaciones}"
         "cargados = [m for m in sys.modules if m.split('.')[0] in "
         "('boto3', 'botocore', 'aws_lambda_powertools')]\n"
         "print(','.join(sorted(cargados)))\n"

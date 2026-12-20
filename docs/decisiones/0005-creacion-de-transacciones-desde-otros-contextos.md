@@ -51,3 +51,12 @@ CLAUDE.md 3.2 ("ningún contexto escribe ítems de otro") y 3.5 (recurrentes esc
 - **Contador `usos` de las plantillas:** como plantillas no se entera de los registros, se mantiene en la etapa 5 con un consumidor de `TransaccionRegistrada` con `origen = PLANTILLA` (deduplicado por `idEvento`). Hasta entonces las plantillas se ordenan por `orden`.
 - **Tickets (etapa 8, decidido en el ADR 0024):** el ticket se marca como confirmado **consumiendo `TransaccionRegistrada` con `origen = TICKET`**, sin ruta propia. La transacción lleva **el id del ticket** (`id = origenId`, lo exige la API): confirmarlo dos veces da 409 y no duplica. La API admite ahora `MANUAL`, `PLANTILLA` y `TICKET`.
 - Se actualizan `docs/api.md` (sin `/registrar`, `origen` en el alta), `docs/eventos.md` (`TransaccionSolicitada`), `docs/arquitectura.md` (la Lambda consumidora) y `docs/etapas.md` (etapas 6 y 7). El `revisor-arquitectura` ya comprueba la propiedad con la columna "Dueño" de `docs/modelo-datos.md`, así que sus instrucciones no cambian.
+
+## Enmienda (mejora 04, 17/12/2026): la condición de la marca de recurrentes usa `<`
+Estado: **aceptada** (17/12/2026), auditoría H-08. Corrige la condición de la viñeta "Recurrentes" de las consecuencias.
+
+- **Qué cambia:** la marca no se escribe con `ultimoMesGenerado <> :mes`, sino con `attribute_not_exists(ultimoMesGenerado) OR ultimoMesGenerado < :mes`, como decidió el **ADR 0023** (contexto recurrentes) y como hace el código (`backend/contextos/recurrentes/infraestructura/generacion_dynamodb.py:46`). Manda el ADR 0023; esta nota solo alinea el texto.
+- **Por qué `<` y no `<>`** (ADR 0023, línea 39): con `<>`, una invocación manual con un mes **anterior** bajaría la marca y generaría un mes viejo. Con `<`, la marca solo avanza. Los meses tienen formato `YYYY-MM`, así que se comparan bien como texto.
+- **Lo que no cambia:** solo transacciones escribe `TX#`; la solicitud sale de la marca por el outbox; cambiar `diaDelMes` a mitad de mes no duplica.
+- **Alternativas descartadas:** dejar `<>` en el texto (el ADR contradiría al código y al ADR 0023, justo lo que CLAUDE.md 3.3 pide evitar); reescribir la viñeta original (se pierde el rastro de lo que se decidió en su día).
+- **Consecuencias:** ninguna en el código ni en AWS.

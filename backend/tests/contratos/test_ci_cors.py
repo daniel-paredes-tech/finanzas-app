@@ -101,7 +101,13 @@ def errores_cors_api(documento: dict[str, Any], origenes: list[str]) -> list[str
     if documento.get("AllowOrigins") != origenes:
         errores.append(f"AllowOrigins debe ser {origenes}, no {documento.get('AllowOrigins')}")
     esperadas = {
-        "AllowHeaders": ["authorization", "content-type", "idempotency-key", "if-match"],
+        "AllowHeaders": [
+            "authorization",
+            "content-type",
+            "idempotency-key",
+            "if-match",
+            "if-none-match",
+        ],
         "AllowMethods": ["DELETE", "GET", "POST", "PUT"],
         "ExposeHeaders": ["etag", "location"],
     }
@@ -130,7 +136,13 @@ S3_BASE: dict[str, Any] = {
 
 API_BASE: dict[str, Any] = {
     "AllowOrigins": EJEMPLO,
-    "AllowHeaders": ["authorization", "content-type", "idempotency-key", "if-match"],
+    "AllowHeaders": [
+        "authorization",
+        "content-type",
+        "idempotency-key",
+        "if-match",
+        "if-none-match",
+    ],
     "AllowMethods": ["GET", "POST", "PUT", "DELETE"],
     "ExposeHeaders": ["etag", "location"],
     "MaxAge": 300,
