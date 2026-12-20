@@ -7,7 +7,8 @@
     "authorization",
     "content-type",
     "idempotency-key",
-    "if-match"
+    "if-match",
+    "if-none-match"
   ],
   "AllowMethods": [
     "GET",
