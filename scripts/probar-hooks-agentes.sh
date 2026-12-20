@@ -265,12 +265,19 @@ done
 
 echo "ejecutar-test-editado.sh"
 espera 0 "un archivo que no es test: nada" ejecutar-test-editado.sh - "$(archivo "$R/frontend/src/App.tsx")"
-total=$((total + 1))
-if printf '%s' "$(archivo "$R/frontend/src/tema/tema.test.ts")" | CLAUDE_PROJECT_DIR="$R" bash "$(hook ejecutar-test-editado.sh)" \
-  | jq -e '.hookSpecificOutput.additionalContext | test("PASA")' >/dev/null; then
-  echo "  ok   un test del frontend: devuelve PASA como contexto"
+# Este caso ejecuta Vitest de verdad: necesita el frontend instalado. El job harness del CI no lo
+# instala (lo hace el job frontend, que ya corre Vitest), así que sin node_modules se omite, como
+# el caso de ruff (mejora 04).
+if [ -d "$R/frontend/node_modules" ]; then
+  total=$((total + 1))
+  if printf '%s' "$(archivo "$R/frontend/src/tema/tema.test.ts")" | CLAUDE_PROJECT_DIR="$R" bash "$(hook ejecutar-test-editado.sh)" \
+    | jq -e '.hookSpecificOutput.additionalContext | test("PASA")' >/dev/null; then
+    echo "  ok   un test del frontend: devuelve PASA como contexto"
+  else
+    echo "  FALLO un test del frontend: no devuelve PASA"; fallos=$((fallos + 1))
+  fi
 else
-  echo "  FALLO un test del frontend: no devuelve PASA"; fallos=$((fallos + 1))
+  echo "  --   el frontend no está instalado: se omite el caso de Vitest"
 fi
 
 echo "exigir-verde.sh"
