@@ -4,10 +4,11 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
-## [2.1.0] (sin publicar)
-Actualización v2.1 (mejora 04, ADR 0035): auditoría con pruebas de las buenas prácticas, 20 comprobaciones automáticas de arquitectura y las correcciones que salieron. La API sigue en `/v1` y no cambia de forma incompatible. **Las 22 Lambdas ya llevan este código desde el 20/12/2026** (se despliegan a mano); producción de la web sigue en `v2.0.0` hasta publicar la etiqueta `v2.1.0`. Fecha y commit se añaden al publicarla.
+## [2.1.0] (20/12/2026)
+Actualización v2.1 (mejora 04, ADR 0035): auditoría con pruebas de las buenas prácticas, 20 comprobaciones automáticas de arquitectura y las correcciones que salieron. La API sigue en `/v1` y no cambia de forma incompatible. Etiqueta `v2.1.0` sobre el commit `7bffea7` (PR #23). Las 22 Lambdas llevan este código desde el 20/12/2026 (se despliegan a mano); la web es idéntica a la `v2.0.0`.
 
 ### Arreglado
+- El job `harness` del CI omite (e informa de ello) los casos que necesitan el frontend o ruff instalados: 353/353 con 2 omitidos en el CI y 355/355 con 0 omitidos en local.
 - **Crear un presupuesto desde la web** funciona: el CORS de la API no admitía la cabecera `if-none-match`, que usa la web para crear (cambiar uno existente ya funcionaba).
 
 ### Añadido

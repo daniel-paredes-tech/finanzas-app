@@ -36,6 +36,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 fallos=0
 total=0
+omitidos=0
 # espera <código esperado> <descripción> <hook> <argumento|-> <json> [CLAUDE_PROJECT_DIR]
 espera() {
   local esperado="$1" desc="$2" hook="$3" arg="$4" json="$5" proyecto="${6:-$raiz}" rc
@@ -277,7 +278,7 @@ if [ -d "$R/frontend/node_modules" ]; then
     echo "  FALLO un test del frontend: no devuelve PASA"; fallos=$((fallos + 1))
   fi
 else
-  echo "  --   el frontend no está instalado: se omite el caso de Vitest"
+  echo "  --   el frontend no está instalado: se omite el caso de Vitest"; omitidos=$((omitidos + 1))
 fi
 
 echo "exigir-verde.sh"
@@ -401,7 +402,7 @@ if [ -x "$raiz/backend/.venv/bin/ruff" ] || command -v ruff >/dev/null 2>&1; the
   espera 2 "ruff encuentra un import sin usar" calidad-tras-editar.sh - \
     "$(py backend/contextos/demo/infraestructura/sin_usar.py 'import os\n')"
 else
-  echo "  --   ruff no está instalado: se omite el caso de ruff"
+  echo "  --   ruff no está instalado: se omite el caso de ruff"; omitidos=$((omitidos + 1))
 fi
 
 echo "mejora 04 (H-14): contexto-sesion.sh"
@@ -417,5 +418,5 @@ espera 0 "sin estado.md" contexto-sesion.sh - "{}" "$tmp/proyecto-vacio"
 contiene "sin estado.md avisa de la etapa 0" "Aún no existe docs/estado.md"
 
 echo
-echo "$((total - fallos))/$total correctas"
+echo "$((total - fallos))/$total correctas, $omitidos omitidos (sin el frontend instalado o sin ruff)"
 [ "$fallos" -eq 0 ]
