@@ -40,3 +40,11 @@ Siguen sin cubrirse automáticamente los imports entre contextos (solo el hook, 
 - Los eventos llegan "al menos una vez" y pueden llegar desordenados: cada consumidor debe tolerarlo.
 - El dominio y los casos de uso se prueban rápido y sin AWS (`make test-unit`); los adaptadores, con moto (`tests/integracion/`).
 - Cambiar DynamoDB o Bedrock por otra tecnología = escribir un adaptador nuevo que implemente el mismo puerto.
+
+## Enmienda (mejora 04, 17/12/2026): reglas comprobadas de forma automática
+Estado: **aceptada** (17/12/2026), con el **ADR 0035** (decisión 9), que manda. El párrafo "Siguen sin cubrirse automáticamente los imports entre contextos..." queda superado:
+
+- Los imports entre contextos los comprueba un test desde la etapa 2 (hoy `backend/tests/arquitectura/test_reglas_de_capas.py`), en `make test` y en el CI, no solo el hook.
+- La dirección de las dependencias, la configuración por entorno, un caso de uso por archivo, la paridad con el contrato y la línea de `banned-api` de cada servicio nuevo los comprueban las fitness functions del ADR 0035.
+- Sigue sin comprobación automática la propiedad de ítems por prefijo de SK y las llamadas HTTP entre contextos: las vigilan los tests de integración de cada repositorio y el `revisor` (el `revisor-arquitectura` de este ADR es hoy el `revisor` único, ADR 0031).
+- **Alternativas descartadas y consecuencias:** las del ADR 0035.
