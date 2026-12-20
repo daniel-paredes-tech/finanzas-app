@@ -89,13 +89,13 @@ lint-frontend: ## ESLint + tsc
 test: test-backend test-frontend ## Tests unitarios y de integración (backend) y Vitest (frontend)
 
 test-backend: ## Tests unitarios y de integración del backend
-	$(call pytest,tests/unit tests/integracion)
+	$(call pytest,tests/arquitectura tests/unit tests/integracion)
 
 test-frontend: ## Vitest
 	cd $(FRONTEND) && npm test --silent
 
 test-unit: ## Solo tests unitarios
-	$(call pytest,tests/unit)
+	$(call pytest,tests/arquitectura tests/unit)
 
 contratos: ## Tests de contrato (eventos y API contra sus esquemas)
 	$(call pytest,tests/contratos)
