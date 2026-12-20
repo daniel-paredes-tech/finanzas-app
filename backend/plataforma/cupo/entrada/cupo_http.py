@@ -1,12 +1,13 @@
 """El cupo diario por persona en las APIs HTTP (ADR 0019): un middleware de Powertools.
 
-Se escribe una vez y lo instalan las cuatro APIs (transacciones, plantillas, informes e
-importacion) en su
-`crear_app`, con `instalar_cupo(app, cupo)`. El `Cupo` real lo construye `cupo_dynamodb` en las
+Se escribe una vez y lo instalan las siete APIs (transacciones, importacion, informes,
+plantillas, presupuestos, recurrentes y tickets) en su `crear_app`, con
+`instalar_cupo(app, cupo)`. El `Cupo` real lo construye `cupo_dynamodb` en las
 dependencias de cada Lambda (tabla `TABLA_IDEMPOTENCIA`):
 - antes de cada ruta, consume una unidad del cupo de hoy del usuario del token;
 - si está agotado, responde **429** `problem+json` (`cupo-agotado`) con `Retry-After`, sin
-  ejecutar la ruta: ni el caso de uso ni la idempotencia gastan nada;
+  ejecutar la ruta: ni el caso de uso ni la idempotencia gastan nada; y emite la métrica
+  `CupoAgotado` con la dimensión `tipo` (`lectura` o `escritura`);
 - sin identidad, `usuario_de_claims` lanza `NoAutenticado` y responde el manejador de cada API
   (401), sin gastar cupo.
 
@@ -27,8 +28,15 @@ from typing import TYPE_CHECKING, Any
 
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, Response
 from aws_lambda_powertools.event_handler.middlewares import NextMiddleware
+from aws_lambda_powertools.metrics import MetricUnit, single_metric
 
-from compartido.cupo import ContadorDeCupo, CupoAgotado, LimitesDeCupo, comprobar_cupo
+from compartido.cupo import (
+    ContadorDeCupo,
+    CupoAgotado,
+    LimitesDeCupo,
+    TipoDePeticion,
+    comprobar_cupo,
+)
 from compartido.identidad import usuario_de_claims
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
 from plataforma.cupo.infraestructura.contador_dynamodb import ContadorDeCupoDynamoDB
@@ -80,6 +88,11 @@ def instalar_cupo(app: APIGatewayHttpResolver, cupo: Cupo) -> None:
         return siguiente(app)
 
     def cupo_agotado(error: CupoAgotado) -> Response[Any]:
+        # Métrica propia (single_metric): su dimensión `tipo` no se mezcla con las del handler.
+        # Nunca el `sub` ni nada de la persona (H-17).
+        tipo = "lectura" if error.tipo is TipoDePeticion.LECTURA else "escritura"
+        with single_metric(name="CupoAgotado", unit=MetricUnit.Count, value=1) as metrica:
+            metrica.add_dimension(name="tipo", value=tipo)
         problema = Problema(TipoDeProblema.CUPO_AGOTADO, detalle=str(error))
         return Response(
             status_code=problema.tipo.status,
