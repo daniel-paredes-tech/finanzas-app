@@ -35,7 +35,7 @@
 Pendiente del usuario (no cambia la valoración): **coste del mes** (D3, consola de Billing). El historial del CI ya está comprobado (5, fila 6.14).
 
 ### Por qué cada "Parcial" (auditoría del 17/12/2026; al cierre, ver "Resultado de la v2.1")
-- **P3:** el contrato y lo desplegado no coinciden en CORS (H-01), 8 Lambdas no llevan el código de `main` (H-04) y hay un índice que nadie lee (H-02).
+- **P3:** el contrato y lo desplegado no coinciden en CORS (H-01), 8 contextos (19 Lambdas) no llevan el código de `main` (H-04) y hay un índice que nadie lee (H-02).
 - **P4 (aceptado):** solo faltan excepciones ya aceptadas (contadores sin `schemaVersion`) y dos de la misma familia sin documentar (H-11, H-12).
 - **P7:** la regla "sin secretos en docs, registro, ADRs y tests" solo la vigilan los hooks de los subagentes, no el CI (H-03).
 - **P8 (aceptado):** 6 colas de fallidos sin alarma propia por el tope de 10 alarmas gratuitas (ADR 0016).
@@ -163,7 +163,7 @@ Severidad según el plan (sección 7): **bloqueante** rompe una regla de CLAUDE.
 - **¿Cambio en AWS?:** no.
 - **¿Fitness function?:** **FF-24** (nueva).
 
-#### H-04: 8 Lambdas no llevan el código de `main` (deriva de código)
+#### H-04: 8 contextos (19 Lambdas) no llevan el código de `main` (deriva de código)
 - **Severidad:** importante. Sin cambio de comportamiento hoy, pero es la segunda vez que pasa (el publicador en la etapa 9) y nada lo detecta.
 - **Principio y pilar:** P3; Excelencia operativa.
 - **Evidencia:** 6.4. `make empaquetar` es reproducible, pero los zips de los 8 contextos (19 Lambdas) no coinciden con lo desplegado. Descargados con `get-function` y comparados, la única diferencia es `compartido/ids.py` (anotación `-> TypeGuard[str]` en `es_sub`, en vez de `-> bool`, mantenimiento 03, 13/12/2026) y, en recurrentes, un comentario movido en `item_recurrente.py`.
@@ -299,7 +299,7 @@ Lo que pasó con cada hallazgo, lo que salió por el camino, cómo se probó y l
 | **Arreglado** | H-03 | FF-24: los patrones de `sin-secretos.sh` sobre `docs/`, `infra/`, `scripts/` y `backend/tests/`, en el CI |
 | **Arreglado** | H-04 | 22 Lambdas redesplegadas (20/12/2026); `scripts/comprobar-deriva.sh` da deriva 0 (22 de 22) y se probó con una mutación (zip alterado: 3 funciones con `DERIVA` y salida 1) |
 | **Arreglado** | H-05, H-06, H-08, H-09, H-10 | traductores descubiertos con `glob` (FF-03); `dia_de_la_invocacion` en `recurrentes/dominio/calendario.py` con tests sin mocks; comentarios y enmienda del ADR 0005; `compartido/errores_en_logs.py` y `logger.error` en los 7 sitios (FF-26); `log_event=False` explícito (FF-18) |
-| **Arreglado** | H-13, H-14 | job `harness` en `ci.yml`; 32 casos nuevos en `probar-hooks-agentes.sh` (354/354), escritos por el hilo principal con permiso del usuario |
+| **Arreglado** | H-13, H-14 | job `harness` en `ci.yml`; 32 casos nuevos en `probar-hooks-agentes.sh` (355/355 en local, 0 omitidos; 353/353 en el CI, 2 omitidos: Vitest y ruff, sin el frontend ni ruff instalados), escritos por el hilo principal con permiso del usuario |
 | **Arreglado** | H-15, H-16, H-17 | FF-22 (CSP); `infra/apigateway/stage.json` y FF-25; métrica `CupoAgotado` con dimensión `tipo` y sin `sub`, vista en CloudWatch |
 | **Arreglado** | H-23, H-24 | Block Public Access de la cuenta, los 4 en `true`; analizador `finanzas-acceso-externo` (tipo `ACCOUNT`) con la regla de archivo `github-oidc-esperado`. El trail de CloudTrail no se crea (historial de 90 días, aceptado) |
 | **Solo documentado** | H-02 | enmienda del ADR 0017; la retirada de `TAG#` queda para una mejora propia |
@@ -316,7 +316,7 @@ Lo que pasó con cada hallazgo, lo que salió por el camino, cómo se probó y l
 ### Cómo se probó
 - **E2E contra producción: 122/122** (transacciones 48, con la misma `Idempotency-Key`, 422, `If-Match` antiguo con 412 y aislamiento entre cuentas; presupuestos 32, con `If-None-Match`; recurrentes 28; cupo 14), con dos cuentas de prueba recreadas para la ocasión y borradas después.
 - **20 fitness functions** en `backend/tests/arquitectura/`, dentro de `make test` y del CI. Cuatro nacieron en rojo (FF-18, FF-23, FF-25 y FF-26) y se pusieron en verde con las correcciones.
-- **`probar-hooks-agentes.sh` 354/354** (322 de antes y 32 nuevos).
+- **`probar-hooks-agentes.sh`: 355/355 en local (0 omitidos) y 353/353 en el CI (2 omitidos: Vitest y ruff, sin el frontend ni ruff instalados).**
 - **`make lint test contratos` en verde con 4.478 tests** (152 de arquitectura, 1.519 unitarios, 814 de integración, 1.033 del frontend y 960 de contratos), frente a 4.274 al empezar.
 - **CI:** 10 de 10 ejecuciones en verde (5, fila 6.14).
 - **`revisor` final:** `Veredicto: SIN BLOQUEANTES` (segunda pasada).

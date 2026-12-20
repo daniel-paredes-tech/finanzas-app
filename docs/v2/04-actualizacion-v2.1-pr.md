@@ -18,7 +18,7 @@ Mejora 04 de la versión 2 (ADR 0035). La API sigue en `/v1` y no cambia de form
 ## Cómo se ha probado
 - `make lint test contratos` en verde (20/12/2026): **4.478 tests** (152 de arquitectura, 1.519 unitarios, 814 de integración, 1.033 del frontend y 960 de contratos), frente a 4.274 al empezar.
 - Fitness functions: FF-18, FF-23, FF-25 y FF-26 nacieron en rojo y se pusieron en verde con las correcciones.
-- `scripts/probar-hooks-agentes.sh`: 354/354 (322 de antes y 32 nuevos, H-14).
+- `scripts/probar-hooks-agentes.sh`: 355/355 en local (0 omitidos) y 353/353 en el CI (2 omitidos: Vitest y ruff, sin el frontend ni ruff instalados) (H-14).
 - Deriva: `comprobar-deriva.sh` da 22 de 22 tras el redespliegue; probado con mutación (zip alterado: 3 funciones con `DERIVA` y salida 1).
 - E2E contra producción: **122/122** (transacciones 48, con la misma `Idempotency-Key`, 422, `If-Match` antiguo con 412 y aislamiento entre cuentas; presupuestos 32, con `If-None-Match`; recurrentes 28; cupo 14), con dos cuentas de prueba recreadas para la ocasión y borradas después con `scripts/borrar-usuario.sh`. El usuario creó un presupuesto desde la web de producción.
 - Métrica `CupoAgotado` comprobada en CloudWatch, con la dimensión `tipo` y sin `sub`.
