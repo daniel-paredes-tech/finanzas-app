@@ -27,6 +27,7 @@ from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
+from compartido.errores_en_logs import resumen_del_error
 from contextos.transacciones.aplicacion.crear_transaccion_solicitada import (
     CrearTransaccionSolicitada,
     OrigenNoSolicitable,
@@ -90,8 +91,11 @@ def _procesar(registro: dict[str, Any], id_mensaje: str) -> bool:
     except OrigenNoSolicitable as error:
         logger.warning("Solicitud no válida", motivo=str(error), idMensaje=id_mensaje)
         return False
-    except Exception:
-        logger.exception("Error al crear la transacción pedida", idMensaje=id_mensaje)
+    except Exception as error:
+        logger.error(
+            "Error al crear la transacción pedida",
+            extra={"idMensaje": id_mensaje, **resumen_del_error(error)},
+        )
         return False
     metrics.add_metric(name=f"Solicitudes_{resultado.name}", unit=MetricUnit.Count, value=1)
     logger.info("Solicitud resuelta", resultado=resultado.value, idMensaje=id_mensaje)

@@ -22,6 +22,7 @@ from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from aws_lambda_powertools.logging import correlation_paths
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
+from compartido.errores_en_logs import resumen_del_error
 from compartido.identidad import NoAutenticado, usuario_de_claims
 from compartido.peticion_http import PeticionInvalida
 from compartido.problemas import CONTENT_TYPE, Problema, TipoDeProblema
@@ -95,8 +96,8 @@ def crear_app(consultas_: Consultas, cupo: Cupo) -> APIGatewayHttpResolver:
     def no_encontrada(_: NotFoundError) -> Response[Any]:
         return _problema(Problema(TipoDeProblema.NO_ENCONTRADA))
 
-    def error_interno(_: Exception) -> Response[Any]:
-        logger.exception("Error no previsto")
+    def error_interno(error: Exception) -> Response[Any]:
+        logger.error("Error no previsto", extra=resumen_del_error(error))
         return _problema(Problema(TipoDeProblema.ERROR_INTERNO))
 
     manejadores: list[tuple[type[Exception], Callable[[Any], Response[Any]]]] = [
@@ -142,7 +143,9 @@ def _app() -> APIGatewayHttpResolver:
     )
 
 
-@logger.inject_lambda_context(correlation_id_path=correlation_paths.API_GATEWAY_HTTP)
+@logger.inject_lambda_context(
+    correlation_id_path=correlation_paths.API_GATEWAY_HTTP, log_event=False
+)
 @tracer.capture_lambda_handler(capture_response=False)
 @metrics.log_metrics
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
