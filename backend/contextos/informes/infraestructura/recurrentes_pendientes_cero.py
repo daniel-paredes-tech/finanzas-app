@@ -1,7 +1,8 @@
 """Adaptador provisional de `RecurrentesPendientes` (ADR 0021, B6): siempre 0.
 
-Hasta la etapa 7 no hay recurrentes. Entonces se sustituye por un adaptador que lea la copia de
-los recurrentes que mantenga informes, sin tocar el dominio ni los casos de uso.
+Los recurrentes existen desde la etapa 7, pero informes aún no tiene su copia (pendiente: D4 del
+ADR 0023, "Pendiente" de `docs/estado.md`). Cuando la tenga, se sustituye por un adaptador que la
+lea, sin tocar el dominio ni los casos de uso.
 """
 
 from __future__ import annotations

@@ -1,6 +1,7 @@
 """Handler de `finanzas-ejecutor-recurrentes` (disparador: EventBridge Scheduler, ADR 0023).
 
-Solo traduce: decide "hoy" y llama al caso de uso.
+Solo traduce: pasa la entrada a `dominio/calendario.py`, que decide "hoy" (H-06), y llama al
+caso de uso.
 - Desde el Scheduler (cada día a las 06:00, Europe/Madrid), `{"programadoPara": "<instante>"}`
   con la hora **programada** (`<aws.scheduler.scheduled-time>`), no la de la ejecución: un
   reintento que llegue pasada la medianoche procesa el día que tocaba (decisión D5).
@@ -23,8 +24,6 @@ a cada `TransaccionSolicitada` (CLAUDE.md 3.6). Nunca se registran nombres ni im
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
 from functools import cache
 from typing import Any
 
@@ -35,9 +34,14 @@ from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
-from compartido.hora_peninsular import fecha_peninsular
 from contextos.recurrentes.aplicacion.generar_recurrentes_del_dia import (
     GenerarRecurrentesDelDia,
+)
+from contextos.recurrentes.dominio.calendario import (
+    InvocacionNoValida as InvocacionNoValida,  # reexportado para quien lo capture
+)
+from contextos.recurrentes.dominio.calendario import (
+    dia_de_la_invocacion as dia_de_la_invocacion,  # reexportado: el test comprueba que delega
 )
 from contextos.recurrentes.entrada.dependencias import generar_desde_entorno
 
@@ -45,10 +49,6 @@ from contextos.recurrentes.entrada.dependencias import generar_desde_entorno
 logger = Logger(service="ejecutor-recurrentes")
 tracer = Tracer(service="ejecutor-recurrentes")
 metrics = Metrics(service="ejecutor-recurrentes")
-
-
-class InvocacionNoValida(ValueError):
-    """La invocación manual trae campos que no se entienden."""
 
 
 @cache
@@ -60,51 +60,6 @@ def _caso_de_uso() -> GenerarRecurrentesDelDia:
         powertools=powertools_version,
     )
     return generar_desde_entorno()
-
-
-@dataclass(frozen=True, slots=True)
-class Dia:
-    """El día que se procesa (fecha peninsular) y el instante hasta el que cuenta un recurrente:
-    uno creado después no se genera ese día (revisión de seguridad de la etapa 7, R1)."""
-
-    hoy: date
-    creado_hasta: datetime
-
-
-def dia_de_la_invocacion(evento: object, ahora: datetime | None = None) -> Dia:
-    """De `programadoPara` (Scheduler), de `hoy` (manual) o de ahora (sin campos).
-
-    - `programadoPara`: su fecha peninsular, y cuentan los creados hasta ese instante.
-    - `hoy`: cuentan los creados hasta el final de ese día (UTC). Nunca posterior a hoy: una
-      fecha futura por error dejaría marcado un mes que aún no ha llegado.
-    """
-    ahora = ahora or datetime.now(UTC)
-    if not evento:
-        return Dia(fecha_peninsular(ahora), ahora)
-    if (
-        not isinstance(evento, dict)
-        or len(evento) != 1
-        or not isinstance(valor := next(iter(evento.values())), str)
-    ):
-        raise InvocacionNoValida(_ADMITIDO)
-    if "programadoPara" in evento:
-        try:
-            instante = datetime.fromisoformat(valor)
-            return Dia(fecha_peninsular(instante), instante.astimezone(UTC))
-        except ValueError:
-            raise InvocacionNoValida("programadoPara debe ser un instante con zona.") from None
-    if "hoy" in evento:
-        try:
-            hoy = date.fromisoformat(valor)
-        except ValueError:
-            raise InvocacionNoValida("hoy debe ser una fecha YYYY-MM-DD.") from None
-        if hoy > fecha_peninsular(ahora):
-            raise InvocacionNoValida("hoy no puede ser posterior a la fecha de hoy.")
-        return Dia(hoy, datetime.combine(hoy, time(23, 59, 59), tzinfo=UTC))
-    raise InvocacionNoValida(_ADMITIDO)
-
-
-_ADMITIDO = 'Se admite {"programadoPara": "<instante>"} o {"hoy": "<fecha>"}.'
 
 
 @logger.inject_lambda_context(log_event=False)

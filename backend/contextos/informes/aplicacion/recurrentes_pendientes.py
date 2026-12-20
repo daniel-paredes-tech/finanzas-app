@@ -1,7 +1,8 @@
 """Puerto: los importes de los recurrentes del mes que aún no se han generado (ADR 0021, B6).
 
-Informes nunca leerá `REC#`: en la etapa 7 tendrá su propia copia de los recurrentes,
-escrita desde eventos. Hasta entonces, el adaptador devuelve 0.
+Informes nunca leerá `REC#`. Los recurrentes existen desde la etapa 7, pero informes aún no
+tiene su propia copia (escrita desde eventos de recurrentes): queda pendiente (D4 del ADR 0023,
+"Pendiente" de `docs/estado.md`). Hasta entonces, el adaptador devuelve 0.
 """
 
 from __future__ import annotations
