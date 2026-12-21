@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:portabilidad:archivo:v1",
+  "title": "Archivo de portabilidad v1 (datos.json y sus partes)",
+  "description": "Formato de los datos de una persona para llevarlos a otra instalación de finanzas-app (mejora 05, ADR 0036). La raíz describe `datos.json`, el archivo principal del ZIP que descarga la persona. Los `$defs` Parte* describen las partes que cada contexto dueño escribe en S3 al exportar (`<sub>/exportaciones/<id>/<contexto>.parte.json`) y las que la validadora deja para cada contexto al importar (`<sub>/importaciones/<id>/<contexto>.import.json`): tienen la misma forma. `ResultadoDeParte` es lo que cada contexto devuelve tras importar su parte. Todo objeto está cerrado (`additionalProperties: false`): el archivo nunca lleva el `sub`, claves de DynamoDB, `schemaVersion`, `version`, `correlationId` ni fechas técnicas. Las listas (categorías, métodos, etiquetas...) se toman del esquema común de eventos, que un test mantiene igual que `openapi.yaml`. Lo que JSON Schema no puede expresar (ids únicos en cada lista, `id = origenId` en los tickets, prefijos `REC-`/`IMP-` con su origen, caracteres prohibidos de `compartido/texto.py`, meses no posteriores al mes actual) lo comprueba la validadora, y otra vez el dominio de cada contexto al importar. Desde D10 (21/12/2026) hay dos niveles: la importación aplica `$defs/EstructuraDelArchivo` al archivo entero (si no lo cumple, lo rechaza) y el esquema de cada elemento (`$defs/Transaccion`, `Plantilla`, `Presupuesto`, `Recurrente`) **a cada elemento por separado** (el que no lo cumple se deja fuera y se cuenta, con su motivo); los elementos que pasan del `maxItems` de su lista se cuentan como `limite-alcanzado`, salvo las transacciones, cuyo tope (5.000, D8) está en la estructura. La raíz describe un archivo **conforme**: el que se carga entero, sin descartes. Una exportación sana lo cumple; la exportación no lo garantiza (D10: siempre sale completa), solo garantiza la estructura de cada parte (`EstructuraDeParte`).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "app", "exportadoEn", "transacciones", "plantillas", "presupuestos", "recurrentes"],
+  "properties": {
+    "formatVersion": {
+      "const": 1,
+      "description": "Versión del formato del archivo. La importación acepta la actual y la anterior (CLAUDE.md 3.4) y convierte la anterior con un upcaster del dominio de portabilidad."
+    },
+    "app": { "const": "finanzas-app" },
+    "exportadoEn": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Instante" },
+    "transacciones": { "$ref": "#/$defs/ListaDeTransacciones" },
+    "plantillas": { "$ref": "#/$defs/ListaDePlantillas" },
+    "presupuestos": { "$ref": "#/$defs/ListaDePresupuestos" },
+    "recurrentes": { "$ref": "#/$defs/ListaDeRecurrentes" }
+  },
+  "$defs": {
+    "EstructuraDelArchivo": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Lo que la importación exige al archivo entero (D10): el primer nivel cerrado, la versión, la app, el instante de la exportación y las cuatro listas. Lo que hay dentro de cada lista no se mira aquí: cada elemento se valida por separado contra su `$defs` (un elemento que ni siquiera es un objeto es `datos-no-validos`, no un archivo roto). Si no se cumple, la importación queda `RECHAZADA`. Las transacciones llevan aquí su tope de 5.000 (D8): más es un archivo que no se puede importar, no un elemento que se deja fuera.",
+      "required": ["formatVersion", "app", "exportadoEn", "transacciones", "plantillas", "presupuestos", "recurrentes"],
+      "properties": {
+        "formatVersion": { "const": 1 },
+        "app": { "const": "finanzas-app" },
+        "exportadoEn": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Instante" },
+        "transacciones": { "type": "array", "maxItems": 5000 },
+        "plantillas": { "type": "array" },
+        "presupuestos": { "type": "array" },
+        "recurrentes": { "type": "array" }
+      }
+    },
+    "EstructuraDeParte": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Lo que la montadora exige a la parte de cada contexto al exportar (D10): `formatVersion` 1 y una sola lista, la de su contexto (el nombre de la lista lo comprueba el código: es la del contexto de la clave). Sin límites de cantidad ni reglas de cada elemento: la exportación siempre sale completa. Si una parte no lo cumple (un fallo del contexto, no de los datos), la exportación queda `FALLIDA` con `parte-no-valida-<contexto>`.",
+      "required": ["formatVersion"],
+      "minProperties": 2,
+      "maxProperties": 2,
+      "properties": {
+        "formatVersion": { "const": 1 },
+        "transacciones": { "type": "array" },
+        "plantillas": { "type": "array" },
+        "presupuestos": { "type": "array" },
+        "recurrentes": { "type": "array" }
+      }
+    },
+    "Uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "Nombre": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "Nombre de una plantilla o de un recurrente: una línea, sin espacios a los lados. Los caracteres prohibidos los comprueba `compartido/texto.py` (una línea)."
+    },
+    "Nota": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Sin espacios a los lados. Los caracteres prohibidos los comprueba `compartido/texto.py` (varias líneas). Dato de la persona: nunca en logs."
+    },
+    "Etiquetas": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Etiqueta" }
+    },
+    "Transaccion": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Una transacción tal como la guarda la persona, con su `id`, su `origen` y su `origenId` originales (ADR 0036, R4). Sin `version` ni fechas técnicas: en la otra instalación nace con `version` 1.",
+      "required": ["id", "fecha", "tipo", "importeCentimos", "moneda", "categoria", "metodoPago", "etiquetas", "origen"],
+      "properties": {
+        "id": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/IdTransaccion" },
+        "fecha": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Fecha" },
+        "tipo": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Tipo" },
+        "importeCentimos": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/ImporteCentimos" },
+        "moneda": { "const": "EUR" },
+        "categoria": { "type": "string" },
+        "metodoPago": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/MetodoPago" },
+        "naturalezaGasto": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/NaturalezaGasto" },
+        "etiquetas": { "$ref": "#/$defs/Etiquetas" },
+        "nota": { "$ref": "#/$defs/Nota" },
+        "origen": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Origen" },
+        "origenId": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/IdOrigen" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "tipo": { "const": "GASTO" } } },
+          "then": { "required": ["naturalezaGasto"], "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaGasto" } } }
+        },
+        {
+          "if": { "properties": { "tipo": { "const": "INGRESO" } } },
+          "then": { "not": { "required": ["naturalezaGasto"] }, "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaIngreso" } } }
+        },
+        {
+          "if": { "properties": { "origen": { "const": "MANUAL" } } },
+          "then": { "not": { "required": ["origenId"] } },
+          "else": { "required": ["origenId"] }
+        }
+      ]
+    },
+    "Plantilla": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Una plantilla (ADR 0012). Sin `usos`: el contador se recalcula en la otra instalación a partir de las transacciones con `origen = PLANTILLA` (ADR 0018).",
+      "required": ["id", "nombre", "tipo", "categoria", "etiquetas", "orden"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Uuid" },
+        "nombre": { "$ref": "#/$defs/Nombre" },
+        "tipo": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Tipo" },
+        "categoria": { "type": "string" },
+        "etiquetas": { "$ref": "#/$defs/Etiquetas" },
+        "orden": { "type": "integer", "minimum": 0, "maximum": 999 },
+        "importeCentimos": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/ImporteCentimos" },
+        "metodoPago": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/MetodoPago" },
+        "naturalezaGasto": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/NaturalezaGasto" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "tipo": { "const": "GASTO" } } },
+          "then": { "required": ["naturalezaGasto"], "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaGasto" } } }
+        },
+        {
+          "if": { "properties": { "tipo": { "const": "INGRESO" } } },
+          "then": { "not": { "required": ["naturalezaGasto"] }, "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaIngreso" } } }
+        }
+      ]
+    },
+    "Presupuesto": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Un presupuesto por categoría de gasto (ADR 0022). `ultimoMesAvisado` solo aparece si ya se avisó a la persona en el mes de la exportación o después: al importar, presupuestos deja la marca de aviso de ese mes y no repite el email (ADR 0036, R3).",
+      "required": ["categoria", "limiteMensualCentimos"],
+      "properties": {
+        "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaGasto" },
+        "limiteMensualCentimos": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/ImporteCentimos" },
+        "ultimoMesAvisado": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Mes" }
+      }
+    },
+    "Recurrente": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Un recurrente (ADR 0023). `ultimoMesGenerado` y `fechaGenerada` van juntos o no van: al importar se conservan, así el ejecutor no vuelve a generar un mes que ya se generó en la otra instalación (ADR 0036, R5). La validadora rechaza un `ultimoMesGenerado` posterior al mes de `exportadoEn`.",
+      "required": ["id", "nombre", "tipo", "importeCentimos", "moneda", "categoria", "metodoPago", "diaDelMes", "activo", "etiquetas"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Uuid" },
+        "nombre": { "$ref": "#/$defs/Nombre" },
+        "tipo": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Tipo" },
+        "importeCentimos": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/ImporteCentimos" },
+        "moneda": { "const": "EUR" },
+        "categoria": { "type": "string" },
+        "metodoPago": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/MetodoPago" },
+        "naturalezaGasto": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/NaturalezaGasto" },
+        "diaDelMes": { "type": "integer", "minimum": 1, "maximum": 31 },
+        "activo": { "type": "boolean" },
+        "etiquetas": { "$ref": "#/$defs/Etiquetas" },
+        "ultimoMesGenerado": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Mes" },
+        "fechaGenerada": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Fecha" }
+      },
+      "dependentRequired": {
+        "ultimoMesGenerado": ["fechaGenerada"],
+        "fechaGenerada": ["ultimoMesGenerado"]
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "tipo": { "const": "GASTO" } } },
+          "then": { "required": ["naturalezaGasto"], "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaGasto" } } }
+        },
+        {
+          "if": { "properties": { "tipo": { "const": "INGRESO" } } },
+          "then": { "not": { "required": ["naturalezaGasto"] }, "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaIngreso" } } }
+        }
+      ]
+    },
+    "ListaDeTransacciones": {
+      "type": "array",
+      "maxItems": 5000,
+      "description": "Como mucho 5.000 (D8): es lo que `finanzas-portabilidad-eventos` puede pedir a 10 por segundo dentro de los 15 minutos de una invocación.",
+      "items": { "$ref": "#/$defs/Transaccion" }
+    },
+    "ListaDePlantillas": {
+      "type": "array",
+      "maxItems": 40,
+      "description": "El límite de la app es 30 (blando, ADR 0012); se admiten hasta 40, como en la API.",
+      "items": { "$ref": "#/$defs/Plantilla" }
+    },
+    "ListaDePresupuestos": {
+      "type": "array",
+      "maxItems": 12,
+      "description": "Uno por categoría de gasto, como mucho.",
+      "items": { "$ref": "#/$defs/Presupuesto" }
+    },
+    "ListaDeRecurrentes": {
+      "type": "array",
+      "maxItems": 40,
+      "description": "El límite de la app es 30 (blando, ADR 0023); se admiten hasta 40, como en la API.",
+      "items": { "$ref": "#/$defs/Recurrente" }
+    },
+    "ParteTransacciones": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "La escribe `finanzas-transacciones-portabilidad` al exportar; la lee `finanzas-portabilidad-eventos` al importar.",
+      "required": ["formatVersion", "transacciones"],
+      "properties": {
+        "formatVersion": { "const": 1 },
+        "transacciones": { "$ref": "#/$defs/ListaDeTransacciones" }
+      }
+    },
+    "PartePlantillas": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "La escribe y la lee `finanzas-plantillas-portabilidad`.",
+      "required": ["formatVersion", "plantillas"],
+      "properties": {
+        "formatVersion": { "const": 1 },
+        "plantillas": { "$ref": "#/$defs/ListaDePlantillas" }
+      }
+    },
+    "PartePresupuestos": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "La escribe y la lee `finanzas-presupuestos-portabilidad`.",
+      "required": ["formatVersion", "presupuestos"],
+      "properties": {
+        "formatVersion": { "const": 1 },
+        "presupuestos": { "$ref": "#/$defs/ListaDePresupuestos" }
+      }
+    },
+    "ParteRecurrentes": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "La escribe y la lee `finanzas-recurrentes-portabilidad`.",
+      "required": ["formatVersion", "recurrentes"],
+      "properties": {
+        "formatVersion": { "const": 1 },
+        "recurrentes": { "$ref": "#/$defs/ListaDeRecurrentes" }
+      }
+    },
+    "ResultadoDeParte": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Lo que deja cada contexto en `<sub>/importaciones/<id>/<contexto>.resultado.json` tras importar su parte (plantillas, presupuestos y recurrentes). Solo recuentos y códigos, nunca valores. Se escribe con `If-None-Match: *`: el primer resultado completo gana.",
+      "required": ["formatVersion", "nuevas", "yaExistian", "noImportadas", "motivos"],
+      "properties": {
+        "formatVersion": { "const": 1 },
+        "nuevas": { "type": "integer", "minimum": 0 },
+        "yaExistian": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Ya había uno con ese id (o, en presupuestos, con esa categoría): gana lo existente (D3)."
+        },
+        "noImportadas": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Rechazadas por el dominio del contexto o por su límite (30 plantillas, 30 recurrentes)."
+        },
+        "motivos": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "description": "Códigos fijos de por qué no se importaron algunas, sin valores. Los contextos solo escriben estos tres; `repetido` y `mes-posterior` los pone la validadora antes de repartir (D10) y llegan a la API por `resumen.descartes` (`MotivoDePortabilidad` en `openapi.yaml`, que un test mantiene como superconjunto de esta lista). `parte-no-encontrada` significa que el contexto no ha podido leer su parte y **no ha cargado nada**: no es un éxito.",
+          "items": { "enum": ["limite-alcanzado", "datos-no-validos", "parte-no-encontrada"] }
+        }
+      }
+    }
+  }
+}

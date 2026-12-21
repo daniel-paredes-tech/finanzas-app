@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:eventos:ExportacionSolicitada:v1",
+  "title": "ExportacionSolicitada v1",
+  "description": "Una persona pide descargar sus datos (mejora 05, ADR 0036). Lo publica finanzas-publicador-eventos con el traductor de portabilidad al ver el INSERT de un ítem `EXPORT#` (outbox). Lo consumen los contextos dueños que aparecen en `partes`: cada uno escribe su parte en `<sub>/exportaciones/<id>/<contexto>.parte.json` del bucket de portabilidad, también si está vacía (scatter-gather). No lleva ningún dato financiero: solo identificadores. Consumidores naturalmente idempotentes: repetir el evento reescribe la misma parte.",
+  "type": "object",
+  "required": ["source", "detail-type", "detail"],
+  "properties": {
+    "source": { "const": "finanzas.portabilidad" },
+    "detail-type": { "const": "ExportacionSolicitada" },
+    "detail": {
+      "type": "object",
+      "allOf": [{ "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Envoltura" }],
+      "required": ["exportacion"],
+      "properties": {
+        "version": { "const": 1 },
+        "exportacion": { "$ref": "#/$defs/Exportacion" }
+      },
+      "unevaluatedProperties": false
+    }
+  },
+  "$defs": {
+    "Exportacion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "formatVersion", "partes"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Id de la exportación (UUID v4 del cliente). Forma parte de la clave de S3.",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "formatVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Versión del formato en que cada contexto debe escribir su parte (`contratos/portabilidad/archivo.v<N>.json`)."
+        },
+        "partes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Las partes que la montadora espera. Un contexto que no aparece no escribe nada.",
+          "items": { "enum": ["transacciones", "plantillas", "presupuestos", "recurrentes"] }
+        }
+      }
+    }
+  }
+}
