@@ -14,6 +14,9 @@ Mejora 05 (ADR 0036): cada persona puede descargar todos sus datos y volver a ca
 - Cupo de 3 exportaciones y 3 importaciones al día por persona.
 - Contexto `portabilidad` con 7 Lambdas nuevas (29 en total), un bucket propio y 5 rutas nuevas en la API.
 
+### Corregido
+- **El ZIP rehecho por el Mac se importa** (mantenimiento 05): Safari descomprime la descarga y el Finder, al recomprimirla, la mete en una carpeta con entradas `__MACOSX/`. El lector las ignora y acepta una única carpeta común; sigue rechazando `..`, `\`, rutas absolutas y carpetas anidadas o distintas.
+
 ### Cambiado
 - La importación carga lo válido y descarta por elemento. Solo rechaza el archivo entero si está roto o tiene más de 5.000 movimientos. La exportación siempre sale completa.
 - `IMPORTCOMPLETA#` pasa a `schemaVersion` 2 (`resumen.descartes`), con upcaster de la v1 a la v2.

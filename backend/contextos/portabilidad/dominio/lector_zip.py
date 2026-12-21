@@ -3,6 +3,11 @@
 Todo en memoria, nunca a disco. Solo se lee `datos.json` (el CSV y el LEEME son para personas).
 Antes de leer se miran las entradas (cuántas, sus nombres, cifrado, método y tamaño declarado);
 al leer se cuentan los bytes **reales**, por trozos, porque el tamaño declarado puede mentir.
+
+ZIP rehecho por el Mac (mantenimiento 05): Safari descomprime la descarga y el Finder, al volver a
+comprimir, mete todo en una carpeta y añade metadatos en `__MACOSX/`. Se ignora `__MACOSX/` y se
+acepta **una** carpeta común. Siguen fuera `..`, `\\`, rutas absolutas, carpetas anidadas o
+distintas, y raíz y carpeta mezcladas. Nada se escribe a disco: solo se lee `datos.json`.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ MAX_RELACION_DE_COMPRESION = 100
 _TROZO = 64 * 1024
 _METODOS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
 _CIFRADO = 0x1
+_METADATOS_DEL_MAC = "__MACOSX/"
 
 MOTIVO_NO_ES_ZIP = "El archivo no es un ZIP de finanzas-app."
 MOTIVO_SIN_DATOS = "El ZIP no contiene datos.json."
@@ -45,9 +51,11 @@ def _entrada_de_datos(entradas: list[zipfile.ZipInfo]) -> zipfile.ZipInfo:
         raise ArchivoNoValido(MOTIVO_ENTRADAS)
     for entrada in entradas:
         nombre = entrada.filename
-        if "/" in nombre or "\\" in nombre or ".." in nombre:
+        if nombre.startswith("/") or "\\" in nombre or ".." in nombre:
             raise ArchivoNoValido(MOTIVO_ENTRADAS)
-    datos = [e for e in entradas if e.filename == NOMBRE_DATOS]
+    utiles = [e for e in entradas if not e.filename.startswith(_METADATOS_DEL_MAC)]
+    carpeta = _carpeta_comun(utiles)
+    datos = [e for e in utiles if e.filename == carpeta + NOMBRE_DATOS]
     if len(datos) != 1:
         raise ArchivoNoValido(MOTIVO_SIN_DATOS)
     entrada = datos[0]
@@ -56,6 +64,19 @@ def _entrada_de_datos(entradas: list[zipfile.ZipInfo]) -> zipfile.ZipInfo:
     if entrada.file_size > MAX_BYTES_DATOS:
         raise ArchivoNoValido(MOTIVO_DEMASIADO_GRANDE)
     return entrada
+
+
+def _carpeta_comun(entradas: list[zipfile.ZipInfo]) -> str:
+    """`""` si todo está en la raíz y `"<carpeta>/"` si está en una sola carpeta; si no, fuera."""
+    nombres = [e.filename for e in entradas]
+    if all("/" not in n for n in nombres):
+        return ""
+    carpeta = nombres[0].split("/", 1)[0] + "/"
+    for nombre in nombres:
+        resto = nombre.removeprefix(carpeta)
+        if not nombre.startswith(carpeta) or "/" in resto:
+            raise ArchivoNoValido(MOTIVO_ENTRADAS)
+    return carpeta
 
 
 def _leer_acotado(zf: zipfile.ZipFile, entrada: zipfile.ZipInfo) -> bytes:

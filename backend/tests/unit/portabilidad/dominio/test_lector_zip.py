@@ -108,13 +108,75 @@ def test_once_entradas() -> None:
     rechaza(zip_de(entradas))
 
 
-@pytest.mark.parametrize("nombre", ["../evil.txt", "dir/otro.txt", "a\\b.txt", "/abs.txt"])
+@pytest.mark.parametrize("nombre", ["../evil.txt", "a\\b.txt", "/abs.txt"])
 def test_nombres_con_ruta_o_con_dos_puntos_se_rechazan_aunque_haya_datos_json(nombre: str) -> None:
     rechaza(zip_de({"datos.json": datos_json(), nombre: "x"}))
 
 
-def test_datos_json_dentro_de_una_carpeta_no_cuenta() -> None:
-    rechaza(zip_de({"carpeta/datos.json": datos_json()}))
+# --- El ZIP rehecho por el Mac (mantenimiento 05) ----------------------------------------------
+# Safari descomprime la descarga y el Finder, al volver a comprimir la carpeta, mete todo en
+# `<carpeta>/` y añade metadatos AppleDouble en `__MACOSX/`. Se acepta, sin abrir otras rutas.
+
+
+def zip_rehecho_por_el_mac(carpeta: str = "mis-datos-finanzas") -> bytes:
+    entradas: dict[str, bytes | str] = {
+        f"{carpeta}/": b"",
+        f"__MACOSX/._{carpeta}": b"apple",
+        f"{carpeta}/transacciones.csv": "fecha;tipo",
+        f"__MACOSX/{carpeta}/._transacciones.csv": b"apple",
+        f"{carpeta}/LEEME.txt": "leeme",
+        f"__MACOSX/{carpeta}/._LEEME.txt": b"apple",
+        f"{carpeta}/datos.json": datos_json(),
+        f"__MACOSX/{carpeta}/._datos.json": b"apple",
+    }
+    return zip_de(entradas)
+
+
+def test_acepta_el_zip_rehecho_por_el_mac() -> None:
+    assert leer(zip_rehecho_por_el_mac()) == archivo()
+
+
+def test_acepta_datos_json_dentro_de_una_unica_carpeta() -> None:
+    assert leer(zip_de({"carpeta/datos.json": datos_json()})) == archivo()
+
+
+@pytest.mark.parametrize(
+    "entradas",
+    [
+        {"a/datos.json": "{}", "b/LEEME.txt": "x"},  # dos carpetas
+        {"a/b/datos.json": "{}"},  # carpeta anidada
+        {"a/datos.json": "{}", "LEEME.txt": "x"},  # raíz y carpeta mezcladas
+        {"a/datos.json": "{}", "a/../x.txt": "x"},
+        {"a/datos.json": "{}", "__MACOSX/../x.txt": "x"},
+        {"a/datos.json": "{}", "__MACOSX\\x": "x"},
+    ],
+    ids=[
+        "dos carpetas",
+        "anidada",
+        "mezcla",
+        "dos puntos",
+        "dos puntos en __MACOSX",
+        "barra invertida",
+    ],
+)
+def test_otras_rutas_se_siguen_rechazando(entradas: dict[str, bytes | str]) -> None:
+    rechaza(zip_de(entradas))
+
+
+def test_un_zip_solo_con_metadatos_del_mac_no_tiene_datos() -> None:
+    rechaza(zip_de({"__MACOSX/": b"", "__MACOSX/._datos.json": b"apple"}))
+
+
+def test_macosx_en_minusculas_no_se_aparta_y_cuenta_como_otra_carpeta() -> None:
+    rechaza(zip_de({"a/datos.json": datos_json(), "__macosx/._datos.json": b"apple"}))
+
+
+def test_un_datos_json_dentro_de_macosx_no_cuenta() -> None:
+    rechaza(zip_de({"__MACOSX/datos.json": datos_json()}))
+
+
+def test_dos_datos_json_en_raiz_y_carpeta_se_rechazan() -> None:
+    rechaza(zip_de({"datos.json": datos_json(), "a/datos.json": datos_json()}))
 
 
 def test_entrada_cifrada() -> None:
