@@ -6,6 +6,8 @@ import { type SubmitEvent, useEffect, useState } from "react";
 
 import { mensajeDeError } from "./mensajes";
 import type { ConfiguracionTotp, ServicioAuth } from "./servicio";
+import type { ClienteApi } from "../api/cliente";
+import { TusDatos } from "../portabilidad/TusDatos";
 import { SelectorTema } from "../tema/SelectorTema";
 
 type Estado =
@@ -17,9 +19,11 @@ type Estado =
 interface Props {
   servicio: ServicioAuth;
   email: string;
+  /** Con él, la sección "Tus datos" (exportar e importar, mejora 05). */
+  cliente?: ClienteApi;
 }
 
-export function PantallaCuenta({ servicio, email }: Props) {
+export function PantallaCuenta({ servicio, email, cliente }: Props) {
   const [estado, setEstado] = useState<Estado>({ fase: "cargando" });
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +128,7 @@ export function PantallaCuenta({ servicio, email }: Props) {
           {error}
         </p>
       )}
+      {cliente !== undefined && <TusDatos cliente={cliente} />}
     </section>
   );
 }
