@@ -15,6 +15,7 @@ import boto3
 from compartido.eventos import Traductor
 from contextos.importacion.publicacion import traductor as traductor_importacion
 from contextos.informes.publicacion import traductor as traductor_informes
+from contextos.portabilidad.publicacion import traductor as traductor_portabilidad
 from contextos.recurrentes.publicacion import traductor as traductor_recurrentes
 from contextos.transacciones.publicacion import traductor as traductor_transacciones
 from plataforma.publicador.aplicacion.publicar_cambios import PublicarCambios
@@ -30,6 +31,10 @@ TRADUCTORES: Mapping[str, Traductor] = {
     "ResumenMensual": traductor_informes.traducir,
     "SolicitudTransaccion": traductor_importacion.traducir,  # ADR 0020
     "Recurrente": traductor_recurrentes.traducir,  # ADR 0023: la marca del mes
+    # ADR 0036: el filtro solo deja pasar el INSERT de las dos primeras y el MODIFY a CONFIRMADA.
+    "Exportacion": traductor_portabilidad.traducir,
+    "ImportacionCompleta": traductor_portabilidad.traducir,
+    "SolicitudTransaccionPortabilidad": traductor_portabilidad.traducir,
 }
 
 

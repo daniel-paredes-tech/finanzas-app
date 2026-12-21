@@ -1,4 +1,4 @@
-"""El CORS de la API y de los dos buckets admite la web de producción y la de staging (ADR 0033).
+"""El CORS de la API y de los tres buckets admite la web de producción y la de staging (ADR 0033).
 
 Los JSON de infra/ son el estado deseado y `scripts/cors-desarrollo.sh` los lee. El script se
 ejecuta con un `aws` falso delante en el PATH que registra sus argumentos y copia los archivos
@@ -26,6 +26,7 @@ ORIGEN_STAGING = re.compile(r"^https://([a-z0-9]+|<DOMINIO_STAGING>)\.cloudfront
 BUCKETS = {
     "finanzas-importaciones-48109cfd": "importaciones",
     "finanzas-tickets-340cec2e": "tickets",
+    "finanzas-portabilidad-5b8e2c71": "portabilidad",
 }
 
 
@@ -349,7 +350,7 @@ def con_consistencia_eventual(entorno: dict[str, str], registro: Path, obsoletas
 
 
 def con_jq_que_falla(entorno: dict[str, str], codigo: int, en_la_comparacion: int) -> None:
-    """La comparación número N (1 = API, 2 y 3 = buckets) sale de jq con ese código."""
+    """La comparación número N (1 = API, 2 a 4 = buckets) sale de jq con ese código."""
     jq_real = shutil.which("jq")
     if jq_real is None:
         pytest.skip("hace falta jq para ejecutar el script")
@@ -516,7 +517,7 @@ def escrituras(registro: Path) -> list[list[str]]:
 
 
 def lecturas_antes_de_escribir(registro: Path) -> bool:
-    """Lee la API y los dos buckets antes de la primera escritura."""
+    """Lee la API y los tres buckets antes de la primera escritura."""
     vistas: set[str] = set()
     for argumentos in llamadas(registro):
         if any(escritura in argumentos for escritura in ESCRITURAS):
@@ -539,7 +540,7 @@ def test_desactivar_envia_los_origenes_del_repositorio_con_staging(tmp_path: Pat
 
     assert resultado.returncode == 0, resultado.stderr
     enviados = origenes_enviados(registro)
-    assert sorted(enviados) == sorted(DESTINOS), f"debe cambiar la API y 2 buckets: {enviados}"
+    assert sorted(enviados) == sorted(DESTINOS), f"debe cambiar la API y 3 buckets: {enviados}"
     esperado = [PRODUCCION, STAGING_DE_PRUEBA]
     for destino in DESTINOS:
         assert enviados[destino] == esperado, (
@@ -564,7 +565,7 @@ def test_activar_anade_localhost_sin_perder_ninguno(tmp_path: Path) -> None:
 
     assert resultado.returncode == 0, resultado.stderr
     enviados = origenes_enviados(registro)
-    assert sorted(enviados) == sorted(DESTINOS), f"debe cambiar la API y 2 buckets: {enviados}"
+    assert sorted(enviados) == sorted(DESTINOS), f"debe cambiar la API y 3 buckets: {enviados}"
     esperado = sorted([PRODUCCION, STAGING_DE_PRUEBA, LOCAL])
     for destino in DESTINOS:
         assert sorted(enviados[destino]) == esperado, (
@@ -708,9 +709,9 @@ def test_con_lo_real_igual_a_infra_lee_todo_antes_de_escribir_y_escribe(
     resultado = ejecutar(repo, entorno, accion)
 
     assert resultado.returncode == 0, resultado.stderr
-    assert sorted(configuracion_enviada(registro)) == sorted(DESTINOS), "debe escribir los tres"
+    assert sorted(configuracion_enviada(registro)) == sorted(DESTINOS), "debe escribir los cuatro"
     assert lecturas_antes_de_escribir(registro), (
-        "debe leer la API y los dos buckets ANTES de la primera escritura (todo o nada)"
+        "debe leer la API y los tres buckets ANTES de la primera escritura (todo o nada)"
     )
 
 
@@ -733,7 +734,7 @@ def test_si_lo_real_solo_difiere_en_los_origenes_escribe(
     resultado = ejecutar(repo, entorno, accion)
 
     assert resultado.returncode == 0, resultado.stderr
-    assert sorted(configuracion_enviada(registro)) == sorted(DESTINOS), "debe escribir los tres"
+    assert sorted(configuracion_enviada(registro)) == sorted(DESTINOS), "debe escribir los cuatro"
     assert lecturas_antes_de_escribir(registro)
 
 
@@ -817,7 +818,7 @@ def test_la_relectura_reintenta_hasta_ver_los_origenes_nuevos(tmp_path: Path, ac
     )
     assert len(esperas(registro)) >= 2 * len(BUCKETS), "debe esperar (sleep) entre intentos"
     assert resultado.stderr.strip() == "", "si al final coinciden no hay nada que avisar"
-    assert len(escrituras(registro)) == 3, "reintentar es solo leer: una escritura por pieza"
+    assert len(escrituras(registro)) == 4, "reintentar es solo leer: una escritura por pieza"
 
 
 @pytest.mark.parametrize("accion", ACCIONES)
@@ -849,7 +850,7 @@ def test_si_la_relectura_nunca_coincide_avisa_sin_fallar_y_con_intentos_acotados
 
     # La relectura es informativa: la escritura ya se hizo bien, el script no falla por ella.
     assert resultado.returncode == 0, resultado.stderr
-    assert len(escrituras(registro)) == 3, "las tres escrituras se han hecho"
+    assert len(escrituras(registro)) == 4, "las cuatro escrituras se han hecho"
     for bucket in BUCKETS:
         intentos = relecturas_tras_escribir(registro, bucket)
         assert 3 <= intentos <= 10, f"{bucket}: unos pocos intentos (3 a 10), no {intentos}"
@@ -861,7 +862,7 @@ def test_si_la_relectura_nunca_coincide_avisa_sin_fallar_y_con_intentos_acotados
 # Un error de jq no es "difiere de infra/"
 # ---------------------------------------------------------------------------
 NO_SE_PUDO_COMPARAR = re.compile(r"no (he podido|se pudo|pude) comparar", re.IGNORECASE)
-COMPARACIONES = {1: "la API", 2: "importaciones", 3: "tickets"}
+COMPARACIONES = {1: "la API", 2: "importaciones", 3: "tickets", 4: "portabilidad"}
 
 
 @pytest.mark.parametrize("accion", ACCIONES)
@@ -903,7 +904,9 @@ def test_jq_con_codigo_1_si_es_una_diferencia_y_lo_dice(
 
 
 @pytest.mark.parametrize("accion", ACCIONES)
-@pytest.mark.parametrize("pieza", ["apigateway", "s3/importaciones", "s3/tickets"])
+@pytest.mark.parametrize(
+    "pieza", ["apigateway", "s3/importaciones", "s3/tickets", "s3/portabilidad"]
+)
 def test_un_json_de_infra_roto_es_un_error_de_comparacion_no_una_diferencia(
     tmp_path: Path, accion: str, pieza: str
 ) -> None:

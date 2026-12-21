@@ -5,7 +5,9 @@ Cada mensaje de la cola es el evento de EventBridge entero. Lo que no cumple el 
 persona). Las reglas de la transacción (categoría del tipo, importe...) las valida el dominio.
 
 El `origen` debe cuadrar con el `source`: importacion solo pide `IMPORTACION` y recurrentes
-solo `RECURRENTE`. Así un contexto no puede hacerse pasar por otro.
+solo `RECURRENTE`. Así un contexto no puede hacerse pasar por otro. Portabilidad (ADR 0036)
+pide cualquier origen, con el id y el `origenId` originales; `MANUAL` es el único sin
+`origenId`. La regla de id de cada origen la aplica el caso de uso.
 """
 
 from __future__ import annotations
@@ -20,9 +22,11 @@ from contextos.transacciones.dominio.errores import TransaccionInvalida
 from contextos.transacciones.dominio.origen import Origen
 
 VERSIONES_ACEPTADAS = frozenset({1})
-ORIGEN_DE_CADA_FUENTE = {
-    "finanzas.importacion": Origen.IMPORTACION,
-    "finanzas.recurrentes": Origen.RECURRENTE,
+FUENTE_PORTABILIDAD = "finanzas.portabilidad"
+ORIGENES_DE_CADA_FUENTE: dict[str, frozenset[Origen]] = {
+    "finanzas.importacion": frozenset({Origen.IMPORTACION}),
+    "finanzas.recurrentes": frozenset({Origen.RECURRENTE}),
+    FUENTE_PORTABILIDAD: frozenset(Origen),
 }
 _CAMPOS = frozenset(
     {
@@ -52,13 +56,15 @@ class SolicitudLeida:
     id: str
     datos: DatosTransaccion
     origen: Origen
-    origen_id: str
+    origen_id: str | None
     correlation_id: str | None
+    desde_portabilidad: bool = False
 
 
 def leer_solicitud(evento: Mapping[str, Any]) -> SolicitudLeida:
-    origen_esperado = ORIGEN_DE_CADA_FUENTE.get(str(evento.get("source")))
-    if origen_esperado is None:
+    fuente = str(evento.get("source"))
+    origenes_admitidos = ORIGENES_DE_CADA_FUENTE.get(fuente)
+    if origenes_admitidos is None:
         raise SolicitudNoValida("source inesperado.")
     if evento.get("detail-type") != "TransaccionSolicitada":
         raise SolicitudNoValida("detail-type inesperado.")
@@ -76,12 +82,13 @@ def leer_solicitud(evento: Mapping[str, Any]) -> SolicitudLeida:
         raise SolicitudNoValida("Sin solicitud.")
     if not set(solicitud) <= _CAMPOS or solicitud.get("moneda") != "EUR":
         raise SolicitudNoValida("Campos de la solicitud no válidos.")
-    if solicitud.get("origen") != origen_esperado.value:
+    origen = _origen(solicitud.get("origen"))
+    if origen is None or origen not in origenes_admitidos:
         raise SolicitudNoValida("El origen no cuadra con el source.")
-    origen_id = solicitud.get("origenId")
     id_ = solicitud.get("id")
-    if not isinstance(origen_id, str) or not isinstance(id_, str):
-        raise SolicitudNoValida("Faltan id u origenId.")
+    if not isinstance(id_, str):
+        raise SolicitudNoValida("Falta id.")
+    origen_id = _origen_id(solicitud, origen)
     try:
         datos = DatosTransaccion.desde_valores(
             fecha=solicitud.get("fecha"),
@@ -102,7 +109,29 @@ def leer_solicitud(evento: Mapping[str, Any]) -> SolicitudLeida:
         usuario_id=usuario,
         id=id_,
         datos=datos,
-        origen=origen_esperado,
+        origen=origen,
         origen_id=origen_id,
         correlation_id=correlacion if isinstance(correlacion, str) else None,
+        desde_portabilidad=fuente == FUENTE_PORTABILIDAD,
     )
+
+
+def _origen_id(solicitud: Mapping[str, Any], origen: Origen) -> str | None:
+    """`MANUAL` nunca lleva `origenId`; los demás orígenes siempre."""
+    origen_id = solicitud.get("origenId")
+    if origen is Origen.MANUAL:
+        if origen_id is not None:
+            raise SolicitudNoValida("Una transacción manual no lleva origenId.")
+        return None
+    if not isinstance(origen_id, str):
+        raise SolicitudNoValida("Falta origenId.")
+    return origen_id
+
+
+def _origen(valor: object) -> Origen | None:
+    if not isinstance(valor, str):
+        return None
+    try:
+        return Origen(valor)
+    except ValueError:
+        return None

@@ -21,6 +21,8 @@ EVENTOS_DE_TRANSACCION = (
     "TransaccionModificada.v1",
     "TransaccionEliminada.v1",
 )
+# Mejora 05 (ADR 0036): sus contratos se prueban en test_portabilidad_eventos.py.
+EVENTOS_DE_PORTABILIDAD = ("ExportacionSolicitada.v1", "ImportacionConfirmada.v1")
 RESUMEN = "ResumenMensualRecalculado.v1"
 SOLICITADA = "TransaccionSolicitada.v1"
 COMUN = "comun.v1"
@@ -101,7 +103,13 @@ def registrada(transaccion: dict[str, Any], **cambios: Any) -> dict[str, Any]:
 
 
 def test_estan_todos_los_esquemas(esquemas_de_eventos: dict[str, dict[str, Any]]) -> None:
-    assert set(esquemas_de_eventos) == {COMUN, RESUMEN, SOLICITADA, *EVENTOS_DE_TRANSACCION}
+    assert set(esquemas_de_eventos) == {
+        COMUN,
+        RESUMEN,
+        SOLICITADA,
+        *EVENTOS_DE_TRANSACCION,
+        *EVENTOS_DE_PORTABILIDAD,
+    }
 
 
 def test_cada_archivo_es_un_esquema_2020_12_valido(

@@ -30,7 +30,14 @@
         "arn:aws:iam::211107604348:role/finanzas-copia-resumen-ia",
         "arn:aws:iam::211107604348:role/finanzas-generador-resumen-ia",
         "arn:aws:iam::211107604348:role/finanzas-pre-registro",
-        "arn:aws:iam::211107604348:role/finanzas-tras-confirmar"
+        "arn:aws:iam::211107604348:role/finanzas-tras-confirmar",
+        "arn:aws:iam::211107604348:role/finanzas-portabilidad-api",
+        "arn:aws:iam::211107604348:role/finanzas-portabilidad-archivos",
+        "arn:aws:iam::211107604348:role/finanzas-portabilidad-eventos",
+        "arn:aws:iam::211107604348:role/finanzas-transacciones-portabilidad",
+        "arn:aws:iam::211107604348:role/finanzas-plantillas-portabilidad",
+        "arn:aws:iam::211107604348:role/finanzas-presupuestos-portabilidad",
+        "arn:aws:iam::211107604348:role/finanzas-recurrentes-portabilidad"
       ],
       "Condition": {
         "ArnEquals": {

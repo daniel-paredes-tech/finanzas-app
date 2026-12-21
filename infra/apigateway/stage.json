@@ -37,6 +37,14 @@
       "ThrottlingBurstLimit": 10,
       "ThrottlingRateLimit": 5.0
     },
+    "GET /v1/portabilidad/exportaciones/{id}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
+    "GET /v1/portabilidad/importaciones/{id}": {
+      "ThrottlingBurstLimit": 10,
+      "ThrottlingRateLimit": 5.0
+    },
     "GET /v1/presupuestos": {
       "ThrottlingBurstLimit": 10,
       "ThrottlingRateLimit": 5.0

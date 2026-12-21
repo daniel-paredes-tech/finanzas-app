@@ -7,6 +7,7 @@ inyectan en los casos de uso. La configuración llega por variables de entorno (
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -22,11 +23,14 @@ from contextos.transacciones.aplicacion.crear_transaccion_solicitada import (
 )
 from contextos.transacciones.aplicacion.editar_transaccion import EditarTransaccion
 from contextos.transacciones.aplicacion.eliminar_transaccion import EliminarTransaccion
+from contextos.transacciones.aplicacion.exportar_transacciones import ExportarTransacciones
 from contextos.transacciones.aplicacion.listar_transacciones_del_mes import (
     ListarTransaccionesDelMes,
 )
 from contextos.transacciones.aplicacion.obtener_transaccion import ObtenerTransaccion
 from contextos.transacciones.aplicacion.registrar_transaccion import RegistrarTransaccion
+from contextos.transacciones.infraestructura.almacen_partes_s3 import AlmacenDePartesS3
+from contextos.transacciones.infraestructura.lector_dynamodb import LectorDeTransaccionesDynamoDB
 from contextos.transacciones.infraestructura.reloj_sistema import ahora_utc
 from contextos.transacciones.infraestructura.repositorio_dynamodb import (
     RepositorioDeTransaccionesDynamoDB,
@@ -109,6 +113,16 @@ def crear_solicitadas_desde_entorno(
         boto3.client("dynamodb"), _variable("TABLA_DATOS"), correlacion=correlacion
     )
     return CrearTransaccionSolicitada(repositorio, ahora_utc)
+
+
+def exportar_desde_entorno() -> ExportarTransacciones:
+    """El caso de uso de `finanzas-transacciones-portabilidad` (mejora 05, ADR 0036):
+    `TABLA_DATOS` y `BUCKET_PORTABILIDAD`."""
+    return ExportarTransacciones(
+        LectorDeTransaccionesDynamoDB(boto3.client("dynamodb"), _variable("TABLA_DATOS")),
+        AlmacenDePartesS3(boto3.client("s3"), _variable("BUCKET_PORTABILIDAD")),
+        time.sleep,
+    )
 
 
 def _variable(nombre: str) -> str:

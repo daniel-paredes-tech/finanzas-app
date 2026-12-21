@@ -1,6 +1,8 @@
 {
   "Filters": [
     { "Pattern": "{\"dynamodb\":{\"NewImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\",\"SolicitudTransaccion\",\"Recurrente\"]}}}}" },
-    { "Pattern": "{\"dynamodb\":{\"OldImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\",\"SolicitudTransaccion\",\"Recurrente\"]}}}}" }
+    { "Pattern": "{\"dynamodb\":{\"OldImage\":{\"tipoEntidad\":{\"S\":[\"Transaccion\",\"ResumenMensual\",\"SolicitudTransaccion\",\"Recurrente\"]}}}}" },
+    { "Pattern": "{\"eventName\":[\"INSERT\"],\"dynamodb\":{\"NewImage\":{\"tipoEntidad\":{\"S\":[\"Exportacion\",\"SolicitudTransaccionPortabilidad\"]}}}}" },
+    { "Pattern": "{\"eventName\":[\"MODIFY\"],\"dynamodb\":{\"NewImage\":{\"tipoEntidad\":{\"S\":[\"ImportacionCompleta\"]},\"estado\":{\"S\":[\"CONFIRMADA\"]}}}}" }
   ]
 }

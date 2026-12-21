@@ -2,7 +2,8 @@
 
 La configuración llega por variables de entorno (CLAUDE.md 3.3), que fija
 `scripts/borrar-usuario.sh`: `TABLA_DATOS`, `BUCKET_TICKETS`, `BUCKET_IMPORTACIONES`,
-`ARN_TEMA_AVISOS` y `USER_POOL_ID`. La región, `AWS_REGION`.
+`BUCKET_PORTABILIDAD` (enmienda del ADR 0027, mejora 05), `ARN_TEMA_AVISOS` y `USER_POOL_ID`.
+La región, `AWS_REGION`.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ def desde_entorno() -> tuple[HacerInventario, BorrarUsuario]:
     archivos = [
         ArchivosS3(s3, _variable("BUCKET_TICKETS"), "tickets"),
         ArchivosS3(s3, _variable("BUCKET_IMPORTACIONES"), "importaciones"),
+        ArchivosS3(s3, _variable("BUCKET_PORTABILIDAD"), "portabilidad"),
     ]
     suscripciones = SuscripcionesSNS(
         boto3.client("sns", region_name=region), _variable("ARN_TEMA_AVISOS")

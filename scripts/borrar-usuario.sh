@@ -6,7 +6,8 @@
 #
 # Qué borra, en este orden: desactiva su cuenta de Cognito y cierra sus sesiones; da de baja su
 # suscripción de email a finanzas-avisos (la de filtro exacto con su sub); borra sus fotos de
-# tickets y sus CSV (<sub>/ en los dos buckets); borra sus ítems USER#<sub> por rondas, hasta ver
+# tickets, sus CSV y sus archivos de portabilidad (<sub>/ en los tres buckets, mejora 05); borra
+# sus ítems USER#<sub> por rondas, hasta ver
 # la tabla vacía dos veces (los proyectores escriben después de cada borrado); espera 5 minutos y
 # vuelve a mirar ítems y archivos (los reintentos llegan tarde), y si aparece algo lo borra; y
 # por último borra la cuenta. Avisa de lo que no puede borrar por persona: colas del proyecto
@@ -37,6 +38,7 @@ unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN \
 export TABLA_DATOS="${TABLA_DATOS:-finanzas-datos}"
 export BUCKET_TICKETS="${BUCKET_TICKETS:-finanzas-tickets-340cec2e}"
 export BUCKET_IMPORTACIONES="${BUCKET_IMPORTACIONES:-finanzas-importaciones-48109cfd}"
+export BUCKET_PORTABILIDAD="${BUCKET_PORTABILIDAD:-finanzas-portabilidad-5b8e2c71}"
 export ARN_TEMA_AVISOS="${ARN_TEMA_AVISOS:-arn:aws:sns:eu-south-2:211107604348:finanzas-avisos}"
 export USER_POOL_ID="${USER_POOL_ID:-eu-south-2_EVKzVxutg}"
 

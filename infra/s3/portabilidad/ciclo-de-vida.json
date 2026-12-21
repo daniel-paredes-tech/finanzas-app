@@ -1,0 +1,15 @@
+{
+  "Rules": [
+    {
+      "ID": "borrar-portabilidad-a-1-dia",
+      "Status": "Enabled",
+      "Filter": {},
+      "Expiration": {
+        "Days": 1
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    }
+  ]
+}

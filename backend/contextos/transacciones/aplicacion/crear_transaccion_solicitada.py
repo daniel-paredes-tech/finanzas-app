@@ -3,8 +3,11 @@
 
 - Solo para los orígenes que inicia el sistema (`IMPORTACION`, `RECURRENTE`) y con el ID
   determinista de **ese** origen (`IMP-` o `REC-`): es el que se puede volver a pedir.
+- Portabilidad (ADR 0036, enmienda del ADR 0005) pide cualquier origen, con el id y el
+  `origenId` originales y la regla de id de **su** origen (`MANUAL` sin `origenId`).
 - Naturalmente idempotente: una solicitud repetida da `YA_PEDIDA` y no toca nada, aunque la
-  persona haya movido de fecha o borrado la transacción (la guarda `TXID#`).
+  persona haya movido de fecha o borrado la transacción (la guarda `TXID#`, también en las
+  manuales que pide portabilidad).
 """
 
 from __future__ import annotations
@@ -37,9 +40,10 @@ class CrearTransaccionSolicitada:
         id_: str,
         datos: DatosTransaccion,
         origen: Origen,
-        origen_id: str,
+        origen_id: str | None,
+        desde_portabilidad: bool = False,
     ) -> ResultadoDeSolicitud:
-        if origen not in ORIGENES_SOLICITABLES:
+        if not desde_portabilidad and origen not in ORIGENES_SOLICITABLES:
             raise OrigenNoSolicitable("Ese origen no se puede pedir por evento.")
         if not id_cuadra_con_origen(id_, origen):
             raise OrigenNoSolicitable("Una transacción pedida necesita el ID de su origen.")
