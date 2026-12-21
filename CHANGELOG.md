@@ -4,6 +4,31 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
+## [2.2.0] (sin publicar)
+Mejora 05 (ADR 0036): cada persona puede descargar todos sus datos y volver a cargarlos en otra instalación de la app. Motivo: la app se moverá a otra cuenta de AWS hacia 03/2027. La API sigue en `/v1`; solo se añaden rutas. Pendiente de etiqueta `v2.2.0` (la crea el usuario).
+
+### Añadido
+- **Mi cuenta > Tus datos:** exportar tus datos en un ZIP (`mis-datos-finanzas.zip`, con `datos.json` y `transacciones.csv`) e importar un archivo así en otra instalación sin duplicar nada. Incluye movimientos, plantillas, presupuestos y recurrentes.
+- Al importar, la web muestra qué elementos no se cargaron y por qué (datos no válidos, repetido, mes posterior, límite alcanzado, parte no encontrada).
+- Aviso al exportar si hay más de 5.000 movimientos y alerta si un tipo de datos no se pudo leer.
+- Cupo de 3 exportaciones y 3 importaciones al día por persona.
+- Contexto `portabilidad` con 7 Lambdas nuevas (29 en total), un bucket propio y 5 rutas nuevas en la API.
+
+### Cambiado
+- La importación carga lo válido y descarta por elemento. Solo rechaza el archivo entero si está roto o tiene más de 5.000 movimientos. La exportación siempre sale completa.
+- `IMPORTCOMPLETA#` pasa a `schemaVersion` 2 (`resumen.descartes`), con upcaster de la v1 a la v2.
+- Borrar a una persona también vacía su carpeta del bucket de portabilidad (enmienda del ADR 0027).
+- Las 22 Lambdas anteriores se redesplegaron con el código nuevo (`compartido/partes_portables.py`).
+
+### Seguridad
+- Descarga y subida con URL prefirmadas de corta duración; el bucket es privado y los archivos caducan al día.
+- Permisos de cada rol limitados a las acciones y recursos concretos; corregidos los `GetItem` que faltaban y un `DeleteObject`.
+- En los logs, ante un 403 al leer una parte solo se escribe el código de S3, sin datos de la persona.
+
+### Documentación
+- ADR 0036 y enmiendas a los ADR 0005 (`portabilidad` también pide transacciones) y 0027 (borrado con 3 buckets).
+- `docs/uso.md` con la sección "Exportar e importar tus datos" y `docs/modelo-datos.md` con `IMPORTCOMPLETA#` v2.
+
 ## [2.1.0] (20/12/2026)
 Actualización v2.1 (mejora 04, ADR 0035): auditoría con pruebas de las buenas prácticas, 20 comprobaciones automáticas de arquitectura y las correcciones que salieron. La API sigue en `/v1` y no cambia de forma incompatible. Etiqueta `v2.1.0` sobre el commit `7bffea7` (PR #23). Las 22 Lambdas llevan este código desde el 20/12/2026 (se despliegan a mano); la web es idéntica a la `v2.0.0`.
 
