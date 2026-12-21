@@ -7,6 +7,7 @@ configuración llega por variables de entorno (CLAUDE.md 3.3).
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -18,8 +19,11 @@ from contextos.presupuestos.aplicacion.avisar_presupuestos_superados import (
 from contextos.presupuestos.aplicacion.cambiar_limite import CambiarLimite
 from contextos.presupuestos.aplicacion.crear_presupuesto import CrearPresupuesto
 from contextos.presupuestos.aplicacion.eliminar_presupuesto import EliminarPresupuesto
+from contextos.presupuestos.aplicacion.exportar_presupuestos import ExportarPresupuestos
+from contextos.presupuestos.aplicacion.importar_presupuestos import ImportarPresupuestos
 from contextos.presupuestos.aplicacion.listar_presupuestos import ListarPresupuestos
 from contextos.presupuestos.aplicacion.obtener_presupuesto import ObtenerPresupuesto
+from contextos.presupuestos.infraestructura.almacen_partes_s3 import AlmacenDePartesS3
 from contextos.presupuestos.infraestructura.marcas_dynamodb import MarcasDeAvisoDynamoDB
 from contextos.presupuestos.infraestructura.notificador_sns import NotificadorSNS
 from contextos.presupuestos.infraestructura.reloj_sistema import (
@@ -88,6 +92,31 @@ def avisar(
         MarcasDeAvisoDynamoDB(cliente_dynamodb, tabla_datos, ahora_utc),
         NotificadorSNS(cliente_sns, arn_tema),
         mes_actual_peninsular,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class CasosDePortabilidad:
+    """Los casos de uso de `finanzas-presupuestos-portabilidad` (mejora 05, ADR 0036)."""
+
+    exportar: ExportarPresupuestos
+    importar: ImportarPresupuestos
+
+
+def portabilidad_desde_entorno(
+    avisar_acceso_denegado: Callable[[str], None],
+) -> CasosDePortabilidad:
+    """`TABLA_DATOS` y `BUCKET_PORTABILIDAD`. El aviso del 403 lo da el handler con su logger."""
+    cliente = boto3.client("dynamodb")
+    tabla = _variable("TABLA_DATOS")
+    repositorio = RepositorioDePresupuestosDynamoDB(cliente, tabla)
+    marcas = MarcasDeAvisoDynamoDB(cliente, tabla, ahora_utc)
+    almacen = AlmacenDePartesS3(
+        boto3.client("s3"), _variable("BUCKET_PORTABILIDAD"), avisar_acceso_denegado
+    )
+    return CasosDePortabilidad(
+        exportar=ExportarPresupuestos(repositorio, marcas, almacen, ahora_utc),
+        importar=ImportarPresupuestos(repositorio, marcas, almacen, ahora_utc),
     )
 
 

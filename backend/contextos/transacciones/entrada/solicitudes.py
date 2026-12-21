@@ -87,6 +87,7 @@ def _procesar(registro: dict[str, Any], id_mensaje: str) -> bool:
             solicitud.datos,
             solicitud.origen,
             solicitud.origen_id,
+            desde_portabilidad=solicitud.desde_portabilidad,
         )
     except OrigenNoSolicitable as error:
         logger.warning("Solicitud no válida", motivo=str(error), idMensaje=id_mensaje)

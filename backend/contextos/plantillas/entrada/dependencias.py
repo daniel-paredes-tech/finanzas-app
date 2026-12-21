@@ -7,6 +7,7 @@ inyectan en los casos de uso. La configuración llega por variables de entorno (
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -20,9 +21,12 @@ from contextos.plantillas.aplicacion.actualizar_usos_de_plantilla import Actuali
 from contextos.plantillas.aplicacion.crear_plantilla import CrearPlantilla
 from contextos.plantillas.aplicacion.editar_plantilla import EditarPlantilla
 from contextos.plantillas.aplicacion.eliminar_plantilla import EliminarPlantilla
+from contextos.plantillas.aplicacion.exportar_plantillas import ExportarPlantillas
+from contextos.plantillas.aplicacion.importar_plantillas import ImportarPlantillas
 from contextos.plantillas.aplicacion.listar_plantillas import ListarPlantillas
 from contextos.plantillas.aplicacion.listar_plantillas_con_usos import ListarPlantillasConUsos
 from contextos.plantillas.aplicacion.obtener_plantilla import ObtenerPlantilla
+from contextos.plantillas.infraestructura.almacen_partes_s3 import AlmacenDePartesS3
 from contextos.plantillas.infraestructura.reloj_sistema import ahora_utc
 from contextos.plantillas.infraestructura.repositorio_dynamodb import (
     RepositorioDePlantillasDynamoDB,
@@ -98,6 +102,30 @@ def actualizar_usos_desde_entorno() -> ActualizarUsosDePlantilla:
 
 def actualizar_usos(cliente: DynamoDBClient, tabla_datos: str) -> ActualizarUsosDePlantilla:
     return ActualizarUsosDePlantilla(RepositorioDeUsosDynamoDB(cliente, tabla_datos), ahora_utc)
+
+
+@dataclass(frozen=True, slots=True)
+class CasosDePortabilidad:
+    """Los casos de uso de `finanzas-plantillas-portabilidad` (mejora 05, ADR 0036)."""
+
+    exportar: ExportarPlantillas
+    importar: ImportarPlantillas
+
+
+def portabilidad_desde_entorno(
+    avisar_acceso_denegado: Callable[[str], None],
+) -> CasosDePortabilidad:
+    """`TABLA_DATOS` y `BUCKET_PORTABILIDAD`. El aviso del 403 lo da el handler con su logger."""
+    repositorio = RepositorioDePlantillasDynamoDB(
+        boto3.client("dynamodb"), _variable("TABLA_DATOS")
+    )
+    almacen = AlmacenDePartesS3(
+        boto3.client("s3"), _variable("BUCKET_PORTABILIDAD"), avisar_acceso_denegado
+    )
+    return CasosDePortabilidad(
+        exportar=ExportarPlantillas(repositorio, almacen),
+        importar=ImportarPlantillas(repositorio, almacen, ahora_utc),
+    )
 
 
 def _variable(nombre: str) -> str:

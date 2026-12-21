@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:finanzas:eventos:TransaccionSolicitada:v1",
   "title": "TransaccionSolicitada v1",
-  "description": "Un contexto pide a transacciones que cree una transacción (ADR 0005): importacion por cada fila nueva de un CSV (ADR 0020) y, desde la etapa 7, recurrentes. Lo publica finanzas-publicador-eventos con el traductor del contexto que pide (INSERT de su ítem de outbox). Lleva el ID determinista: el consumidor la crea una sola vez en toda su vida (guarda TXID#<id> con attribute_not_exists), aunque luego se mueva de fecha o se borre. A diferencia de los eventos de transacción, SÍ lleva `nota` (ADR 0020, E5): su único consumidor la guarda.",
+  "description": "Un contexto pide a transacciones que cree una transacción (ADR 0005): importacion por cada fila nueva de un CSV (ADR 0020), desde la etapa 7 recurrentes y, desde la mejora 05, portabilidad (cada transacción de un archivo importado, con su `id`, `origen` y `origenId` originales; ADR 0036 y enmienda del ADR 0005). Ampliación compatible de la v1, como la de recurrentes: todo evento que era válido lo sigue siendo; el consumidor se despliega antes que el nuevo productor. Lo publica finanzas-publicador-eventos con el traductor del contexto que pide (INSERT de su ítem de outbox). Lleva el ID determinista: el consumidor la crea una sola vez en toda su vida (guarda TXID#<id> con attribute_not_exists), aunque luego se mueva de fecha o se borre. A diferencia de los eventos de transacción, SÍ lleva `nota` (ADR 0020, E5): su único consumidor la guarda.",
   "type": "object",
   "required": ["source", "detail-type", "detail"],
   "properties": {
-    "source": { "enum": ["finanzas.importacion", "finanzas.recurrentes"] },
+    "source": { "enum": ["finanzas.importacion", "finanzas.recurrentes", "finanzas.portabilidad"] },
     "detail-type": { "const": "TransaccionSolicitada" },
     "detail": {
       "type": "object",
@@ -32,8 +32,8 @@
   "$defs": {
     "Solicitud": {
       "type": "object",
-      "description": "La transacción que se pide, sin `version` (aún no existe). Un gasto lleva `naturalezaGasto` y una categoría de gasto; un ingreso, una categoría de ingreso y ninguna `naturalezaGasto`.",
-      "required": ["id", "fecha", "tipo", "importeCentimos", "moneda", "categoria", "metodoPago", "etiquetas", "origen", "origenId"],
+      "description": "La transacción que se pide, sin `version` (aún no existe). Un gasto lleva `naturalezaGasto` y una categoría de gasto; un ingreso, una categoría de ingreso y ninguna `naturalezaGasto`. `origenId` falta solo en `MANUAL` (que solo puede pedir portabilidad): importacion y recurrentes lo siguen llevando siempre.",
+      "required": ["id", "fecha", "tipo", "importeCentimos", "moneda", "categoria", "metodoPago", "etiquetas", "origen"],
       "properties": {
         "id": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/IdTransaccion" },
         "fecha": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Fecha" },
@@ -49,7 +49,10 @@
           "uniqueItems": true,
           "items": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Etiqueta" }
         },
-        "origen": { "enum": ["IMPORTACION", "RECURRENTE"] },
+        "origen": {
+          "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Origen",
+          "description": "importacion solo pide `IMPORTACION` y recurrentes solo `RECURRENTE` (lo fija el `allOf` de la raíz); portabilidad pide el origen original de cada transacción. En todos, el `id` sigue la regla de su origen: `IMP-` con `IMPORTACION`, `REC-` con `RECURRENTE` y ningún prefijo del sistema en los demás."
+        },
         "origenId": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/IdOrigen" },
         "nota": {
           "type": "string",
@@ -66,6 +69,11 @@
         {
           "if": { "properties": { "tipo": { "const": "INGRESO" } } },
           "then": { "not": { "required": ["naturalezaGasto"] }, "properties": { "categoria": { "$ref": "urn:finanzas:eventos:comun:v1#/$defs/CategoriaIngreso" } } }
+        },
+        {
+          "if": { "properties": { "origen": { "const": "MANUAL" } } },
+          "then": { "not": { "required": ["origenId"] } },
+          "else": { "required": ["origenId"] }
         }
       ],
       "unevaluatedProperties": false

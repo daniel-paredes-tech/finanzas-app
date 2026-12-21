@@ -87,6 +87,19 @@ resto. Detalle en el ADR 0027.
   reescribir informes de alguien que se está borrando. Si coinciden, repite la simulación del
   borrado al terminar.
 
+## Exportar e importar tus datos (ADR 0036)
+
+**Aviso a las personas usuarias:** antes de 03/2027 cada persona debe descargar su archivo, porque la app se moverá a otra cuenta de AWS y los datos no se trasladan solos.
+
+- **Exportar:** "Mi cuenta" > "Tus datos" > exportar. Cuando esté listo, descarga `mis-datos-finanzas.zip` (con `datos.json` y `transacciones.csv`). El enlace dura 15 minutos (puedes pedir otro) y el archivo se borra a las 24 horas. Cupo: 3 exportaciones al día. La exportación siempre sale completa.
+- **Importar:** en el mismo sitio, elige el archivo y revisa el resumen. Al confirmar se cargan los datos. Si ya hay datos, se fusionan y gana lo que ya existía. Cupo: 3 importaciones al día.
+- **Avisos de elementos no importados:** la importación carga lo válido y avisa del resto con su motivo: no cumplen las reglas de la app, estaban repetidos en el archivo (se queda el primero), tenían meses posteriores a la exportación (marcas de recurrentes o presupuestos, o movimientos de recurrentes de un mes que aún no había llegado), o superan el máximo que admite la app. Si un tipo de datos no se pudo leer, sale una alerta: vuelve a importar el mismo archivo, no se duplica nada. Solo se rechaza el archivo entero si está roto o tiene más de 5.000 movimientos.
+- **Límite:** 5.000 movimientos por archivo. La web avisa al exportar si se supera; un archivo con más se rechaza al importar.
+
+**Operación:**
+- No borres a nadie (`borrar-usuario.sh`) mientras esté importando: el script no espera a que se vacíe la cola de solicitudes.
+- `scripts/apagar-app.sh` no desactiva las notificaciones del bucket de portabilidad: es un paso manual (y volver a activarlas al encender).
+
 ## Qué pasa solo
 
 | Cuándo | Qué |

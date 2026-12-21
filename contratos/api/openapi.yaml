@@ -63,6 +63,19 @@ tags:
     description: |
       Importación de extractos en CSV (contexto `importacion`, ADR 0020). El archivo se sube
       directamente a S3; las transacciones las crea después transacciones, poco a poco.
+  - name: portabilidad
+    description: |
+      Descargar todos los datos de la persona y cargarlos en otra instalación de la app
+      (contexto `portabilidad`, mejora 05, ADR 0036). Las dos operaciones son asíncronas: el
+      cliente pide, recibe **202** y consulta el estado cada pocos segundos. Se exportan
+      transacciones, plantillas, presupuestos y recurrentes (D2); los tickets, el historial de
+      importaciones CSV y los resúmenes no (los resúmenes se recalculan). Importar en una cuenta
+      con datos **fusiona** y **gana lo existente** (D3); repetir la importación no duplica nada.
+      Como mucho **3 exportaciones y 3 importaciones al día** por persona (D6, día UTC).
+      La exportación **siempre sale completa** y la importación es **tolerante por elemento**
+      (D10, 21/12/2026): carga lo válido y cuenta lo que no, con un código fijo
+      (`MotivoDePortabilidad`). Solo rechaza el archivo entero si está roto o si lleva más de
+      5.000 transacciones (D8).
   - name: tickets
     description: |
       Fotos de tickets leídas con IA (contexto `tickets`, ADR 0024 y 0025). La foto se sube
@@ -787,6 +800,225 @@ paths:
         "500":
           $ref: "#/components/responses/ErrorInterno"
 
+  /v1/portabilidad/exportaciones:
+    post:
+      tags: [portabilidad]
+      operationId: pedirExportacion
+      summary: Empieza a preparar el archivo con todos los datos de la persona (ADR 0036).
+      description: |
+        Crea la exportación `id` (UUID v4 del cliente) en `PREPARANDO` y responde **202**. Cada
+        contexto escribe su parte y, cuando están todas, se monta el ZIP (`datos.json`,
+        `transacciones.csv` y `LEEME.txt`). El cliente consulta `Location` cada pocos segundos
+        hasta que `estado` es `LISTA` (con `urlDescarga`) o `FALLIDA`.
+
+        El archivo lleva **todos** los datos (D10): el montaje no aplica límites de cantidad ni
+        las reglas de cada elemento, así que puede llevar más de 5.000 transacciones o algún
+        elemento que otra instalación no cargue. Solo falla (`FALLIDA`) si la parte de un
+        contexto no tiene la estructura del contrato.
+
+        Como mucho **3 exportaciones al día** por persona (día UTC): la que pasaría de ahí da
+        **429** `cupo-agotado` con `Retry-After`. Repetir la petición con la misma
+        `Idempotency-Key` devuelve la misma respuesta sin gastar otra exportación del día.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PeticionDePortabilidad"
+      responses:
+        "202":
+          description: Exportación aceptada (o la respuesta guardada de una repetición).
+          headers:
+            Location:
+              $ref: "#/components/headers/LocationExportacion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Exportacion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/ConflictoPortabilidad"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/portabilidad/exportaciones/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPortabilidad"
+
+    get:
+      tags: [portabilidad]
+      operationId: obtenerExportacion
+      summary: El estado de una exportación y, si está lista, el enlace de descarga.
+      description: |
+        Con `estado = LISTA`, `urlDescarga` es una URL prefirmada de S3 que vale **15 minutos**
+        (`urlCaducaEn`) y descarga el archivo con su nombre (`Content-Disposition: attachment`).
+        Cada consulta firma una URL nueva, así que un enlace caducado se renueva volviendo a
+        consultar mientras el archivo exista (un día; después, `CADUCADA`).
+
+        `FALLIDA` y `CADUCADA` pueden ser **calculados al leer** (no se escriben): una exportación
+        que sigue `PREPARANDO` 15 minutos después de crearse se muestra `FALLIDA`; si la montadora
+        termina después, gana el estado real.
+      responses:
+        "200":
+          description: La exportación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Exportacion"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/portabilidad/importaciones/url-subida:
+    post:
+      tags: [portabilidad]
+      operationId: pedirUrlDeSubidaDePortabilidad
+      summary: Empieza una importación de un archivo de portabilidad y devuelve dónde subirlo.
+      description: |
+        Crea la importación `id` (UUID v4 del cliente) en `ESPERANDO_ARCHIVO` y devuelve una
+        **presigned POST** de S3 (como `/v1/importaciones/url-subida`): el cliente sube el ZIP
+        tal como lo descargó, con **todos** los `campos` tal cual y el archivo en el campo
+        `file`, el último. S3 rechaza un archivo de más de `tamanoMaximoBytes` (5 MB) o que no
+        sea `application/zip`. La URL vale 5 minutos.
+
+        Tras la subida, la validadora comprueba el archivo y deja la importación en `BORRADOR`
+        (con el `resumen`) o en `RECHAZADA` (con `motivoRechazo`). Nada se carga hasta confirmar.
+
+        Tolerante por elemento (D10): `RECHAZADA` solo si el archivo está roto (no es un ZIP,
+        no lleva `datos.json`, no es JSON, `formatVersion` desconocida o el primer nivel no
+        tiene la estructura del contrato) o si lleva más de 5.000 transacciones. Un elemento que
+        no pasa sus reglas no rechaza el archivo: se deja fuera y se cuenta en
+        `resumen.descartes`, con su motivo.
+
+        Como mucho **3 importaciones al día** por persona: la que pasaría de ahí da **429**
+        `cupo-agotado` con `Retry-After`. Repetir con la misma `Idempotency-Key` devuelve la misma
+        respuesta (también la misma URL) sin gastar otra importación del día.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PeticionDePortabilidad"
+      responses:
+        "201":
+          description: Importación creada (o la respuesta guardada de una repetición).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UrlDeSubidaDePortabilidad"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "409":
+          $ref: "#/components/responses/ConflictoPortabilidad"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/portabilidad/importaciones/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPortabilidad"
+
+    get:
+      tags: [portabilidad]
+      operationId: obtenerImportacionDePortabilidad
+      summary: El estado de una importación, su resumen y, al terminar, lo que se ha cargado.
+      description: |
+        El cliente la consulta cada pocos segundos. En `BORRADOR` muestra el `resumen` y pide
+        confirmar antes de `confirmableHasta`. Tras confirmar, `resultados` se va llenando por
+        partes hasta `COMPLETADA`. Las transacciones aparecen en la lista poco a poco (unas 4
+        por segundo): `resultados.transacciones.pedidas` es lo pedido, no lo que ya se ve.
+
+        `COMPLETADA` no significa que se haya cargado todo: cada parte lleva `noImportadas` y
+        `motivos` (D10 y revisión de la mejora 05). Con `parte-no-encontrada` en alguna parte,
+        esa parte no se ha cargado y el cliente debe avisar (no es un éxito).
+
+        Estados **calculados al leer** (no se escriben; si el proceso termina después, gana el
+        estado real): `RECHAZADA` si sigue `ESPERANDO_ARCHIVO` o `VALIDANDO` 30 minutos después
+        de crearse; `CADUCADA` si sigue `BORRADOR` pasado `confirmableHasta`; `INCOMPLETA` si
+        sigue `CONFIRMADA` 60 minutos después de confirmarse (volver a importar el mismo archivo
+        es seguro: no duplica nada).
+      responses:
+        "200":
+          description: La importación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportacionDePortabilidad"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /v1/portabilidad/importaciones/{id}/confirmar:
+    parameters:
+      - $ref: "#/components/parameters/IdPortabilidad"
+
+    post:
+      tags: [portabilidad]
+      operationId: confirmarImportacionDePortabilidad
+      summary: Confirma una importación en `BORRADOR` y empieza a cargar los datos.
+      description: |
+        Pasa la importación de `BORRADOR` a `CONFIRMADA` (transición condicional) y responde
+        **202**. De esa escritura sale el evento `ImportacionConfirmada` (outbox), y cada
+        contexto crea sus datos con los ids originales: lo que ya existe en la cuenta se
+        conserva (D3).
+
+        Naturalmente idempotente: confirmar una importación ya `CONFIRMADA` o `COMPLETADA`
+        devuelve 202 con su estado, sin hacer nada más. Una importación en otro estado (aún sin
+        validar, `RECHAZADA` o `CADUCADA`) da **409** `conflicto`. Sin cuerpo.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Confirmada (o ya lo estaba).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportacionDePortabilidad"
+        "400":
+          $ref: "#/components/responses/Validacion"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrada"
+        "409":
+          $ref: "#/components/responses/ConflictoPortabilidad"
+        "422":
+          $ref: "#/components/responses/ClaveDeIdempotenciaReutilizada"
+        "429":
+          $ref: "#/components/responses/DemasiadasPeticiones"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
   /v1/tickets/url-subida:
     post:
       tags: [tickets]
@@ -1122,6 +1354,13 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Uuid"
+    IdPortabilidad:
+      name: id
+      in: path
+      required: true
+      description: Id de la exportación o de la importación (UUID v4 que generó el cliente).
+      schema:
+        $ref: "#/components/schemas/Uuid"
     CategoriaPresupuesto:
       name: categoria
       in: path
@@ -1163,6 +1402,11 @@ components:
       schema:
         type: string
         pattern: "^/v1/presupuestos/[A-Z_]{1,30}$"
+    LocationExportacion:
+      description: Ruta de la exportación, `/v1/portabilidad/exportaciones/{id}`.
+      schema:
+        type: string
+        pattern: "^/v1/portabilidad/exportaciones/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 
   responses:
     NoAutenticado:
@@ -1212,6 +1456,16 @@ components:
       description: |
         Ya existe un ticket con ese `id` (`conflicto`) o hay otra petición en curso con la misma
         `Idempotency-Key` (`peticion-en-curso`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problema"
+    ConflictoPortabilidad:
+      description: |
+        Ya existe una exportación o importación con ese `id` (`conflicto`), hay otra petición en
+        curso con la misma `Idempotency-Key` (`peticion-en-curso`) o, al confirmar, la
+        importación no está en `BORRADOR` ni ya confirmada (`conflicto`: aún sin validar,
+        rechazada o caducada).
       content:
         application/problem+json:
           schema:
@@ -1894,6 +2148,283 @@ components:
           description: Si `estado` es `RECHAZADA`, por qué no se importó nada. Si no, `null`.
           oneOf:
             - type: string
+            - type: "null"
+
+    # --- Portabilidad (mejora 05, ADR 0036) ---------------------------------------------
+    PeticionDePortabilidad:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+    RecuentoDePortabilidad:
+      type: object
+      additionalProperties: false
+      description: Cuántos elementos de cada tipo lleva el archivo.
+      required: [transacciones, plantillas, presupuestos, recurrentes]
+      properties:
+        transacciones:
+          type: integer
+          minimum: 0
+        plantillas:
+          type: integer
+          minimum: 0
+        presupuestos:
+          type: integer
+          minimum: 0
+        recurrentes:
+          type: integer
+          minimum: 0
+    Exportacion:
+      type: object
+      additionalProperties: false
+      required: [id, estado, creadaEn, listaEn, recuento, tamanoBytes, urlDescarga, urlCaducaEn, motivoFallo]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        estado:
+          type: string
+          enum: [PREPARANDO, LISTA, FALLIDA, CADUCADA]
+        creadaEn:
+          $ref: "#/components/schemas/Instante"
+        listaEn:
+          description: Cuándo quedó lista. `null` si aún no.
+          oneOf:
+            - $ref: "#/components/schemas/Instante"
+            - type: "null"
+        recuento:
+          description: |
+            Lo que lleva el archivo: **todo** (D10), también lo que otra instalación no pudiera
+            cargar. Con más de 5.000 transacciones el archivo sirve como copia, pero no se puede
+            importar (D8). `null` si aún no está lista.
+          oneOf:
+            - $ref: "#/components/schemas/RecuentoDePortabilidad"
+            - type: "null"
+        tamanoBytes:
+          description: Tamaño del ZIP. `null` si aún no está lista.
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: "null"
+        urlDescarga:
+          description: |
+            Solo con `estado = LISTA`: URL prefirmada de S3 (15 minutos) que descarga el ZIP. El
+            cliente la abre como un enlace (navegación), no con `fetch`. Si no, `null`.
+          oneOf:
+            - type: string
+              format: uri
+              pattern: "^https://"
+            - type: "null"
+        urlCaducaEn:
+          description: Cuándo deja de valer `urlDescarga`. `null` si no hay URL.
+          oneOf:
+            - $ref: "#/components/schemas/Instante"
+            - type: "null"
+        motivoFallo:
+          description: |
+            Si `estado` es `FALLIDA`, por qué (un código fijo, sin datos: `parte-no-valida-<contexto>`
+            cuando la parte de un contexto no tiene la estructura del contrato). Una `FALLIDA`
+            calculada por el plazo lleva `null`. Si no es `FALLIDA`, `null`.
+          oneOf:
+            - type: string
+            - type: "null"
+    UrlDeSubidaDePortabilidad:
+      type: object
+      additionalProperties: false
+      required: [id, url, campos, caducaEn, tamanoMaximoBytes]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        url:
+          type: string
+          format: uri
+          pattern: "^https://"
+        campos:
+          type: object
+          description: Los campos del formulario de la presigned POST, tal cual.
+          additionalProperties:
+            type: string
+        caducaEn:
+          $ref: "#/components/schemas/Instante"
+        tamanoMaximoBytes:
+          type: integer
+          const: 5242880
+    ResumenDelArchivo:
+      type: object
+      additionalProperties: false
+      description: Lo que la validadora ha encontrado en el archivo, antes de confirmar.
+      required: [formatVersion, exportadoEn, recuento, descartes, primeraFecha, ultimaFecha]
+      properties:
+        formatVersion:
+          type: integer
+          minimum: 1
+        exportadoEn:
+          $ref: "#/components/schemas/Instante"
+        recuento:
+          description: Los elementos **válidos** de cada tipo, los que se cargarán al confirmar (D10).
+          allOf:
+            - $ref: "#/components/schemas/RecuentoDePortabilidad"
+        descartes:
+          $ref: "#/components/schemas/DescartesDelArchivo"
+        primeraFecha:
+          description: La fecha de la transacción válida más antigua. `null` si no hay transacciones válidas.
+          oneOf:
+            - $ref: "#/components/schemas/Fecha"
+            - type: "null"
+        ultimaFecha:
+          description: La fecha de la transacción válida más reciente. `null` si no hay transacciones válidas.
+          oneOf:
+            - $ref: "#/components/schemas/Fecha"
+            - type: "null"
+    MotivoDePortabilidad:
+      type: string
+      description: |
+        Por qué algunos elementos de una parte no se han cargado (D10). Código fijo: nunca lleva
+        datos de la persona. Catálogo (ADR 0036, "Catálogo de motivos"):
+        - `datos-no-validos`: el elemento no cumple el esquema del contrato o las reglas de su
+          contexto (la validadora o el dominio del contexto al importar).
+        - `repetido`: el archivo repite el id (en presupuestos, la categoría); se carga el primero.
+        - `mes-posterior`: lleva un mes que solo escribe el sistema (`ultimoMesGenerado`,
+          `ultimoMesAvisado` o el mes del id `REC-<id>-<YYYY-MM>`) posterior al de la exportación
+          o al actual.
+        - `limite-alcanzado`: pasa del máximo del archivo (40 plantillas, 12 presupuestos, 40
+          recurrentes) o del límite de la cuenta (30 plantillas, 30 recurrentes).
+        - `parte-no-encontrada`: el contexto no ha podido leer su parte, así que **no ha cargado
+          nada de ese tipo**. No es un éxito: el cliente avisa y propone repetir la importación.
+      enum: [datos-no-validos, repetido, mes-posterior, limite-alcanzado, parte-no-encontrada]
+    MotivosDePortabilidad:
+      type: array
+      maxItems: 5
+      uniqueItems: true
+      items:
+        $ref: "#/components/schemas/MotivoDePortabilidad"
+    DescartesDeParte:
+      type: object
+      additionalProperties: false
+      description: Lo que la validadora deja fuera de una parte, antes de confirmar (D10).
+      required: [noValidos, motivos]
+      properties:
+        noValidos:
+          type: integer
+          minimum: 0
+        motivos:
+          description: Los motivos distintos, en el orden en que aparecen. Vacía si `noValidos` es 0.
+          allOf:
+            - $ref: "#/components/schemas/MotivosDePortabilidad"
+    DescartesDelArchivo:
+      type: object
+      additionalProperties: false
+      description: Por tipo, los elementos que no se cargarán aunque se confirme (D10).
+      required: [transacciones, plantillas, presupuestos, recurrentes]
+      properties:
+        transacciones:
+          $ref: "#/components/schemas/DescartesDeParte"
+        plantillas:
+          $ref: "#/components/schemas/DescartesDeParte"
+        presupuestos:
+          $ref: "#/components/schemas/DescartesDeParte"
+        recurrentes:
+          $ref: "#/components/schemas/DescartesDeParte"
+    ResultadoDeParteImportada:
+      type: object
+      additionalProperties: false
+      required: [nuevas, yaExistian, noImportadas, motivos]
+      properties:
+        nuevas:
+          type: integer
+          minimum: 0
+        yaExistian:
+          type: integer
+          minimum: 0
+          description: Ya había una igual en la cuenta (mismo id; en presupuestos, misma categoría). Se conserva la de la cuenta (D3).
+        noImportadas:
+          type: integer
+          minimum: 0
+          description: |
+            Las que no se han cargado: las que dejó fuera la validadora (`resumen.descartes`) más
+            las que rechazó el contexto (sus reglas o el límite de 30). Con `parte-no-encontrada`
+            el contexto no ha leído nada y este número no cuenta los elementos de la parte.
+        motivos:
+          description: Los motivos distintos (primero los de la validadora). Vacía si se ha cargado todo.
+          allOf:
+            - $ref: "#/components/schemas/MotivosDePortabilidad"
+    ResultadoDeTransaccionesImportadas:
+      type: object
+      additionalProperties: false
+      required: [pedidas, yaPedidas, noImportadas, motivos]
+      properties:
+        noImportadas:
+          type: integer
+          minimum: 0
+          description: Las que dejó fuera la validadora (`resumen.descartes.transacciones`). No se piden.
+        motivos:
+          description: Los motivos de `noImportadas`. Vacía si es 0.
+          allOf:
+            - $ref: "#/components/schemas/MotivosDePortabilidad"
+        pedidas:
+          type: integer
+          minimum: 0
+          description: |
+            Transacciones pedidas a transacciones en esta importación. Las que ya existían en la
+            cuenta se descartan solas (no se duplican), pero aquí cuentan como pedidas.
+        yaPedidas:
+          type: integer
+          minimum: 0
+          description: Ya se habían pedido en otra importación de los últimos 30 días; no se vuelven a pedir.
+    ResultadosDeImportacion:
+      type: object
+      additionalProperties: false
+      description: Cada parte es `null` hasta que su contexto termina.
+      required: [transacciones, plantillas, presupuestos, recurrentes]
+      properties:
+        transacciones:
+          oneOf:
+            - $ref: "#/components/schemas/ResultadoDeTransaccionesImportadas"
+            - type: "null"
+        plantillas:
+          oneOf:
+            - $ref: "#/components/schemas/ResultadoDeParteImportada"
+            - type: "null"
+        presupuestos:
+          oneOf:
+            - $ref: "#/components/schemas/ResultadoDeParteImportada"
+            - type: "null"
+        recurrentes:
+          oneOf:
+            - $ref: "#/components/schemas/ResultadoDeParteImportada"
+            - type: "null"
+    ImportacionDePortabilidad:
+      type: object
+      additionalProperties: false
+      required: [id, estado, creadaEn, resumen, motivoRechazo, confirmableHasta, resultados]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        estado:
+          type: string
+          enum: [ESPERANDO_ARCHIVO, VALIDANDO, BORRADOR, RECHAZADA, CADUCADA, CONFIRMADA, COMPLETADA, INCOMPLETA]
+        creadaEn:
+          $ref: "#/components/schemas/Instante"
+        resumen:
+          description: Desde `BORRADOR`. Si no, `null`.
+          oneOf:
+            - $ref: "#/components/schemas/ResumenDelArchivo"
+            - type: "null"
+        motivoRechazo:
+          description: Si `estado` es `RECHAZADA`, por qué (un texto fijo, sin datos del archivo). Si no, `null`.
+          oneOf:
+            - type: string
+            - type: "null"
+        confirmableHasta:
+          description: En `BORRADOR`, hasta cuándo se puede confirmar (12 horas tras validar). Si no, `null`.
+          oneOf:
+            - $ref: "#/components/schemas/Instante"
+            - type: "null"
+        resultados:
+          description: Desde `CONFIRMADA`. Si no, `null`.
+          oneOf:
+            - $ref: "#/components/schemas/ResultadosDeImportacion"
             - type: "null"
 
     # --- Tickets (ADR 0024 y 0025) -------------------------------------------------------

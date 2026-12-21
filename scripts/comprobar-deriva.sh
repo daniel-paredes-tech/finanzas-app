@@ -2,7 +2,7 @@
 # Comprueba la deriva de código de las Lambdas (mejora 04, H-04; ADR 0035, §8): que cada una
 # ejecuta exactamente el código del repositorio.
 #
-#   scripts/comprobar-deriva.sh                  empaqueta los 9 zips y compara
+#   scripts/comprobar-deriva.sh                  empaqueta los 10 zips y compara (29 Lambdas)
 #   scripts/comprobar-deriva.sh --sin-empaquetar compara con los zips que ya hay en dist/
 #
 # Cómo: el zip de cada contexto es reproducible (scripts/empaquetar-lambda.sh, ADR 0010), así que
@@ -44,8 +44,15 @@ FUNCIONES=(
   finanzas-publicador-eventos:plataforma
   finanzas-pre-registro:plataforma
   finanzas-tras-confirmar:plataforma
+  finanzas-portabilidad-api:portabilidad
+  finanzas-portabilidad-archivos:portabilidad
+  finanzas-portabilidad-eventos:portabilidad
+  finanzas-transacciones-portabilidad:transacciones
+  finanzas-plantillas-portabilidad:plantillas
+  finanzas-presupuestos-portabilidad:presupuestos
+  finanzas-recurrentes-portabilidad:recurrentes
 )
-CONTEXTOS=(transacciones informes plantillas importacion presupuestos recurrentes tickets resumen_ia plataforma)
+CONTEXTOS=(transacciones informes plantillas importacion presupuestos recurrentes tickets resumen_ia portabilidad plataforma)
 
 if [ "${1:-}" != "--sin-empaquetar" ]; then
   echo "Empaquetando los ${#CONTEXTOS[@]} zips (reproducibles, con prueba de humo)..."

@@ -192,10 +192,10 @@ def test_un_error_inesperado_solo_hace_fallar_su_mensaje(
     caso = solicitudes._caso_de_uso()
     original = caso.ejecutar
 
-    def ejecutar_o_fallar(*argumentos: Any) -> Any:
+    def ejecutar_o_fallar(*argumentos: Any, **por_nombre: Any) -> Any:
         if argumentos[1] == id_(2):
             raise RuntimeError("DynamoDB no responde")
-        return original(*argumentos)
+        return original(*argumentos, **por_nombre)
 
     monkeypatch.setattr(caso, "ejecutar", ejecutar_o_fallar)
 

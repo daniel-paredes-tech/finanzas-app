@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:finanzas:eventos:ImportacionConfirmada:v1",
+  "title": "ImportacionConfirmada v1",
+  "description": "Una persona confirma que quiere cargar el archivo que subió y que la validadora dejó en BORRADOR (mejora 05, ADR 0036). Lo publica finanzas-publicador-eventos con el traductor de portabilidad al ver el MODIFY de un ítem `IMPORTCOMPLETA#` que pasa de BORRADOR a CONFIRMADA (outbox). Lo consumen los contextos de `partes`: plantillas, presupuestos y recurrentes leen su parte de `<sub>/importaciones/<id>/<contexto>.import.json`, crean sus ítems con los ids originales y `attribute_not_exists` (gana lo existente, D3) y dejan su resultado; las transacciones las pide `finanzas-portabilidad-eventos` con `TransaccionSolicitada` (ADR 0005, enmienda de la mejora 05). No lleva ningún dato financiero: solo identificadores. Consumidores naturalmente idempotentes.",
+  "type": "object",
+  "required": ["source", "detail-type", "detail"],
+  "properties": {
+    "source": { "const": "finanzas.portabilidad" },
+    "detail-type": { "const": "ImportacionConfirmada" },
+    "detail": {
+      "type": "object",
+      "allOf": [{ "$ref": "urn:finanzas:eventos:comun:v1#/$defs/Envoltura" }],
+      "required": ["importacion"],
+      "properties": {
+        "version": { "const": 1 },
+        "importacion": { "$ref": "#/$defs/Importacion" }
+      },
+      "unevaluatedProperties": false
+    }
+  },
+  "$defs": {
+    "Importacion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "formatVersion", "partes"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Id de la importación (UUID v4 del cliente). Forma parte de la clave de S3.",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "formatVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Versión del formato de las partes `.import.json`. La validadora ya las ha convertido a la versión actual."
+        },
+        "partes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Las partes que se esperan de vuelta (un resultado por cada una). Se escriben todas, también vacías.",
+          "items": { "enum": ["transacciones", "plantillas", "presupuestos", "recurrentes"] }
+        }
+      }
+    }
+  }
+}

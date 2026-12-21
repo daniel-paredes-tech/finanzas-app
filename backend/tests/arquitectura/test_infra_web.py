@@ -290,7 +290,10 @@ def test_el_stage_fija_el_throttling_y_los_logs_sin_datos_personales() -> None:
     openapi = leer_yaml(CONTRATOS / "api" / "openapi.yaml")
     rutas = rutas_get_del_contrato(openapi)
 
-    assert len(rutas) == 15
+    # Mejora 05: los dos GET nuevos de portabilidad (exportación e importación) suben de 15 a 17.
+    assert len(rutas) == 17
+    nuevas = {"GET /v1/portabilidad/exportaciones/{id}", "GET /v1/portabilidad/importaciones/{id}"}
+    assert rutas >= nuevas
     assert problemas_de_stage(leer_json(RUTA_STAGE), rutas) == []
 
 

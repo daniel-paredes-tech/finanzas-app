@@ -77,3 +77,25 @@ class MarcasDeAvisoDynamoDB:
             TableName=self._tabla,
             Key={"PK": {"S": f"USER#{usuario_id}"}, "SK": {"S": sk(categoria, mes)}},
         )
+
+    def ultimo_aviso_desde(
+        self, usuario_id: str, categoria: CategoriaGasto, desde: Mes
+    ) -> Mes | None:
+        """Mejora 05: la marca más reciente de la categoría desde `desde` (una Query hacia
+        atrás de un solo ítem; las SK `AVISOPRES#<categoria>#<YYYY-MM>` se ordenan por mes)."""
+        respuesta = self._cliente.query(
+            TableName=self._tabla,
+            KeyConditionExpression="PK = :pk AND SK BETWEEN :desde AND :hasta",
+            ExpressionAttributeValues={
+                ":pk": {"S": f"USER#{usuario_id}"},
+                ":desde": {"S": sk(categoria, desde)},
+                ":hasta": {"S": f"{PREFIJO_SK}{categoria.value}#9999-12"},
+            },
+            ScanIndexForward=False,
+            Limit=1,
+            ConsistentRead=True,
+        )
+        items = respuesta.get("Items", [])
+        if not items:
+            return None
+        return Mes.desde_texto(str(items[0]["SK"]["S"]).rsplit("#", 1)[-1])

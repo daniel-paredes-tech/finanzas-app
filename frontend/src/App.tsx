@@ -131,7 +131,7 @@ export function App({ servicio, cliente, hoy = () => new Date(), entorno = "prod
         {vista === "recurrentes" && <PantallaRecurrentes cliente={cliente} mes={mesLocal(hoy())} />}
         {vista === "tickets" && <PantallaTickets cliente={cliente} hoy={fechaLocal(hoy())} />}
         {vista === "importar" && <PantallaImportar cliente={cliente} />}
-        {vista === "cuenta" && <PantallaCuenta servicio={servicio} email={sesion.usuario.email} />}
+        {vista === "cuenta" && <PantallaCuenta servicio={servicio} email={sesion.usuario.email} cliente={cliente} />}
       </main>
       <nav className="barra" aria-label="Principal">
         {EN_BARRA.map(({ vista: destino, icono }) => (

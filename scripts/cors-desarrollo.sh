@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Permite o quita el origen de desarrollo (http://localhost:5173) en el CORS de la API y de los
-# dos buckets que reciben subidas desde el navegador (mantenimiento 02, C3).
+# tres buckets que reciben subidas desde el navegador (mantenimiento 02, C3; portabilidad en la
+# mejora 05, ADR 0036). La descarga del ZIP es una navegación normal y no necesita CORS.
 #
 #   scripts/cors-desarrollo.sh activar      antes de trabajar con `npm run dev`
 #   scripts/cors-desarrollo.sh desactivar   al terminar (estado normal: las webs de infra/)
@@ -23,7 +24,11 @@ esac
 
 API_ID="z95mnpns7e"
 LOCAL="http://localhost:5173"
-BUCKETS=(finanzas-importaciones-48109cfd:importaciones finanzas-tickets-340cec2e:tickets)
+BUCKETS=(
+  finanzas-importaciones-48109cfd:importaciones
+  finanzas-tickets-340cec2e:tickets
+  finanzas-portabilidad-5b8e2c71:portabilidad
+)
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -36,7 +41,7 @@ abortar() { # <mensaje>
 # --- 1. Leer el estado real (solo lectura) y compararlo con infra/ ---
 # update-api y put-bucket-cors sustituyen toda la configuración: si en AWS hay algo más que
 # los orígenes que no está en infra/ (un cambio a mano), se perdería. Antes de escribir nada se
-# comprueba la API y los dos buckets; si uno difiere o no se puede leer, no se toca ninguno.
+# comprueba la API y los tres buckets; si uno difiere o no se puede leer, no se toca ninguno.
 # Los orígenes no cuentan (es lo que cambia este script) ni el orden de las listas.
 normalizar='def ordenar: walk(if type == "array" then sort else . end);'
 comparar() { # <filtro que quita los orígenes> <real> <de infra/> <pieza>

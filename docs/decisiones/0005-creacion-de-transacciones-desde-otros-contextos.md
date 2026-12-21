@@ -60,3 +60,16 @@ Estado: **aceptada** (17/12/2026), auditoría H-08. Corrige la condición de la 
 - **Lo que no cambia:** solo transacciones escribe `TX#`; la solicitud sale de la marca por el outbox; cambiar `diaDelMes` a mitad de mes no duplica.
 - **Alternativas descartadas:** dejar `<>` en el texto (el ADR contradiría al código y al ADR 0023, justo lo que CLAUDE.md 3.3 pide evitar); reescribir la viñeta original (se pierde el rastro de lo que se decidió en su día).
 - **Consecuencias:** ninguna en el código ni en AWS.
+
+## Enmienda (mejora 05, 20/12/2026): portabilidad también pide transacciones
+Estado: **aceptada** (20/12/2026), ADR 0036. Plan: `docs/v2/05-exportar-datos.md`, sección 6.
+
+- **Contexto:** al importar un archivo de portabilidad hay que crear las transacciones de la persona en la otra instalación con sus ids originales, sin duplicar nada al repetir. Es otro caso de "lo inicia el sistema" (punto 2 de la decisión).
+- **Qué cambia:**
+  1. **Portabilidad pide transacciones** como importacion: escribe en su partición un outbox `PORTSOLTX#<idTx>` por transacción (con `attribute_not_exists`, 10 por segundo) y de cada `INSERT` sale `TransaccionSolicitada` con `source = finanzas.portabilidad`.
+  2. **Conserva el `origen` y el `origenId` originales** (`MANUAL`, `PLANTILLA`, `TICKET`, `RECURRENTE` o `IMPORTACION`). El punto 3 de la decisión ("la API solo acepta los orígenes que puede iniciar una persona") no cambia: la API sigue rechazando `RECURRENTE` e `IMPORTACION`. Lo que cambia es el consumidor de eventos: con `source = finanzas.portabilidad` acepta cualquier origen; con las fuentes de siempre, solo el suyo.
+  3. **La regla de ids se mantiene para todos:** `IMP-` solo con `IMPORTACION`, `REC-` solo con `RECURRENTE` y ningún prefijo del sistema en los demás (`id_cuadra_con_origen`); con `TICKET`, `id = origenId`.
+  4. **Toda transacción pedida por portabilidad deja su guarda `TXID#`**, también las manuales: así repetir la importación nunca duplica, aunque la persona la haya movido de fecha o borrado en la cuenta nueva.
+  5. `TransaccionSolicitada` v1 se **amplía de forma compatible** (como cuando entró recurrentes): nueva fuente, `origen` con todos los valores, y `origenId` obligatorio salvo en `MANUAL`.
+- **Alternativas descartadas:** un origen nuevo `PORTABILIDAD` (pierde el enlace con plantillas y recurrentes y toca el enumerado en la API y el frontend); que transacciones lea su parte del archivo en S3 y cree las transacciones ella misma (sin la cola dosificada no cabe en los 15 minutos de una Lambda con el techo de la tabla, y duplicaría la lógica de `solicitudes-transacciones`); un evento nuevo `TransaccionImportada` (otro contrato y otro consumidor para hacer lo mismo).
+- **Consecuencias:** cambian `evento_solicitud.py` (fuentes y orígenes aceptados) y `crear_transaccion_solicitada.py` (orígenes solicitables según la fuente), con sus tests; se redespliegan las Lambdas del zip de transacciones; la regla `finanzas-solicitudes-transacciones` añade la fuente a su patrón. `origenId` sigue siendo informativo: puede apuntar a un ticket que no se exportó.

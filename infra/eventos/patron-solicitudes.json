@@ -1,7 +1,8 @@
 {
   "source": [
     "finanzas.importacion",
-    "finanzas.recurrentes"
+    "finanzas.recurrentes",
+    "finanzas.portabilidad"
   ],
   "detail-type": [
     "TransaccionSolicitada"
