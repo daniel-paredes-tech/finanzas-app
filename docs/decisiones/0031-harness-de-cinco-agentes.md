@@ -1,6 +1,6 @@
 # 0031: Harness de cinco agentes con hooks propios
 
-- **Estado:** aceptada (mejora 01)
+- **Estado:** sustituida por el ADR 0037 (mantenimiento 06, 21/12/2026). Antes: aceptada (mejora 01)
 - **Fecha:** 2026-12-13
 - **Decidida por:** el usuario (cinco agentes: arquitecto, implementador, tester, revisor y documentador; el revisor absorbe a los dos revisores anteriores), con el diseño propuesto por Claude
 - **Modifica:** CLAUDE.md, sección 6 (tabla del harness y bucle de trabajo), y la skill `/cerrar-etapa`. El usuario actualiza los dos y mueve los archivos a `.claude/`.
