@@ -609,6 +609,18 @@
     min-height: var(--alto-toque);
   }
 
+  /* Editar y Borrar de la lista del mes (mejora 06): juntos, a la derecha, bajo el detalle. */
+  .movimientos li > .acciones {
+    grid-column: 1 / 4;
+    justify-content: end;
+    margin: 0;
+  }
+
+  /* El movimiento que se edita: el formulario rápido ocupa toda la fila. */
+  .movimientos li.editando {
+    display: block;
+  }
+
   /* Leyenda y series de los gráficos: el texto nunca lleva el color de una serie. Ingresos,
      relleno del acento; gastos, relleno tenue con trazo (D9: lleno frente a hueco). */
   .leyenda {

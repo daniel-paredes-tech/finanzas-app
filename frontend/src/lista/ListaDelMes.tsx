@@ -1,5 +1,6 @@
 // La lista del mes agrupada por día, de la más reciente a la más antigua, con filtros por etiqueta y método de
-// pago (docs/api.md). Borrar pide confirmación (DialogoConfirmacion, un <dialog> nativo).
+// pago (docs/api.md). Borrar pide confirmación (DialogoConfirmacion, un <dialog> nativo). Editar abre el
+// formulario rápido en el sitio del movimiento (mejora 06).
 //
 // El texto de las personas (nota, etiquetas) se pinta siempre como texto: React lo escapa, y
 // ESLint prohíbe dangerouslySetInnerHTML (revisión de seguridad de la etapa 2, R8).
@@ -13,7 +14,8 @@ import { mensajeDeErrorDeApi } from "../api/mensajes";
 import { eliminar, type FiltrosDelMes, type ListaDeTransacciones, listarMes, type Transaccion } from "../api/transacciones";
 import { type MetodoPago, METODOS_PAGO, nombreDe } from "../dominio/catalogos";
 import { formatearImporte } from "../dominio/dinero";
-import { fechaCorta, mesAnterior, mesSiguiente, nombreDelMes, tituloDelDia } from "../fechas";
+import { fechaCorta, fechaLocal, mesAnterior, mesSiguiente, nombreDelMes, tituloDelDia } from "../fechas";
+import { FormularioRapido } from "../registro/FormularioRapido";
 
 interface Props {
   cliente: ClienteApi;
@@ -57,6 +59,7 @@ export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
   const [recargas, setRecargas] = useState(0);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [aBorrar, setABorrar] = useState<Transaccion | null>(null);
+  const [editando, setEditando] = useState<Transaccion | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const consulta = JSON.stringify([mes, filtros, version, recargas]);
@@ -105,6 +108,21 @@ export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
     } finally {
       setRecargas((n) => n + 1); // tanto si se borró como si cambió en otro dispositivo
     }
+  }
+
+  function guardada(transaccion: Transaccion) {
+    setEditando(null);
+    setAviso(`Guardado: ${nombreDe(transaccion.categoria)} ${formatearImporte(transaccion.importeCentimos)}`);
+    setRecargas((n) => n + 1); // si cambió de mes, sale de la lista
+  }
+
+  // Un 400 se queda en el formulario, campo a campo. Lo demás (412, 404, 409...) significa que la
+  // lista no está al día: se cierra el formulario, se explica y se recarga.
+  function fallo(error: unknown) {
+    if (error instanceof ErrorDeApi && error.tipo === "validacion") return;
+    setEditando(null);
+    setAviso(mensajeDeErrorDeApi(error));
+    setRecargas((n) => n + 1);
   }
 
   return (
@@ -169,31 +187,55 @@ export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
               <Fragment key={fecha}>
                 <h3 className="dia">{tituloDelDia(fecha, hoy)}</h3>
                 <ul className="movimientos">
-                  {delDia.map((t) => (
-                    <li key={t.id} className={t.tipo === "INGRESO" ? "ingreso" : "gasto"}>
-                      <span className="inicial" aria-hidden="true">
-                        {nombreDe(t.categoria).charAt(0)}
-                      </span>
-                      <span className="categoria">{nombreDe(t.categoria)}</span>
-                      <span className="importe">
-                        {t.tipo === "GASTO" ? "−" : "+"}
-                        {formatearImporte(t.importeCentimos)}
-                      </span>
-                      <span className="detalle">
-                        {nombreDe(t.metodoPago)}
-                        {t.etiquetas.map((e) => ` #${e}`).join("")}
-                      </span>
-                      {t.nota !== null && <span className="nota">{t.nota}</span>}
-                      <button
-                        type="button"
-                        className="secundario"
-                        aria-label={`Borrar ${nombreDe(t.categoria)} ${formatearImporte(t.importeCentimos)} del ${fechaCorta(t.fecha)}`}
-                        onClick={() => { setABorrar(t); }}
-                      >
-                        Borrar
-                      </button>
-                    </li>
-                  ))}
+                  {delDia.map((t) =>
+                    editando?.id === t.id ? (
+                      <li key={t.id} className="editando">
+                        <FormularioRapido
+                          cliente={cliente}
+                          hoy={fechaLocal(hoy)}
+                          metodoPorDefecto={t.metodoPago}
+                          transaccion={t}
+                          alRegistrar={guardada}
+                          alFallar={fallo}
+                          alCancelar={() => { setEditando(null); }}
+                        />
+                      </li>
+                    ) : (
+                      <li key={t.id} className={t.tipo === "INGRESO" ? "ingreso" : "gasto"}>
+                        <span className="inicial" aria-hidden="true">
+                          {nombreDe(t.categoria).charAt(0)}
+                        </span>
+                        <span className="categoria">{nombreDe(t.categoria)}</span>
+                        <span className="importe">
+                          {t.tipo === "GASTO" ? "−" : "+"}
+                          {formatearImporte(t.importeCentimos)}
+                        </span>
+                        <span className="detalle">
+                          {nombreDe(t.metodoPago)}
+                          {t.etiquetas.map((e) => ` #${e}`).join("")}
+                        </span>
+                        {t.nota !== null && <span className="nota">{t.nota}</span>}
+                        <span className="acciones">
+                          <button
+                            type="button"
+                            className="secundario"
+                            aria-label={`Editar ${nombreDe(t.categoria)} ${formatearImporte(t.importeCentimos)} del ${fechaCorta(t.fecha)}`}
+                            onClick={() => { setAviso(null); setEditando(t); }}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="secundario"
+                            aria-label={`Borrar ${nombreDe(t.categoria)} ${formatearImporte(t.importeCentimos)} del ${fechaCorta(t.fecha)}`}
+                            onClick={() => { setABorrar(t); }}
+                          >
+                            Borrar
+                          </button>
+                        </span>
+                      </li>
+                    ),
+                  )}
                 </ul>
               </Fragment>
             ))

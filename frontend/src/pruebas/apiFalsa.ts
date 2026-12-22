@@ -343,6 +343,24 @@ export class ApiFalsa {
       this.transacciones = this.transacciones.filter((t) => t !== actual);
       return new Response(null, { status: 204 });
     }
+    if (p.metodo === "PUT") {
+      // Como la API (ADR 0002): la fecha puede cambiar y la transacción pasa a la ruta nueva.
+      const datos = p.cuerpo as components["schemas"]["DatosTransaccion"];
+      const editada: Transaccion = {
+        ...actual,
+        fecha: datos.fecha,
+        tipo: datos.tipo,
+        importeCentimos: datos.importeCentimos,
+        categoria: datos.categoria as Transaccion["categoria"],
+        metodoPago: datos.metodoPago,
+        naturalezaGasto: datos.naturalezaGasto ?? null,
+        etiquetas: datos.etiquetas,
+        nota: datos.nota ?? null,
+        version: actual.version + 1,
+      };
+      this.transacciones = this.transacciones.map((t) => (t === actual ? editada : t));
+      return json(200, editada);
+    }
     return problema(400, "validacion");
   }
 

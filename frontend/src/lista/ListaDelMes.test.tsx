@@ -392,3 +392,107 @@ describe("borrar", () => {
     });
   });
 });
+
+describe("Editar un movimiento", () => {
+  async function abrirEdicion() {
+    await userEvent.click(await screen.findByRole("button", { name: /^Editar Restaurantes 12,50.€ del 5 dic$/ }));
+    return screen.getByRole("form", { name: "Editar movimiento" });
+  }
+
+  it("abre el formulario relleno con los datos del movimiento, en su sitio", async () => {
+    preparar();
+    const formulario = await abrirEdicion();
+
+    expect(within(formulario).getByLabelText("Importe (€)")).toHaveValue("12,50");
+    expect(within(formulario).getByRole("radio", { name: "Gasto" })).toBeChecked();
+    expect(within(formulario).getByRole("radio", { name: "Tarjeta" })).toBeChecked();
+    expect(within(formulario).getByLabelText("Fecha")).toHaveValue("2026-12-05");
+    expect(within(formulario).getByLabelText(/Etiquetas/)).toHaveValue("viaje");
+    expect(within(formulario).getByLabelText(/Nota/)).toHaveValue("<b>Cena</b> con Ana");
+    expect(within(formulario).getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+    expect(formulario.closest("li")).not.toBeNull();
+  });
+
+  it("guarda con PUT, If-Match y el cuerpo completo, avisa y recarga", async () => {
+    const { api } = preparar();
+    const formulario = await abrirEdicion();
+    const importe = within(formulario).getByLabelText("Importe (€)");
+    await userEvent.clear(importe);
+    await userEvent.type(importe, "15,75");
+
+    await userEvent.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText("Guardado: Restaurantes 15,75 €")).toBeInTheDocument();
+    const put = api.peticionesA("PUT", /transacciones/)[0];
+    expect(put?.ruta).toBe("/v1/transacciones/2026-12-05/9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b");
+    expect(put?.cabeceras.get("if-match")).toBe('"1"');
+    expect(put?.cabeceras.get("idempotency-key")).toBeNull();
+    expect(put?.cuerpo).toEqual({
+      fecha: "2026-12-05",
+      tipo: "GASTO",
+      importeCentimos: 1575,
+      categoria: "RESTAURANTES",
+      metodoPago: "TARJETA",
+      naturalezaGasto: "VARIABLE",
+      etiquetas: ["viaje"],
+      nota: "<b>Cena</b> con Ana",
+    });
+    expect(screen.queryByRole("form", { name: "Editar movimiento" })).toBeNull();
+    expect(await screen.findByText("15,75 €", { exact: false, selector: ".importe" })).toBeInTheDocument();
+  });
+
+  it("si cambia la fecha a otro mes, el movimiento sale de la lista", async () => {
+    const { api } = preparar();
+    const formulario = await abrirEdicion();
+    const fecha = within(formulario).getByLabelText("Fecha");
+    await userEvent.clear(fecha);
+    await userEvent.type(fecha, "2026-11-30");
+
+    await userEvent.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText("Guardado: Restaurantes 12,50 €")).toBeInTheDocument();
+    expect(api.transacciones.find((t) => t.id === CENA.id)?.fecha).toBe("2026-11-30");
+    await waitFor(() => {
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    });
+  });
+
+  it("si cambió en otro dispositivo (412), cierra el formulario, lo explica y recarga", async () => {
+    const { api } = preparar();
+    api.preparar("PUT", /transacciones/, () => problemaFalso(412, "version-distinta"));
+    const formulario = await abrirEdicion();
+    const antes = rutasGet(api).length;
+
+    await userEvent.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText(/Ha cambiado en otro dispositivo/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Editar movimiento" })).toBeNull();
+    await waitFor(() => {
+      expect(rutasGet(api).length).toBe(antes + 1);
+    });
+  });
+
+  it("un error de validación (400) se queda en el formulario, campo a campo", async () => {
+    const { api } = preparar();
+    api.preparar("PUT", /transacciones/, () =>
+      problemaFalso(400, "validacion", [{ campo: "nota", mensaje: "Demasiado larga." }]),
+    );
+    const formulario = await abrirEdicion();
+
+    await userEvent.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await within(formulario).findByText("Demasiado larga.")).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Editar movimiento" })).toBeInTheDocument();
+  });
+
+  it("Cancelar cierra el formulario sin enviar nada", async () => {
+    const { api } = preparar();
+    const formulario = await abrirEdicion();
+
+    await userEvent.click(within(formulario).getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("form", { name: "Editar movimiento" })).toBeNull();
+    expect(api.peticionesA("PUT", /transacciones/)).toHaveLength(0);
+    expect(api.transacciones).toEqual([CENA, NOMINA]);
+  });
+});
