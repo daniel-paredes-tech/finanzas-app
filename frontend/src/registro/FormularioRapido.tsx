@@ -7,6 +7,8 @@
 // ella y la transacción lleva origen PLANTILLA (ADR 0005). Si viene de un ticket, llega relleno con
 // lo que leyó la IA (el comercio, como nota) y la transacción lleva origen TICKET y **el id del
 // ticket** como id: confirmarlo dos veces (o desde dos dispositivos) da 409 y no duplica (ADR 0024).
+// Si recibe una `transaccion`, edita (mejora 06): PUT con If-Match y sin Idempotency-Key, porque el
+// bloqueo optimista ya hace idempotente el PUT (ADR 0002 y 0009).
 
 import { type SubmitEvent, useId, useState } from "react";
 
@@ -15,7 +17,7 @@ import { ErrorDeApi } from "../api/errores";
 import { erroresPorCampo, mensajeDeErrorDeApi } from "../api/mensajes";
 import type { Plantilla } from "../api/plantillas";
 import type { Ticket } from "../api/tickets";
-import { registrar, type Transaccion, type TransaccionNueva } from "../api/transacciones";
+import { editar, registrar, type Transaccion, type TransaccionNueva } from "../api/transacciones";
 import {
   type Categoria,
   categoriasDe,
@@ -56,9 +58,12 @@ interface Props {
   plantilla?: Plantilla | null;
   /** Si viene de un ticket: relleno con sus datos leídos (los que haya). */
   ticket?: Ticket | null;
+  /** Si viene de la lista: edita este movimiento en vez de registrar uno nuevo. */
+  transaccion?: Transaccion | null;
+  /** Registrada (o guardada, al editar). */
   alRegistrar: (transaccion: Transaccion) => void;
   /** Ha fallado: quizá sí se guardó (p. ej. un 409 en curso), así que se recarga la lista. */
-  alFallar?: () => void;
+  alFallar?: (error: unknown) => void;
   alCancelar?: () => void;
 }
 
@@ -84,8 +89,27 @@ const CAMPOS_DENTRO: readonly (keyof Valores)[] = ["fecha", "naturalezaGasto", "
 
 type Errores = Partial<Record<keyof Valores, string>>;
 
-function valoresIniciales(hoy: string, metodo: MetodoPago, chips: CategoriasFrecuentes, plantilla?: Plantilla | null, ticket?: Ticket | null): Valores {
+function valoresIniciales(
+  hoy: string,
+  metodo: MetodoPago,
+  chips: CategoriasFrecuentes,
+  plantilla?: Plantilla | null,
+  ticket?: Ticket | null,
+  transaccion?: Transaccion | null,
+): Valores {
   const primerChip = chips.GASTO[0] ?? "ALIMENTACION";
+  if (transaccion) {
+    return {
+      importe: importeParaEditar(transaccion.importeCentimos),
+      tipo: transaccion.tipo,
+      categoria: transaccion.categoria,
+      metodoPago: transaccion.metodoPago,
+      naturalezaGasto: transaccion.naturalezaGasto ?? "VARIABLE",
+      fecha: transaccion.fecha,
+      etiquetas: transaccion.etiquetas.join(", "),
+      nota: transaccion.nota ?? "",
+    };
+  }
   if (ticket) {
     const leidos = ticket.datosExtraidos ?? {};
     return {
@@ -127,20 +151,26 @@ export function FormularioRapido({
   categoriasFrecuentes = CHIPS_DEL_CATALOGO,
   plantilla,
   ticket,
+  transaccion,
   alRegistrar,
   alFallar,
   alCancelar,
 }: Props) {
   const ids = useId();
-  const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, categoriasFrecuentes, plantilla, ticket));
+  const [valores, setValores] = useState(() => valoresIniciales(hoy, metodoPorDefecto, categoriasFrecuentes, plantilla, ticket, transaccion));
   const [errores, setErrores] = useState<Errores>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
-  // Un método elegido a mano se respeta al cambiar de tipo; si no, se propone el del tipo.
-  const [metodoElegido, setMetodoElegido] = useState(plantilla?.metodoPago != null || ticket?.datosExtraidos?.metodoPago != null);
+  // Un método elegido a mano (o el del movimiento que se edita) se respeta al cambiar de tipo; si
+  // no, se propone el del tipo.
+  const [metodoElegido, setMetodoElegido] = useState(
+    transaccion != null || plantilla?.metodoPago != null || ticket?.datosExtraidos?.metodoPago != null,
+  );
   // Abierto al empezar si viene de un ticket (hay que revisar la fecha leída). Después se abre
   // cuando algo lo pide (fecha distinta de hoy, un error dentro) y la persona puede cerrarlo.
   const [abierto, setAbierto] = useState(ticket != null);
-  const { enviar, enviando } = useEnvioIdempotente<Transaccion>();
+  const { enviar, enviando: registrando } = useEnvioIdempotente<Transaccion>();
+  const [guardando, setGuardando] = useState(false);
+  const enviando = registrando || guardando;
 
   const chips = categoriasFrecuentes[valores.tipo];
   const resto = categoriasDe(valores.tipo)
@@ -178,6 +208,10 @@ export function FormularioRapido({
     setErrorGeneral(null);
     setErrores({});
     const datos = { ...valores };
+    if (transaccion) {
+      await guardarCambios(transaccion, datos, importe.centimos);
+      return;
+    }
     try {
       const creada = await enviar((idNuevo, clave) => {
         const nueva: TransaccionNueva = {
@@ -206,16 +240,41 @@ export function FormularioRapido({
       if (error instanceof ErrorDeApi && error.tipo === "conflicto") {
         setValores((actuales) => ({ ...actuales, importe: "", etiquetas: "", nota: "" }));
       }
-      const porCampo = erroresPorCampo(error);
-      const colocados: Errores = {};
-      for (const [campo, mensaje] of porCampo) {
-        const destino = CAMPOS_API[campo];
-        if (destino) colocados[destino] = mensaje;
-      }
-      mostrarErrores(colocados);
-      setErrorGeneral(mensajeDeErrorDeApi(error));
-      alFallar?.();
+      explicarFallo(error);
     }
+  }
+
+  async function guardarCambios(original: Transaccion, datos: Valores, importeCentimos: number) {
+    if (enviando) return;
+    setGuardando(true);
+    try {
+      const guardada = await editar(cliente, original, {
+        fecha: datos.fecha,
+        tipo: datos.tipo,
+        importeCentimos,
+        categoria: datos.categoria,
+        metodoPago: datos.metodoPago,
+        naturalezaGasto: datos.tipo === "GASTO" ? datos.naturalezaGasto : null,
+        etiquetas: leerEtiquetas(datos.etiquetas),
+        nota: datos.nota.trim() === "" ? null : datos.nota,
+      });
+      alRegistrar(guardada);
+    } catch (error) {
+      explicarFallo(error);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  function explicarFallo(error: unknown) {
+    const colocados: Errores = {};
+    for (const [campo, mensaje] of erroresPorCampo(error)) {
+      const destino = CAMPOS_API[campo];
+      if (destino) colocados[destino] = mensaje;
+    }
+    mostrarErrores(colocados);
+    setErrorGeneral(mensajeDeErrorDeApi(error));
+    alFallar?.(error);
   }
 
   const id = (campo: string) => `${ids}-${campo}`;
@@ -229,7 +288,7 @@ export function FormularioRapido({
 
   return (
     <form aria-labelledby={id("titulo")} onSubmit={(e) => void registrarMovimiento(e)} noValidate>
-      <h2 id={id("titulo")}>{ticket ? "Revisar el ticket" : plantilla ? `Registrar: ${plantilla.nombre}` : "Nuevo movimiento"}</h2>
+      <h2 id={id("titulo")}>{transaccion ? "Editar movimiento" : ticket ? "Revisar el ticket" : plantilla ? `Registrar: ${plantilla.nombre}` : "Nuevo movimiento"}</h2>
 
       <label htmlFor={id("importe")}>Importe (€)</label>
       <input
@@ -242,7 +301,7 @@ export function FormularioRapido({
         enterKeyHint="done"
         placeholder="0,00"
         // Viniendo de una plantilla sin importe, el cursor va directo al importe.
-        autoFocus={plantilla != null || ticket != null}
+        autoFocus={plantilla != null || ticket != null || transaccion != null}
         value={valores.importe}
         onChange={(e) => {
           cambiar("importe", e.target.value);
@@ -419,7 +478,7 @@ export function FormularioRapido({
 
       <div className="acciones">
         <button type="submit" disabled={enviando}>
-          {enviando ? "Registrando…" : "Registrar"}
+          {transaccion ? (enviando ? "Guardando…" : "Guardar cambios") : enviando ? "Registrando…" : "Registrar"}
         </button>
         {alCancelar && (
           <button type="button" className="secundario" onClick={alCancelar}>
