@@ -4,6 +4,9 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
+### Añadido
+- Mejora 06: **editar movimientos desde la lista del mes**. El botón Editar abre el formulario rápido relleno en el sitio del movimiento y guarda con `PUT` e `If-Match`; un cambio hecho en otro dispositivo (412) se avisa y la lista se recarga. Solo frontend: la API ya lo permitía (ADR 0002 y 0009).
+
 ### Cambiado
 - Mantenimiento 06 (ADR 0037, sustituye al 0031): Claude trabaja sin subagentes, en el hilo principal, con una regla de eficiencia de tokens y autorrevisión del diff. Se retiran los cinco agentes, sus hooks, `scripts/probar-hooks-agentes.sh` y el trabajo `harness` del CI. No cambia nada de la app.
 

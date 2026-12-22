@@ -19,6 +19,7 @@ Aplicación web de finanzas personales para mí y algunas personas cercanas.
 ## Interfaz (versión 2, ADR 0034)
 - Navegación con una barra (Inicio, Resumen, Tickets y **Más**, que agrupa Presupuestos, Plantillas, Recurrentes, Importar y Mi cuenta).
 - Registro con importe grande y chips de las categorías más usadas del mes; lo demás, en un desplegable.
+- En la lista del mes, cada movimiento se puede **editar** (el mismo formulario, en su sitio, con `If-Match`) o borrar (mejora 06).
 - El tema de color (verde, rosa o azul, en el dispositivo) tiñe toda la app, en claro y en oscuro; respeta el alto contraste y reducir movimiento.
 - "Cuánto puedo gastar hoy" (función 5) sigue en la proyección de Resumen; no hay un bloque propio en Inicio (decisión D3 del plan, reversible).
 - Staging se distingue de producción por un distintivo ámbar "Staging · datos reales" (usa los datos reales, ADR 0033).
