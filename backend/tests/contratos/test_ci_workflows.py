@@ -340,35 +340,6 @@ def regla_ci(nombre: str, texto: str, documento: Documento) -> list[str]:
     return errores
 
 
-def regla_harness(nombre: str, texto: str, documento: Documento) -> list[str]:
-    """Mejora 04, H-13: las barreras del harness (`scripts/probar-hooks-agentes.sh`, ADR 0031)
-    se prueban en cada push y PR, en un job `harness` que no se puede saltar ni ignorar."""
-    trabajo = trabajos(documento).get("harness")
-    if trabajo is None:
-        return [f"{nombre}: falta el job `harness` que ejecuta scripts/probar-hooks-agentes.sh"]
-    errores = []
-    if "if" in trabajo:
-        errores.append(f"{nombre}: el job `harness` no debe llevar `if` (siempre se ejecuta)")
-    if trabajo.get("continue-on-error"):
-        errores.append(f"{nombre}: el job `harness` no debe llevar `continue-on-error`")
-    permisos = trabajo.get("permissions")
-    if not isinstance(permisos, dict) or set(permisos.items()) - {("contents", "read")}:
-        errores.append(f"{nombre}: `harness` solo admite `permissions: {{}}` o `contents: read`")
-    lista = pasos(trabajo)
-    paso = buscar(lista, ejecuta("scripts/probar-hooks-agentes.sh"))
-    if paso < 0:
-        errores.append(f"{nombre}: `harness` no ejecuta scripts/probar-hooks-agentes.sh")
-    else:
-        if lista[paso].get("continue-on-error"):
-            errores.append(f"{nombre}: el paso de `harness` no debe llevar `continue-on-error`")
-        if "if" in lista[paso]:
-            errores.append(f"{nombre}: el paso de `harness` no debe llevar `if`")
-        sitio = buscar(lista, lambda p: usa(p, "actions/checkout"))
-        if not 0 <= sitio < paso:
-            errores.append(f"{nombre}: `harness` necesita el checkout antes de las pruebas")
-    return errores
-
-
 # nombre del archivo -> (sufijo de sus variables, sufijo del otro entorno, grupo de concurrencia)
 ENTORNOS = {
     STAGING: ("STAGING", "PRODUCCION", "staging"),
@@ -598,7 +569,6 @@ REGLAS_ESPECIFICAS: dict[str, dict[str, Regla]] = {
     CI: {
         "disparadores y pasos": regla_ci,
         "VITE_ENTORNO solo en el build de staging": regla_entorno_de_la_web,
-        "job harness con las pruebas de los hooks": regla_harness,
     },
     STAGING: {
         "disparadores": regla_disparadores_despliegue,
@@ -695,16 +665,6 @@ jobs:
       - run: make instalar-frontend
       - run: make lint-frontend
       - run: make test-frontend
-  harness:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: @CHECKOUT@
-        with:
-          persist-credentials: false
-      - run: scripts/probar-hooks-agentes.sh
 """,
     COMUN,
 )
@@ -1193,53 +1153,6 @@ MUTACIONES_ESPECIFICAS = [
         id="ci: push con tags",
     ),
     pytest.param(CI, regla_ci, "  workflow_call:\n", "", id="ci: sin workflow_call"),
-    pytest.param(
-        CI, regla_harness, "  harness:\n", "  arnes:\n", id="ci: sin el job harness (otro nombre)"
-    ),
-    pytest.param(
-        CI,
-        regla_harness,
-        "      - run: scripts/probar-hooks-agentes.sh\n",
-        "      - run: echo hecho\n",
-        id="ci: harness sin ejecutar el script",
-    ),
-    pytest.param(
-        CI,
-        regla_harness,
-        "  harness:\n    runs-on: ubuntu-24.04\n",
-        "  harness:\n    if: github.ref == 'refs/heads/main'\n    runs-on: ubuntu-24.04\n",
-        id="ci: harness condicionado con if",
-    ),
-    pytest.param(
-        CI,
-        regla_harness,
-        "      - run: scripts/probar-hooks-agentes.sh\n",
-        "      - run: scripts/probar-hooks-agentes.sh\n        continue-on-error: true\n",
-        id="ci: harness con continue-on-error en el paso",
-    ),
-    pytest.param(
-        CI,
-        regla_harness,
-        "    timeout-minutes: 10\n    permissions:\n      contents: read\n",
-        "    timeout-minutes: 10\n    continue-on-error: true\n    permissions:\n"
-        "      contents: read\n",
-        id="ci: harness con continue-on-error en el job",
-    ),
-    pytest.param(
-        CI,
-        regla_harness,
-        "    timeout-minutes: 10\n    permissions:\n      contents: read\n",
-        "    timeout-minutes: 10\n    permissions:\n      contents: write\n",
-        id="ci: harness con contents: write",
-    ),
-    pytest.param(
-        CI,
-        regla_harness,
-        f"    steps:\n      - uses: {CHECKOUT_LINEA}\n        with:\n"
-        "          persist-credentials: false\n      - run: scripts/probar-hooks-agentes.sh\n",
-        "    steps:\n      - run: scripts/probar-hooks-agentes.sh\n",
-        id="ci: harness sin checkout",
-    ),
     pytest.param(CI, regla_ci, "      - run: make contratos\n", "", id="ci: sin make contratos"),
     pytest.param(
         CI,

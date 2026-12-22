@@ -1,11 +1,12 @@
 """Fitness function de secretos (ADR 0035): FF-24.
 
 CLAUDE.md 4, "Seguridad": nunca escribir secretos reales en `docs/`, el registro, los ADRs ni los
-tests. Hasta ahora solo lo vigilaban los hooks de los subagentes (auditoría H-03); aquí lo
-comprueba el CI en todo `docs/`, `infra/`, `scripts/` y `backend/tests/`.
+tests. Antes lo vigilaban también los hooks de los subagentes (auditoría H-03), retirados en el
+ADR 0037; esta es la barrera que queda, y la comprueba el CI en todo `docs/`, `infra/`,
+`scripts/` y `backend/tests/`.
 
-Los patrones se leen del propio hook (`.claude/hooks/agentes/sin-secretos.sh`): una sola fuente.
-En `backend/tests/` se aplica el juego reducido, como hace el hook (sin las contraseñas en JSON
+Los patrones se leen de `patrones_secretos.sh`, junto a este archivo (antes, del hook).
+En `backend/tests/` se aplica el juego reducido, como hacía el hook (sin las contraseñas en JSON
 o YAML, que en los tests son ficticias a propósito).
 
 Los ejemplos malos de este archivo se construyen en tiempo de ejecución, concatenando trozos: si
@@ -21,14 +22,10 @@ import pytest
 
 from tests.arquitectura.analisis import RAIZ, problemas_de_excepciones
 
-HOOK = RAIZ / ".claude" / "hooks" / "agentes" / "sin-secretos.sh"
+HOOK = Path(__file__).with_name("patrones_secretos.sh")
 
 # Ruta (desde la raíz del repositorio) -> motivo.
-EXCEPCIONES = {
-    "scripts/probar-hooks-agentes.sh": (
-        "ejemplos ficticios de las pruebas del harness: son la prueba de sin-secretos.sh (ADR 0031)"
-    ),
-}
+EXCEPCIONES: dict[str, str] = {}
 
 # Falsos positivos acotados a una línea concreta (no al archivo entero): el resto del archivo se
 # sigue revisando. `password: contrasena` es el argumento de signUp de Amplify, una variable y no
@@ -55,7 +52,7 @@ def leer_patrones(script: str) -> tuple[list[re.Pattern[str]], list[re.Pattern[s
     if base is None or extra is None:
         raise AssertionError(
             "No se han encontrado los bloques `patrones=(...)` y `patrones+=(...)` en "
-            ".claude/hooks/agentes/sin-secretos.sh: ha cambiado su formato, actualiza este test."
+            "patrones_secretos.sh: ha cambiado su formato, actualiza este test."
         )
     return _patrones_de_un_bloque(base.group(1)), _patrones_de_un_bloque(extra.group(1))
 
@@ -278,6 +275,6 @@ def test_el_comprobador_ignora_un_jwt_corto_de_prueba() -> None:
     assert lineas_con_secretos(corto, base) == []
 
 
-def test_si_cambia_el_formato_del_hook_el_test_falla_con_un_mensaje_claro() -> None:
-    with pytest.raises(AssertionError, match="sin-secretos.sh"):
+def test_si_cambia_el_formato_de_los_patrones_el_test_falla_con_un_mensaje_claro() -> None:
+    with pytest.raises(AssertionError, match="patrones_secretos.sh"):
         leer_patrones("#!/bin/bash\nexit 0\n")
