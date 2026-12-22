@@ -2,8 +2,8 @@
 
 Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versiones [SemVer](https://semver.org/lang/es/). Fechas en formato europeo.
 
-## [2.3.0] (sin publicar)
-Mejora 06: editar movimientos desde la lista del mes. Solo frontend; la API no cambia. Pendiente de etiqueta `v2.3.0` (la crea el usuario).
+## [2.3.0] (22/12/2026)
+Mejora 06: editar movimientos desde la lista del mes. Solo frontend; la API no cambia.
 
 ### Añadido
 - Mejora 06: **editar movimientos desde la lista del mes**. El botón Editar abre el formulario rápido relleno en el sitio del movimiento y guarda con `PUT` e `If-Match`; un cambio hecho en otro dispositivo (412) se avisa y la lista se recarga. Solo frontend: la API ya lo permitía (ADR 0002 y 0009).
