@@ -4,6 +4,9 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
+### Cambiado
+- Mantenimiento 06 (ADR 0037, sustituye al 0031): Claude trabaja sin subagentes, en el hilo principal, con una regla de eficiencia de tokens y autorrevisión del diff. Se retiran los cinco agentes, sus hooks, `scripts/probar-hooks-agentes.sh` y el trabajo `harness` del CI. No cambia nada de la app.
+
 ## [2.2.0] (sin publicar)
 Mejora 05 (ADR 0036): cada persona puede descargar todos sus datos y volver a cargarlos en otra instalación de la app. Motivo: la app se moverá a otra cuenta de AWS hacia 03/2027. La API sigue en `/v1`; solo se añaden rutas. Pendiente de etiqueta `v2.2.0` (la crea el usuario).
 

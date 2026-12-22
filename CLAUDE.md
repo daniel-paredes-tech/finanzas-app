@@ -7,12 +7,19 @@ Contexto y reglas del proyecto para Claude Code. Léelo entero al empezar cada s
 ## 1. Quién soy y cómo trabajamos
 
 - Soy estudiante de AWS y quiero ser cloud engineer. El proyecto es para **aprender** y para mi **portfolio**. Háblame siempre en **español**.
-- Antes de ejecutar algo, explica **qué** vas a hacer, **por qué** (y qué alternativa descartamos) y **qué concepto** de AWS o de diseño hay detrás.
+- Antes de ejecutar algo, explica **qué** vas a hacer, **por qué** (y qué alternativa descartamos) y **qué concepto** de AWS o de diseño hay detrás. **En 2 o 3 frases**, no en párrafos.
 - **Pide confirmación** antes de crear, modificar o borrar recursos en AWS. Los comandos de solo lectura (`describe`, `list`, `get`) puedes ejecutarlos directamente.
 - **Un bloque a la vez** (etapa, mantenimiento o mejora). Empieza cada uno con `/empezar-etapa` y ciérralo con `/cerrar-etapa`. No pases al siguiente sin mi confirmación.
 - Trabaja en **modo plan** para cualquier cambio que toque más de un archivo: primero el plan, luego mi visto bueno, luego el código.
 - Si algo falla, explica el error y su causa antes de arreglarlo.
 - De vez en cuando, propónme escribir yo un comando o una función para practicar.
+- **Eficiencia de tokens (prioridad alta, ADR 0037).** No me gusta desperdiciar tokens ni tiempo:
+  - **Sin subagentes.** Trabajas tú en el hilo principal: planificas, escribes tests y código y te revisas. Solo lanzas un agente si te lo pido.
+  - Lee lo justo (`grep`, `offset`/`limit`, `--query`), no releas lo ya leído y no explores "por si acaso".
+  - Respuestas y planes cortos; nada de florituras ni de repetir lo que ya está claro.
+  - Recorta el alcance a lo que pide el objetivo y aplaza lo demás a "Pendiente" en `docs/estado.md`.
+  - Propón `/compact` al cerrar cada sub-bloque o cuando el contexto crezca mucho.
+  - La calidad no se negocia: se demuestra con tests en verde y la prueba de extremo a extremo.
 - **Git y GitHub los manejo yo.** Tú nunca ejecutas comandos de Git que modifiquen nada (`add`, `commit`, `push`, `pull`, `merge`, `checkout`, `switch`, `branch <nombre>`, `rebase`, `reset`, `stash`, `tag`...) ni de GitHub CLI que creen o cambien nada (`gh pr create`, `gh pr merge`...). Ver la sección 4.
 
 ---
@@ -174,7 +181,7 @@ finanzas-app/
 
 ## 6. Harness agéntico
 
-El harness es lo que convierte a Claude Code en un colaborador fiable: reglas (este archivo), barreras automáticas (hooks y permisos), procedimientos repetibles (skills), revisores independientes (subagentes) y un bucle de verificación (tests).
+El harness es lo que convierte a Claude Code en un colaborador fiable: reglas (este archivo), barreras automáticas (hooks y permisos), procedimientos repetibles (skills) y un bucle de verificación (tests y CI). Sin subagentes (ADR 0037, sustituye al 0031): una segunda opinión puntual, solo si la pido, con `/code-review` o `/security-review`.
 
 | Pieza | Archivo | Qué garantiza |
 |---|---|---|
@@ -185,22 +192,16 @@ El harness es lo que convierte a Claude Code en un colaborador fiable: reglas (e
 | Skill | `/empezar-etapa` | Lee el estado, propone el plan de la etapa y espera aprobación (solo la lanzo yo) |
 | Skill | `/cerrar-etapa` | Ejecuta la *Definition of Done* completa (solo la lanzo yo) |
 | Skill | `/registrar-recurso` | Añade un recurso al registro con el formato correcto |
-| Hooks de agentes | `.claude/hooks/agentes/` | Cada agente lleva los suyos en su frontmatter: rutas en las que puede escribir, lista blanca de comandos (ninguno ejecuta `aws`), no entregar en rojo (implementador: hasta 3 bloqueos, después entrega con aviso), veredicto obligatorio (revisor), formato de ADR (arquitecto) y sin secretos (los cuatro que escriben). Se prueban con `scripts/probar-hooks-agentes.sh` (ADR 0031) |
-| Subagente | `arquitecto` | Plan de cada tarea, contratos, ADRs, sistema de diseño y maquetas. Solo escribe en `docs/decisiones/`, `docs/v2/` y `contratos/` |
-| Subagente | `tester` | Tests en rojo antes del código, casos límite, contraste de los temas y pruebas de staging. Solo escribe tests |
-| Subagente | `implementador` | Código mínimo hasta poner los tests en verde. No toca tests, docs ni AWS. El hook lo bloquea si entrega con lint o tests en rojo; tras 3 bloqueos le deja entregar con un aviso, y el hilo principal decide (normalmente, un test que está mal) |
-| Subagente | `revisor` | Solo lectura. Tres listas (arquitectura, seguridad e interfaz) y una última línea `Veredicto: ...` |
-| Subagente | `documentador` | `docs/estado.md`, `CHANGELOG.md`, guías y borrador del PR. No toca código, ADRs ni CLAUDE.md |
 
-### Bucle de trabajo por tarea (ADR 0031)
-El hilo principal orquesta a los agentes y es el único que habla conmigo y toca AWS.
-1. **`arquitecto`**: plan en `docs/v2/`, contrato primero (`openapi.yaml` o el esquema del evento) y ADR si hay decisión. **Apruebo el plan.**
-2. **`tester`**: tests que fallan por el motivo correcto.
-3. **`implementador`**: implementación mínima hasta que pasen (`make lint test` en la parte tocada).
-4. Hilo principal: crear o actualizar los recursos AWS (con mi confirmación), registrarlos con `/registrar-recurso`.
+### Bucle de trabajo por tarea (ADR 0037)
+Lo haces todo en el hilo principal, sin subagentes.
+1. **Plan breve** (en modo plan si toca más de un archivo): contrato primero (`openapi.yaml` o el esquema del evento) y ADR si hay decisión. **Apruebo el plan.**
+2. **Tests** que fallan por el motivo correcto.
+3. **Implementación** mínima hasta que pasen (`make lint test` en la parte tocada). Nunca "arreglar" un test para ponerlo en verde sin decírmelo.
+4. Crear o actualizar los recursos de AWS (con mi confirmación) y registrarlos con `/registrar-recurso`.
 5. Prueba de extremo a extremo con `curl` o desde la web (staging antes que producción).
-6. **`revisor`**: si su veredicto tiene bloqueantes, vuelta al paso 3 (o al 2 si falta un test).
-7. **`documentador`**: estado, CHANGELOG y guías.
+6. **Autorrevisión del diff** (`git diff --merge-base main`) con tres listas cortas: arquitectura (capas, contextos, idempotencia, versionado), seguridad (usuario del token, mínimo privilegio, sin secretos ni datos personales en logs) e interfaz (accesibilidad, errores). Si hay bloqueantes, se corrigen y se repite.
+7. Docs: `docs/estado.md`, `CHANGELOG.md` y las guías que cambien.
 8. Avisarme de que es buen momento para un commit (sección 4). **Lo hago yo.**
 
 ### Definition of Done (la comprueba `/cerrar-etapa`)
@@ -208,7 +209,7 @@ El hilo principal orquesta a los agentes y es el único que habla conmigo y toca
 - [ ] Prueba de extremo a extremo superada, incluido **repetir la misma petición con la misma `Idempotency-Key`** y **editar con un `If-Match` antiguo** (debe dar 412) cuando aplique.
 - [ ] Todos los recursos nuevos en `docs/registro-recursos.md` y comandos en el archivo del bloque en `docs/comandos/`, **sin secretos**.
 - [ ] ADR escrito para cada decisión nueva.
-- [ ] El `revisor` termina con `Veredicto: SIN BLOQUEANTES`.
+- [ ] Autorrevisión del diff sin bloqueantes, con las tres listas resumidas en el cierre.
 - [ ] `docs/estado.md` actualizado.
 - [ ] Todo commiteado por mí y pull request de la etapa propuesto (título y descripción). Lo creo y lo fusiono yo.
 
