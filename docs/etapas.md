@@ -88,5 +88,18 @@ Cada etapa empieza con `/empezar-etapa` y termina con `/cerrar-etapa`.
 
 **Terminado cuando:** ejecutar el generador dos veces el mismo mes envía un solo email, y `borrar-usuario.sh` sobre un usuario de prueba no deja nada suyo.
 
-### Etapa 10: descartada
-La etapa 10 (Terraform y réplica en otra región) se descartó el 13/12/2026 para terminar el proyecto y usar la app (ADR 0028). La infraestructura sigue gestionada con la CLI.
+### Etapa 10: Terraform por importación (ADR 0038)
+Retomada el 23/12/2026 (la había descartado el ADR 0028). Se importa lo que ya existe, sin recrear nada: la cuenta tiene datos reales.
+
+- **10.0 Base:** ADR 0038; bucket del estado `finanzas-terraform-estado-<sufijo>` (CLI); `versions.tf`, `providers.tf`, `backend.tf` con `use_lockfile`; `make terraform` (`fmt -check` y `validate`).
+- **10.1 Datos:** DynamoDB, S3, SQS y SNS, con `prevent_destroy` donde hay datos.
+- **10.2 Lambdas e IAM:** módulo `lambda` (función, rol, política, logs, alarma), permisos, invocación asíncrona y mapeos.
+- **10.3 Entrada:** API Gateway (rutas, integraciones, autorizador, stage) y Cognito.
+- **10.4 Eventos:** bus, reglas, destinos, Scheduler y notificaciones de S3.
+- **10.5 Web y coste:** CloudFront, Budgets y el rol OIDC de GitHub.
+- **10.6 Etiquetas:** `GestionadoPor=terraform` en un único `apply` de solo etiquetas; CLAUDE.md, README y arquitectura.
+- **10.7 Réplica:** `apply` en otra región, prueba de extremo a extremo y `destroy`.
+
+Flujo de cada sub-bloque de importación: bloques `import` → `terraform plan -generate-config-out=generado.tf` → refactorizar → plan con "N to import, 0 to add, 0 to change, 0 to destroy" → `apply` (solo escribe el estado).
+
+**Terminado cuando:** `terraform plan -detailed-exitcode` da 0 en toda la cuenta, las etiquetas dicen `GestionadoPor=terraform` sin más cambios, la app sigue funcionando y la réplica supera la prueba de extremo a extremo y se destruye sin dejar restos.

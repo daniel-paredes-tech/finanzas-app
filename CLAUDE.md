@@ -26,7 +26,7 @@ Contexto y reglas del proyecto para Claude Code. Léelo entero al empezar cada s
 
 ## 2. El producto en una frase y mapa de documentos
 
-Aplicación web **serverless** de finanzas personales para mí y algunas personas cercanas: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets y resumen mensual con IA. Proyecto **temporal**, en una cuenta del **plan gratuito**: se monta con la **AWS CLI**, registrando cada recurso en `docs/registro-recursos.md` y cada comando en `docs/comandos/`. Terraform se descartó (ADR 0028).
+Aplicación web **serverless** de finanzas personales para mí y algunas personas cercanas: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets y resumen mensual con IA. Proyecto **temporal**, en una cuenta del **plan gratuito**: se monta con la **AWS CLI**, registrando cada recurso en `docs/registro-recursos.md` y cada comando en `docs/comandos/`. En la etapa 10 se importa a **Terraform** (`infra/terraform/`, ADR 0038, sustituye al 0028).
 
 El detalle vive en `docs/`. **Antes de trabajar en algo, lee el documento que le corresponde.** Si un documento contradice a este archivo, manda CLAUDE.md y me avisas.
 
@@ -222,7 +222,7 @@ Cada recurso creado, incluidos los "invisibles" (roles, políticas, permisos `ad
 | Etapa | Contexto | Servicio | Nombre | ID / ARN | Notas |
 |---|---|---|---|---|---|
 
-Es el inventario de toda la infraestructura (ADR 0028: sin Terraform).
+Es el inventario de toda la infraestructura hasta la etapa 10; desde entonces lo es el código de Terraform (ADR 0038).
 
 ---
 
