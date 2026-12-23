@@ -1,0 +1,15 @@
+{
+  "Rules": [
+    {
+      "ID": "versiones-antiguas-30-dias",
+      "Status": "Enabled",
+      "Filter": {},
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 30
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    }
+  ]
+}

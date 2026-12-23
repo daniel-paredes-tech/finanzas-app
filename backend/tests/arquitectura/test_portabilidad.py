@@ -257,16 +257,18 @@ def test_ff28_el_comprobador_mira_dentro_de_listas_y_condiciones() -> None:
 
 # --- FF-29: el borrado vacía cada bucket de personas ------------------------------------------
 
-BUCKETS_DE_LA_WEB = frozenset({"web", "frontend", "web-staging"})
+# Buckets sin claves `<sub>/`: la web y el estado de Terraform (ADR 0038).
+BUCKETS_SIN_DATOS_DE_PERSONAS = frozenset({"web", "frontend", "web-staging", "terraform-estado"})
 
 
 def problemas_de_borrado(carpetas: list[str], script: str) -> list[str]:
-    """FF-29: cada carpeta de `infra/s3/` que guarda claves `<sub>/` (todas salvo las de la web)
-    tiene su variable `BUCKET_<NOMBRE>` en `scripts/borrar-usuario.sh`."""
+    """FF-29: cada carpeta de `infra/s3/` que guarda claves `<sub>/` (todas salvo
+    `BUCKETS_SIN_DATOS_DE_PERSONAS`) tiene su variable `BUCKET_<NOMBRE>` en
+    `scripts/borrar-usuario.sh`."""
     problemas = []
     for nombre in sorted(carpetas):
         variable = f"BUCKET_{nombre.upper().replace('-', '_')}"
-        if nombre not in BUCKETS_DE_LA_WEB and variable not in script:
+        if nombre not in BUCKETS_SIN_DATOS_DE_PERSONAS and variable not in script:
             problemas.append(
                 f"infra/s3/{nombre}: el bucket no aparece en scripts/borrar-usuario.sh "
                 f"(falta {variable})"

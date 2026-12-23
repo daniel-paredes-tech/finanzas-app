@@ -2,6 +2,11 @@
 
 Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versiones [SemVer](https://semver.org/lang/es/). Fechas en formato europeo.
 
+## [Sin publicar]
+
+### Añadido
+- Etapa 10 (ADR 0038, sustituye al 0028): **la infraestructura pasa a Terraform por importación**. Sub-bloque 10.0: código base en `infra/terraform/` (proveedor AWS 6.75.0 fijado, backend S3 parcial con bloqueo nativo `use_lockfile`), bucket del estado `finanzas-terraform-estado-81810f4e` (versionado, solo TLS) y `make terraform` (`fmt -check` y `validate`). No cambia nada de la app.
+
 ## [2.3.0] (22/12/2026)
 Mejora 06: editar movimientos desde la lista del mes. Solo frontend; la API no cambia.
 
