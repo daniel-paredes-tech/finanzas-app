@@ -5,3 +5,9 @@ variable "region" {
   type        = string
   default     = "eu-south-2"
 }
+
+variable "proteger_datos" {
+  description = "Protección contra borrado del lado de AWS en lo que guarda datos reales. Solo la réplica la pone a false para poder destruirse."
+  type        = bool
+  default     = true
+}

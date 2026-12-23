@@ -6,6 +6,7 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ### Añadido
 - Etapa 10 (ADR 0038, sustituye al 0028): **la infraestructura pasa a Terraform por importación**. Sub-bloque 10.0: código base en `infra/terraform/` (proveedor AWS 6.75.0 fijado, backend S3 parcial con bloqueo nativo `use_lockfile`), bucket del estado `finanzas-terraform-estado-81810f4e` (versionado, solo TLS) y `make terraform` (`fmt -check` y `validate`). No cambia nada de la app.
+- Etapa 10, sub-bloque 10.1: **los datos, importados a Terraform** sin tocarlos (69 recursos): tablas de DynamoDB (`datos.tf`), colas SQS y sus políticas (`colas.tf`), buckets S3 con sus piezas y el bloqueo público de la cuenta (`buckets.tf`) y temas SNS (`temas.tf`). Protección contra borrado del lado de AWS con `var.proteger_datos`. Las suscripciones de email quedan fuera (datos personales).
 
 ## [2.3.0] (22/12/2026)
 Mejora 06: editar movimientos desde la lista del mes. Solo frontend; la API no cambia.

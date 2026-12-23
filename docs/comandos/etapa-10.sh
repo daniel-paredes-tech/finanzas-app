@@ -30,3 +30,50 @@ aws s3api put-bucket-lifecycle-configuration --bucket $B --lifecycle-configurati
 
 # Etiquetas obligatorias.
 aws s3api put-bucket-tagging --bucket $B --tagging 'TagSet=[{Key=Proyecto,Value=finanzas-app},{Key=Etapa,Value=10},{Key=Contexto,Value=plataforma},{Key=GestionadoPor,Value=cli}]' --profile finanzas
+
+# ---------------------------------------------------------------------------
+# 10.0 Primer init con backend (lo escribió el usuario), plan vacío y apply vacío,
+#   que escribe el primer estado en produccion/ (versionado; el .tflock se borra al acabar).
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform init -backend-config=entornos/produccion.backend.hcl
+terraform -chdir=infra/terraform plan
+terraform -chdir=infra/terraform apply
+
+# ---------------------------------------------------------------------------
+# 10.1 Ronda 1, DynamoDB, 23/12/2026: finanzas-datos y finanzas-idempotencia.
+#   Flujo: bloques import en importar.tf -> borrador generado -> datos.tf limpio
+#   -> "2 to import, 0 to add, 0 to change, 0 to destroy" -> apply (solo escribe
+#   el estado) -> borrar importar.tf -> plan sin cambios (exit 0).
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform plan -generate-config-out=generado.tf
+terraform -chdir=infra/terraform apply
+terraform -chdir=infra/terraform plan -detailed-exitcode
+terraform -chdir=infra/terraform state list
+
+# ---------------------------------------------------------------------------
+# 10.1 Ronda 2, SQS, 23/12/2026: 18 colas (16 de fallidos y 2 de trabajo) y 15 políticas.
+#   for_each sobre mapas en colas.tf; bloques import con for_each. Dos hallazgos:
+#   - "Self-referential block": la cola de trabajo apuntaba a su DLQ dentro del mismo
+#     recurso; se separaron aws_sqs_queue.fallidos y aws_sqs_queue.trabajo.
+#   - max_message_size: SQS usa 1 MiB por defecto desde 2025 y el proveedor asume 256 KiB;
+#     sin declararlo, el apply habría reducido el límite de las 18 colas.
+#   "33 to import, 0 to add, 0 to change, 0 to destroy" -> apply -> plan sin cambios.
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform plan
+terraform -chdir=infra/terraform apply
+terraform -chdir=infra/terraform plan -detailed-exitcode
+
+# ---------------------------------------------------------------------------
+# 10.1 Ronda 3, S3 y SNS, 23/12/2026: 5 buckets (bucket, bloqueo público, propiedad,
+#   cifrado), 3 políticas solo TLS, 3 ciclos de vida, 3 CORS, 2 políticas de la web,
+#   bloqueo público de la cuenta y 2 temas. Borrador generado solo para lo irregular
+#   (ciclos de vida, CORS, políticas de la web) y pasado a for_each. Hallazgo: un
+#   "filter {}" vacío no es igual a "sin filtro" para el plan; se quita.
+#   Fuera de Terraform: las 4 suscripciones de email (datos personales) y el bucket
+#   tf-lab-website-15bc8625 (no es del proyecto).
+#   "34 to import, 0 to add, 0 to change, 0 to destroy" -> apply -> plan sin cambios.
+#   Estado: 69 recursos + data.aws_caller_identity.
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform plan -generate-config-out=generado.tf
+terraform -chdir=infra/terraform apply
+terraform -chdir=infra/terraform plan -detailed-exitcode
