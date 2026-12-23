@@ -1,0 +1,44 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "HuellasSoloEnParticionesDeUsuario",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:PutItem"
+      ],
+      "Resource": "arn:aws:dynamodb:${region}:${cuenta}:table/finanzas-datos",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "dynamodb:LeadingKeys": [
+            "USER#*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "FallidosDeLaInvocacionAsincronaASuCola",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:${region}:${cuenta}:finanzas-importacion-fallidos"
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${region}:${cuenta}:log-group:/aws/lambda/finanzas-proyector-huellas-importacion:*"
+    },
+    {
+      "Sid": "XRayNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": [
+        "xray:PutTraceSegments",
+        "xray:PutTelemetryRecords"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

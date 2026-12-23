@@ -77,3 +77,22 @@ terraform -chdir=infra/terraform plan -detailed-exitcode
 terraform -chdir=infra/terraform plan -generate-config-out=generado.tf
 terraform -chdir=infra/terraform apply
 terraform -chdir=infra/terraform plan -detailed-exitcode
+
+# ---------------------------------------------------------------------------
+# 10.2 Lambdas e IAM, 24/12/2026: modulo propio modules/lambda (rol, politica en
+#   linea, logs, funcion, invocacion asincrona) llamado 29 veces con for_each, y
+#   los 3 mapeos de eventos (stream del outbox y las 2 colas de trabajo).
+#   Sin borrador generado: -generate-config-out no funciona dentro de modulos.
+#   La tabla de locals.lambdas y las 29 plantillas politicas/lambda/*.json.tftpl
+#   se generaron con jq y sed desde get-function, list-roles, get-role-policy y
+#   get-function-event-invoke-config (sustituyendo cuenta, region, pool y buckets).
+#   Nuevo proveedor hashicorp/archive (zip provisional): init de nuevo.
+#   Primer plan: 1 cambio en el mapeo del stream (etiquetas, metrics_config y el
+#   orden de claves de jsonencode en dos filtros); corregido en el codigo.
+#   "135 to import, 0 to add, 0 to change, 0 to destroy" -> apply -> plan sin cambios.
+#   Estado: 204 recursos.
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform init -backend-config=entornos/produccion.backend.hcl
+terraform -chdir=infra/terraform plan
+terraform -chdir=infra/terraform apply
+terraform -chdir=infra/terraform plan -detailed-exitcode

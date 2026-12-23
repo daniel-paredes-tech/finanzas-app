@@ -1,0 +1,48 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LeerSusTransaccionesSoloEnParticionesDeUsuario",
+      "Effect": "Allow",
+      "Action": "dynamodb:Query",
+      "Resource": "arn:aws:dynamodb:${region}:${cuenta}:table/finanzas-datos",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "dynamodb:LeadingKeys": [
+            "USER#*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "EscribirSoloSuParte",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::${bucket_portabilidad}/*/exportaciones/*/transacciones.parte.json"
+    },
+    {
+      "Sid": "FallidosDeLaInvocacionAsincronaASuCola",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:${region}:${cuenta}:finanzas-transacciones-portabilidad-fallidos"
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${region}:${cuenta}:log-group:/aws/lambda/finanzas-transacciones-portabilidad:*"
+    },
+    {
+      "Sid": "XRayNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": [
+        "xray:PutTraceSegments",
+        "xray:PutTelemetryRecords"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

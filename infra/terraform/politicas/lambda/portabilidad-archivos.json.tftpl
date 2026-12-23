@@ -1,0 +1,87 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PortabilidadSoloEnParticionesDeUsuario",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:UpdateItem"
+      ],
+      "Resource": "arn:aws:dynamodb:${region}:${cuenta}:table/finanzas-datos",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "dynamodb:LeadingKeys": [
+            "USER#*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "LeerPartesSubidaYResultados",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::${bucket_portabilidad}/*/exportaciones/*/*.parte.json",
+        "arn:aws:s3:::${bucket_portabilidad}/*/importaciones/*/archivo.subida.zip",
+        "arn:aws:s3:::${bucket_portabilidad}/*/importaciones/*/*.resultado.json"
+      ]
+    },
+    {
+      "Sid": "EscribirElZipYLasPartesImportadas",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::${bucket_portabilidad}/*/exportaciones/*/mis-datos-finanzas.zip",
+        "arn:aws:s3:::${bucket_portabilidad}/*/importaciones/*/*.import.json"
+      ]
+    },
+    {
+      "Sid": "BorrarLoQueYaNoHaceFalta",
+      "Effect": "Allow",
+      "Action": "s3:DeleteObject",
+      "Resource": [
+        "arn:aws:s3:::${bucket_portabilidad}/*/exportaciones/*/*.parte.json",
+        "arn:aws:s3:::${bucket_portabilidad}/*/importaciones/*/archivo.subida.zip",
+        "arn:aws:s3:::${bucket_portabilidad}/*/importaciones/*/*.import.json"
+      ]
+    },
+    {
+      "Sid": "ListarSoloLasPartesDeUnaExportacion",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::${bucket_portabilidad}",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "*/exportaciones/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "FallidosDeLaInvocacionAsincronaASuCola",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:${region}:${cuenta}:finanzas-portabilidad-fallidos"
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${region}:${cuenta}:log-group:/aws/lambda/finanzas-portabilidad-archivos:*"
+    },
+    {
+      "Sid": "XRayNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": [
+        "xray:PutTraceSegments",
+        "xray:PutTelemetryRecords"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

@@ -9,5 +9,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0" # cualquier 6.x, nunca un 7.0 que pueda romper algo
     }
+    # Crea en local el zip provisional de las Lambdas (lambdas.tf).
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.0"
+    }
   }
 }
