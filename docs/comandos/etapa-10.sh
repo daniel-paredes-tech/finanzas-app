@@ -96,3 +96,18 @@ terraform -chdir=infra/terraform init -backend-config=entornos/produccion.backen
 terraform -chdir=infra/terraform plan
 terraform -chdir=infra/terraform apply
 terraform -chdir=infra/terraform plan -detailed-exitcode
+
+# ---------------------------------------------------------------------------
+# 10.3 API Gateway y Cognito, 24/12/2026: borrador con -generate-config-out solo
+#   para las piezas sueltas (API, autorizador, stage, una integracion, un permiso,
+#   pool y clientes); rutas, integraciones y permisos pasados a for_each (las 34
+#   rutas, generadas desde get-routes). Primer plan: ciclo pool <-> triggers (el
+#   pool referenciaba module.lambda y las Lambdas el ID del pool); se rompe con los
+#   ARNs de lambda_config construidos como texto. El parametro SSM del hash del
+#   codigo de invitacion queda fuera (ADR 0038).
+#   "59 to import, 0 to add, 0 to change, 0 to destroy" -> apply -> plan sin cambios.
+#   Estado: 263 recursos.
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform plan -generate-config-out=generado.tf
+terraform -chdir=infra/terraform apply
+terraform -chdir=infra/terraform plan -detailed-exitcode

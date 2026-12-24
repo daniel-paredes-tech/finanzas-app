@@ -6,9 +6,8 @@ locals {
   # Capa pública de Powertools for AWS Lambda (la publica AWS en su cuenta 017000801446).
   capa_powertools = "arn:aws:lambda:${var.region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-arm64:44"
 
-  # Todavía literales: se convierten en referencias al importar Cognito (10.3)
-  # y el bus de eventos (10.4).
-  id_user_pool = "eu-south-2_EVKzVxutg"
+  # El bus todavía es literal: se convierte en referencia al importarlo (10.4).
+  id_user_pool = aws_cognito_user_pool.usuarios.id
   bus_eventos  = "finanzas-eventos"
 
   # Perfil de inferencia europeo de Bedrock (ADR 0003).
