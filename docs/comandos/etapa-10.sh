@@ -111,3 +111,17 @@ terraform -chdir=infra/terraform plan -detailed-exitcode
 terraform -chdir=infra/terraform plan -generate-config-out=generado.tf
 terraform -chdir=infra/terraform apply
 terraform -chdir=infra/terraform plan -detailed-exitcode
+
+# ---------------------------------------------------------------------------
+# 10.4 Eventos, 24/12/2026: bus, 13 reglas, 13 destinos y 12 permisos (eventos.tf),
+#   grupo y 2 programaciones del Scheduler con sus 2 roles (programaciones.tf), y
+#   3 notificaciones de S3 con 2 permisos (notificaciones.tf). Escrito a mano desde
+#   describe-rule, list-targets-by-rule, get-schedule, get-role-policy y
+#   get-bucket-notification-configuration. Primer plan: 1 cambio de orden en la
+#   notificacion de portabilidad (dynamic sobre un mapa); corregido con una lista.
+#   "51 to import, 0 to add, 0 to change, 0 to destroy" -> apply -> plan sin cambios.
+#   Estado: 314 recursos.
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform plan
+terraform -chdir=infra/terraform apply
+terraform -chdir=infra/terraform plan -detailed-exitcode

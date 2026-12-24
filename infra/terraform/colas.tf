@@ -82,7 +82,6 @@ resource "aws_sqs_queue" "trabajo" {
 }
 
 # Mínimo privilegio: cada cola acepta mensajes solo de su regla de EventBridge.
-# En el 10.4, el ARN de la regla pasará a ser una referencia a la regla importada.
 resource "aws_sqs_queue_policy" "regla" {
   for_each = local.colas_con_regla
 
@@ -96,7 +95,7 @@ resource "aws_sqs_queue_policy" "regla" {
       Action    = "sqs:SendMessage"
       Resource  = local.colas[each.key].arn
       Condition = {
-        ArnEquals = { "aws:SourceArn" = "arn:aws:events:${var.region}:${local.cuenta}:rule/finanzas-eventos/${each.value.regla}" }
+        ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.regla[trimprefix(each.value.regla, "finanzas-")].arn }
       }
     }]
   })
