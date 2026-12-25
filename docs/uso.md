@@ -176,7 +176,7 @@ aws accessanalyzer list-findings-v2 --analyzer-arn "<ARN_DEL_ANALIZADOR>" --filt
 Los scripts `scripts/probar-api-transacciones.sh`, `probar-presupuestos.sh`, `probar-recurrentes.sh` y `probar-cupo.sh` necesitan **dos cuentas de prueba**. Desde el mantenimiento 02 no existen (se borraron), así que hay que recrearlas para la ocasión y borrarlas al terminar:
 
 1. Crear las dos cuentas sin email (`aws cognito-idp admin-create-user ... --message-action SUPPRESS`, con direcciones `@example.com`; el ejemplo está en `docs/comandos/mejora-04.sh`, paso 6). La contraseña la pone cada script, aleatoria y en una variable: no la apuntes en ningún archivo.
-2. Exportar `AWS_PROFILE`, `API_URL`, `COGNITO_USER_POOL_ID` y `COGNITO_CLIENTE_PRUEBAS_ID` y lanzar los scripts.
+2. Exportar `AWS_PROFILE`, `API_URL`, `COGNITO_USER_POOL_ID` y `COGNITO_CLIENTE_PRUEBAS_ID` y lanzar los scripts. Contra otro entorno (otra región o una cuenta nueva), también `AWS_REGION` y `WEB_ORIGEN=https://<dominio de su web>`: sin él, la prueba de CORS espera el dominio de la web de producción.
 3. **Borrar las cuentas**, y sus datos, con `scripts/borrar-usuario.sh <sub>` (simula) y `scripts/borrar-usuario.sh <sub> --confirmar` (**pide escribir BORRAR**; lo ejecutas tú). Repite la simulación pasado un rato (ver "Borrar a alguien").
 
 Los scripts limpian lo que crean, pero los eventos llegan después: por eso se borra la cuenta entera.

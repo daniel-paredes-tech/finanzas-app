@@ -121,12 +121,14 @@ id_token_rechazado_en "/v1/transacciones?mes=2026-12"
 
 echo "8. CORS (preflight del navegador)"
 # El origen de la web (CloudFront): localhost solo está permitido mientras se desarrolla (scripts/cors-desarrollo.sh).
-curl -sS -o /dev/null -D "$T/cors.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: https://d2p2v3xreq3qqe.cloudfront.net" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: authorization,if-match,content-type"
-comprobar "origen permitido" "https://d2p2v3xreq3qqe.cloudfront.net" "$(cabecera cors access-control-allow-origin)"
+# Por defecto, la web de producción; otro entorno (la réplica, una cuenta nueva) lo indica con WEB_ORIGEN.
+ORIGEN="${WEB_ORIGEN:-https://d2p2v3xreq3qqe.cloudfront.net}"
+curl -sS -o /dev/null -D "$T/cors.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: $ORIGEN" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: authorization,if-match,content-type"
+comprobar "origen permitido" "$ORIGEN" "$(cabecera cors access-control-allow-origin)"
 comprobar "authorization permitida" "authorization,content-type,idempotency-key,if-match,if-none-match" "$(cabecera cors access-control-allow-headers)"
-curl -sS -o /dev/null -D "$T/cors_vieja.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: https://d2p2v3xreq3qqe.cloudfront.net" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: x-usuario-prueba"
+curl -sS -o /dev/null -D "$T/cors_vieja.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: $ORIGEN" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: x-usuario-prueba"
 comprobar "x-usuario-prueba ya no permitida" "" "$(cabecera cors_vieja access-control-allow-headers)"
-curl -sS -o /dev/null -D "$T/cors2.h" "$API/v1/transacciones?mes=2026-12" -H "Origin: https://d2p2v3xreq3qqe.cloudfront.net" -H "Authorization: Bearer $TOKEN_A"
+curl -sS -o /dev/null -D "$T/cors2.h" "$API/v1/transacciones?mes=2026-12" -H "Origin: $ORIGEN" -H "Authorization: Bearer $TOKEN_A"
 comprobar "cabeceras expuestas" "etag,location" "$(cabecera cors2 access-control-expose-headers)"
 curl -sS -o /dev/null -D "$T/cors3.h" -X OPTIONS "$API/v1/transacciones" -H "Origin: https://otra-web.example" -H "Access-Control-Request-Method: POST"
 comprobar "otro origen no recibe permiso" "" "$(cabecera cors3 access-control-allow-origin)"
