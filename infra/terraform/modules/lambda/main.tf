@@ -70,8 +70,10 @@ resource "aws_lambda_function" "funcion" {
 
   lifecycle {
     # El código lo despliega scripts/empaquetar-lambda.sh, no Terraform:
-    # sin esto, cada despliegue aparecería como deriva.
-    ignore_changes = [filename, source_code_hash]
+    # sin esto, cada despliegue aparecería como deriva. "publish" solo cuenta
+    # al desplegar código (no se publican versiones); la importación lo deja
+    # vacío y no hace falta que un apply lo toque.
+    ignore_changes = [filename, source_code_hash, publish]
   }
 }
 

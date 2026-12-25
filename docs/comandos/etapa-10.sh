@@ -143,3 +143,16 @@ terraform -chdir=infra/terraform show -json plan-10-5.plan | jq '.resource_chang
 terraform -chdir=infra/terraform apply
 aws resourcegroupstaggingapi get-resources --tag-filters Key=Proyecto,Values=finanzas-app --profile finanzas --query 'ResourceTagMappingList[].ResourceARN' --output text
 terraform -chdir=infra/terraform plan -detailed-exitcode
+
+# ---------------------------------------------------------------------------
+# 10.6 Etiquetas, 25/12/2026: default_tags GestionadoPor = "terraform" (providers.tf)
+#   y "publish" en el ignore_changes del modulo lambda. Plan guardado y analizado:
+#   159 update, solo tags/tags_all, unico valor nuevo GestionadoPor=terraform.
+#   "0 to add, 159 to change, 0 to destroy" -> apply -> plan sin cambios.
+#   Quedan en cli: el bucket del estado y el parametro SSM (fuera de Terraform).
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform plan -out=plan-10-6.plan
+terraform -chdir=infra/terraform show -json plan-10-6.plan | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | [(.change.actions | join(",")), ([.change.before as $b | .change.after | to_entries[] | select($b[.key] != .value) | .key] | join(","))] | @tsv' | sort | uniq -c
+terraform -chdir=infra/terraform apply
+terraform -chdir=infra/terraform plan -detailed-exitcode
+aws resourcegroupstaggingapi get-resources --tag-filters Key=GestionadoPor,Values=cli --profile finanzas --query 'ResourceTagMappingList[].ResourceARN' --output text
