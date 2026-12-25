@@ -44,7 +44,7 @@ define pytest
 endef
 
 .DEFAULT_GOAL := ayuda
-.PHONY: ayuda instalar instalar-backend instalar-frontend bloquear lint lint-backend lint-frontend test test-backend test-frontend test-unit contratos empaquetar frontend-dev
+.PHONY: ayuda instalar instalar-backend instalar-frontend bloquear lint lint-backend lint-frontend test test-backend test-frontend test-unit contratos empaquetar frontend-dev terraform
 
 ayuda: ## Lista las tareas disponibles
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -102,6 +102,11 @@ contratos: ## Tests de contrato (eventos y API contra sus esquemas)
 
 # Contexto que se empaqueta (nombre del paquete Python, con guion bajo).
 CONTEXTO ?= transacciones
+
+terraform: ## Formato y validación del código de Terraform (infra/terraform, sin tocar AWS)
+	terraform -chdir=infra/terraform fmt -check -recursive
+	terraform -chdir=infra/terraform init -backend=false -input=false >/dev/null
+	terraform -chdir=infra/terraform validate
 
 empaquetar: ## Zip reproducible de un contexto en dist/ (CONTEXTO=transacciones; plataforma = publicador)
 	scripts/empaquetar-lambda.sh $(CONTEXTO)

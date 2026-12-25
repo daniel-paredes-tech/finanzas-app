@@ -2,7 +2,7 @@
 
 Aplicación web **serverless** de finanzas personales en AWS: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets, y resumen mensual con IA.
 
-Proyecto de aprendizaje y portfolio: se monta paso a paso con la **AWS CLI**, registrando cada recurso ([`docs/registro-recursos.md`](docs/registro-recursos.md)) y cada comando ([`docs/comandos/`](docs/comandos/)). Terraform se descartó al final (ADR 0028).
+Proyecto de aprendizaje y portfolio: se montó paso a paso con la **AWS CLI**, registrando cada recurso ([`docs/registro-recursos.md`](docs/registro-recursos.md)) y cada comando ([`docs/comandos/`](docs/comandos/)), y después se **importó entera a Terraform** ([`infra/terraform/`](infra/terraform/), ADR 0038): 342 recursos adoptados sin recrear nada, con un `terraform plan` sin cambios como prueba.
 
 ## Arquitectura en una línea
 
@@ -40,4 +40,4 @@ make             # lista todas las tareas
 
 ## Estado
 
-Se construyó en 10 etapas ([`docs/etapas.md`](docs/etapas.md); la 10, Terraform, se descartó) y dos bloques de mantenimiento. El estado final está en [`docs/estado.md`](docs/estado.md).
+Se construyó en 10 etapas ([`docs/etapas.md`](docs/etapas.md); la 10, Terraform por importación, se retomó al final) y varios bloques de mantenimiento y mejora. El estado final está en [`docs/estado.md`](docs/estado.md).

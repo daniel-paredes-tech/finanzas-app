@@ -2,6 +2,19 @@
 
 Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versiones [SemVer](https://semver.org/lang/es/). Fechas en formato europeo.
 
+## [Sin publicar]
+
+### Añadido
+- Etapa 10 (ADR 0038, sustituye al 0028): **la infraestructura pasa a Terraform por importación**. Sub-bloque 10.0: código base en `infra/terraform/` (proveedor AWS 6.75.0 fijado, backend S3 parcial con bloqueo nativo `use_lockfile`), bucket del estado `finanzas-terraform-estado-81810f4e` (versionado, solo TLS) y `make terraform` (`fmt -check` y `validate`). No cambia nada de la app.
+- Etapa 10, sub-bloque 10.1: **los datos, importados a Terraform** sin tocarlos (69 recursos): tablas de DynamoDB (`datos.tf`), colas SQS y sus políticas (`colas.tf`), buckets S3 con sus piezas y el bloqueo público de la cuenta (`buckets.tf`) y temas SNS (`temas.tf`). Protección contra borrado del lado de AWS con `var.proteger_datos`. Las suscripciones de email quedan fuera (datos personales).
+- Etapa 10, sub-bloque 10.2: **las 29 Lambdas, importadas a Terraform** (135 recursos) con un módulo propio, `modules/lambda` (rol, política en línea, logs a 7 días, función e invocación asíncrona), más los 3 mapeos de eventos. Las políticas son plantillas de `templatefile` sin la cuenta ni la región escritas a mano. El código sigue desplegándose con `scripts/empaquetar-lambda.sh` (`ignore_changes`).
+- Etapa 10, sub-bloque 10.3: **API Gateway y Cognito, importados a Terraform** (59 recursos): API HTTP con sus 34 rutas, integraciones, autorizador JWT, stage con throttling y log de acceso; User Pool con protección contra borrado, sus 2 clientes y los permisos de invocación de la API y de los triggers.
+- Etapa 10, sub-bloque 10.4: **los eventos, importados a Terraform** (51 recursos): bus y 13 reglas de EventBridge con sus destinos y permisos, las 2 programaciones del Scheduler con sus roles y las 3 notificaciones de S3. Las políticas de las colas y las Lambdas ya apuntan a las reglas y al bus por referencia.
+- Etapa 10, sub-bloque 10.5: **la importación a Terraform, completa** (342 recursos; el plan de toda la cuenta sale sin cambios): CloudFront de producción y staging con su política de cabeceras, presupuesto y acción de corte, detección de anomalías de coste, despliegue desde GitHub por OIDC, alarmas y Access Analyzer. Los emails de los avisos van en un archivo local fuera del repositorio. La acción de corte recibe las etiquetas que le faltaban.
+- Etapa 10, sub-bloque 10.6: **`GestionadoPor=terraform`** en los 159 recursos etiquetables (un único `apply` de solo etiquetas, comprobado con el plan en JSON). CLAUDE.md, README, arquitectura y la guía de uso pasan a "todo con Terraform": el inventario es el código y `docs/registro-recursos.md` queda como historia.
+- Etapa 10, sub-bloque 10.7 (ADR 0039): **réplica completa en `eu-west-1`** con un workspace de Terraform (328 recursos), probada de extremo a extremo y destruida. El código deriva el entorno del workspace (`entorno.tf`), prefija solo los nombres globales y crea los recursos de cuenta solo en producción (`count` y `moved`). La URL de la API en la CSP sale de un data source. Arreglos que solo aparecían al crear desde cero: el SMS de la invitación de Cognito y el origen web fijo en `probar-api-transacciones.sh` (ahora `WEB_ORIGEN`).
+- **Etapa 10 cerrada** (25/12/2026): `terraform plan -detailed-exitcode` = 0 en toda la cuenta y deriva de código 29 de 29.
+
 ## [2.3.0] (22/12/2026)
 Mejora 06: editar movimientos desde la lista del mes. Solo frontend; la API no cambia.
 

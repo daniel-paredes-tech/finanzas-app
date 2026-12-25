@@ -26,7 +26,7 @@ Contexto y reglas del proyecto para Claude Code. Léelo entero al empezar cada s
 
 ## 2. El producto en una frase y mapa de documentos
 
-Aplicación web **serverless** de finanzas personales para mí y algunas personas cercanas: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets y resumen mensual con IA. Proyecto **temporal**, en una cuenta del **plan gratuito**: se monta con la **AWS CLI**, registrando cada recurso en `docs/registro-recursos.md` y cada comando en `docs/comandos/`. Terraform se descartó (ADR 0028).
+Aplicación web **serverless** de finanzas personales para mí y algunas personas cercanas: registro rápido de gastos e ingresos, tasa de ahorro, proyección a fin de mes, presupuestos, recurrentes, importación de CSV y tickets y resumen mensual con IA. Proyecto **temporal**, en una cuenta del **plan gratuito**: se montó con la **AWS CLI** (etapas 0 a 9, con `docs/registro-recursos.md` y `docs/comandos/`) y en la etapa 10 se importó entera a **Terraform** (`infra/terraform/`, ADR 0038, sustituye al 0028): desde entonces, la infraestructura se cambia solo con Terraform.
 
 El detalle vive en `docs/`. **Antes de trabajar en algo, lee el documento que le corresponde.** Si un documento contradice a este archivo, manda CLAUDE.md y me avisas.
 
@@ -121,8 +121,9 @@ Todo se diseña asumiendo que **cualquier mensaje puede llegar dos veces** (los 
 
 ### Convenciones
 - Prefijo `finanzas-`. Buckets con sufijo aleatorio.
-- Etiquetas en todo recurso: `Proyecto=finanzas-app`, `Etapa=<n>`, `Contexto=<contexto>`, `GestionadoPor=cli`.
-- **Nada se crea desde la consola web.**
+- Etiquetas en todo recurso: `Proyecto=finanzas-app`, `Etapa=<n>`, `Contexto=<contexto>` y `GestionadoPor=terraform` (las dos fijas las pone `default_tags`; `GestionadoPor=cli` solo en lo que queda fuera de Terraform, ADR 0038).
+- **Nada se crea ni se cambia desde la consola web ni con la CLI:** todo recurso va en `infra/terraform/` y se aplica con `terraform apply` tras revisar el plan (con mi confirmación). La CLI, solo para leer y para lo que el ADR 0038 deja fuera (suscripciones de email, el parámetro SSM del código de invitación, el bucket del estado). Los interruptores de `apagar-app.sh` y `encender-app.sh` están en `ignore_changes`.
+- Los datos personales que necesite Terraform (los emails de los avisos de coste) van en `infra/terraform/avisos.auto.tfvars`, que crea el usuario y Git ignora; nunca en el código.
 - En Python, los contextos con guion usan guion bajo en el paquete (`resumen-ia` → `resumen_ia`).
 - Commits pequeños con [Conventional Commits](https://www.conventionalcommits.org/) (`feat(transacciones): ...`).
 
@@ -167,12 +168,15 @@ finanzas-app/
 │       ├── integracion/        # adaptadores con moto
 │       └── contratos/          # eventos y API contra sus esquemas
 ├── frontend/
-├── infra/                      #  # JSON de políticas, alarmas, reglas y CORS que usan los comandos de la CLI
+├── infra/
+│   ├── terraform/              # la infraestructura como código (ADR 0038): un .tf por área,
+│   │                           # modules/lambda y politicas/lambda/*.json.tftpl
+│   └── ...                     # JSON de la época de la CLI: historia (algunos los usan los scripts)
 ├── scripts/                    # empaquetar-lambda.sh, migrar.sh, deploy-frontend.sh, borrar-usuario.sh
 └── docs/
     ├── producto.md · arquitectura.md · modelo-datos.md · eventos.md · api.md · etapas.md
     ├── estado.md               # dónde estamos (lo lee el hook de inicio de sesión)
-    ├── registro-recursos.md
+    ├── registro-recursos.md    # inventario de la época de la CLI (congelado desde la etapa 10)
     ├── decisiones/             # ADRs
     └── comandos/               # etapa-N.sh, mantenimiento-NN.sh o mejora-NN.sh con los comandos ejecutados (sin secretos)
 ```
@@ -191,14 +195,14 @@ El harness es lo que convierte a Claude Code en un colaborador fiable: reglas (e
 | Hook de contexto | `.claude/hooks/contexto-sesion.sh` | Al empezar, reanudar o compactar: inyecta `docs/estado.md` |
 | Skill | `/empezar-etapa` | Lee el estado, propone el plan de la etapa y espera aprobación (solo la lanzo yo) |
 | Skill | `/cerrar-etapa` | Ejecuta la *Definition of Done* completa (solo la lanzo yo) |
-| Skill | `/registrar-recurso` | Añade un recurso al registro con el formato correcto |
+| Terraform | `infra/terraform/` | `make terraform` (`fmt -check` y `validate`); `terraform plan -detailed-exitcode` da 0 si AWS coincide con el código (deriva de configuración) y `scripts/comprobar-deriva.sh`, si el código de las Lambdas coincide con el repositorio (deriva de código) |
 
 ### Bucle de trabajo por tarea (ADR 0037)
 Lo haces todo en el hilo principal, sin subagentes.
 1. **Plan breve** (en modo plan si toca más de un archivo): contrato primero (`openapi.yaml` o el esquema del evento) y ADR si hay decisión. **Apruebo el plan.**
 2. **Tests** que fallan por el motivo correcto.
 3. **Implementación** mínima hasta que pasen (`make lint test` en la parte tocada). Nunca "arreglar" un test para ponerlo en verde sin decírmelo.
-4. Crear o actualizar los recursos de AWS (con mi confirmación) y registrarlos con `/registrar-recurso`.
+4. Crear o actualizar los recursos de AWS en `infra/terraform/`: `terraform plan` (lo lees tú y me resumes qué cambia; nunca `apply` con un `destroy` o `replace` sin mi visto bueno explícito) y `terraform apply` con mi confirmación.
 5. Prueba de extremo a extremo con `curl` o desde la web (staging antes que producción).
 6. **Autorrevisión del diff** (`git diff --merge-base main`) con tres listas cortas: arquitectura (capas, contextos, idempotencia, versionado), seguridad (usuario del token, mínimo privilegio, sin secretos ni datos personales en logs) e interfaz (accesibilidad, errores). Si hay bloqueantes, se corrigen y se repite.
 7. Docs: `docs/estado.md`, `CHANGELOG.md` y las guías que cambien.
@@ -207,7 +211,7 @@ Lo haces todo en el hilo principal, sin subagentes.
 ### Definition of Done (la comprueba `/cerrar-etapa`)
 - [ ] `make lint test contratos` en verde.
 - [ ] Prueba de extremo a extremo superada, incluido **repetir la misma petición con la misma `Idempotency-Key`** y **editar con un `If-Match` antiguo** (debe dar 412) cuando aplique.
-- [ ] Todos los recursos nuevos en `docs/registro-recursos.md` y comandos en el archivo del bloque en `docs/comandos/`, **sin secretos**.
+- [ ] Todos los recursos en Terraform: `terraform plan -detailed-exitcode` da 0 al cerrar, y los comandos ejecutados en el archivo del bloque en `docs/comandos/`, **sin secretos**.
 - [ ] ADR escrito para cada decisión nueva.
 - [ ] Autorrevisión del diff sin bloqueantes, con las tres listas resumidas en el cierre.
 - [ ] `docs/estado.md` actualizado.
@@ -215,14 +219,11 @@ Lo haces todo en el hilo principal, sin subagentes.
 
 ---
 
-## 7. Registro de recursos
+## 7. Inventario de la infraestructura
 
-Cada recurso creado, incluidos los "invisibles" (roles, políticas, permisos `add-permission`, grupos de logs, reglas y destinos de EventBridge, mapeos de eventos de Lambda, notificaciones de S3, rutas e integraciones), va a `docs/registro-recursos.md`:
+Desde la etapa 10 el inventario es el **código de Terraform** (`infra/terraform/`) y `terraform state list` (ADR 0038). Cada recurso, incluidos los "invisibles" (roles, políticas, permisos de invocación, grupos de logs, destinos de EventBridge, mapeos, notificaciones de S3, rutas e integraciones), es un bloque `resource` con sus etiquetas.
 
-| Etapa | Contexto | Servicio | Nombre | ID / ARN | Notas |
-|---|---|---|---|---|---|
-
-Es el inventario de toda la infraestructura (ADR 0028: sin Terraform).
+`docs/registro-recursos.md` queda congelado como historia de la época de la CLI (etapas 0 a 9, mantenimientos y mejoras): no se añaden filas.
 
 ---
 

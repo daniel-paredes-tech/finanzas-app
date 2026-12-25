@@ -1,0 +1,89 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TicketsSoloEnParticionesDeUsuario",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem"
+      ],
+      "Resource": "arn:aws:dynamodb:${region}:${cuenta}:table/finanzas-datos",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "dynamodb:LeadingKeys": [
+            "USER#*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "LeerYBorrarLasFotos",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::${bucket_tickets}/*.jpg"
+    },
+    {
+      "Sid": "ListarSoloParaDistinguirNoExiste",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::${bucket_tickets}"
+    },
+    {
+      "Sid": "LeerSuCola",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:ReceiveMessage",
+        "sqs:DeleteMessage",
+        "sqs:ChangeMessageVisibility",
+        "sqs:GetQueueAttributes"
+      ],
+      "Resource": "arn:aws:sqs:${region}:${cuenta}:finanzas-tickets-subidos"
+    },
+    {
+      "Sid": "BedrockSoloElPerfilEuDeNova2Lite",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:${region}:${cuenta}:inference-profile/eu.amazon.nova-2-lite-v1:0"
+    },
+    {
+      "Sid": "ElModeloSoloATravesDelPerfilEu",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:eu-south-1::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:${region}::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:eu-west-1::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:eu-central-1::foundation-model/amazon.nova-2-lite-v1:0"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "bedrock:InferenceProfileArn": "arn:aws:bedrock:${region}:${cuenta}:inference-profile/eu.amazon.nova-2-lite-v1:0"
+        }
+      }
+    },
+    {
+      "Sid": "LogsSoloEnSuGrupo",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${region}:${cuenta}:log-group:/aws/lambda/finanzas-procesador-tickets:*"
+    },
+    {
+      "Sid": "XRayNoAdmiteRestringirPorRecurso",
+      "Effect": "Allow",
+      "Action": [
+        "xray:PutTraceSegments",
+        "xray:PutTelemetryRecords"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

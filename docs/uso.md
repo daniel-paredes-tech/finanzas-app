@@ -1,6 +1,6 @@
 # Guía de uso y operación
 
-Cómo usar y mantener la app ya en marcha. Todo se hace con la AWS CLI y el perfil `finanzas`
+Cómo usar y mantener la app ya en marcha. La infraestructura está en Terraform (`infra/terraform/`, ADR 0038); el día a día se hace con los scripts, la AWS CLI y el perfil `finanzas`
 (`aws login --profile finanzas` si la sesión ha caducado). Ningún comando de esta guía lleva
 emails ni datos de nadie escritos: se pasan como argumento.
 
@@ -152,7 +152,11 @@ Las Lambdas se despliegan a mano, así que conviene comprobar que lo que hay en 
 scripts/comprobar-deriva.sh
 ```
 
-Es de solo lectura: empaqueta los 9 zips, calcula su SHA-256 en base64 y lo compara con el `CodeSha256` de las 22 Lambdas. Dice "22 de 22" y sale con 0 si coinciden; si una difiere, escribe `DERIVA` con su nombre y sale con 1. Si da deriva, redespliega esa Lambda (`scripts/empaquetar-lambda.sh <contexto>` y `aws lambda update-function-code`, ver "Volver a desarrollar") y vuelve a lanzarlo. Conviene ejecutarlo antes y después de cada despliegue y al cerrar un bloque. Solo mira el **código**: la deriva de IAM y de la configuración se comprueba a mano con los comandos de la sección 6 de `docs/v2/04-actualizacion-v2.1.md`.
+Es de solo lectura: empaqueta los 9 zips, calcula su SHA-256 en base64 y lo compara con el `CodeSha256` de las 22 Lambdas. Dice "22 de 22" y sale con 0 si coinciden; si una difiere, escribe `DERIVA` con su nombre y sale con 1. Si da deriva, redespliega esa Lambda (`scripts/empaquetar-lambda.sh <contexto>` y `aws lambda update-function-code`, ver "Volver a desarrollar") y vuelve a lanzarlo. Conviene ejecutarlo antes y después de cada despliegue y al cerrar un bloque. Solo mira el **código**. La deriva de la configuración (IAM, colas, reglas, API, CloudFront...) la da Terraform:
+
+```zsh
+terraform -chdir=infra/terraform plan -detailed-exitcode   # 0: todo coincide; 2: hay deriva (el plan dice qué)
+```
 
 ## Si Access Analyzer muestra un hallazgo
 
@@ -172,7 +176,7 @@ aws accessanalyzer list-findings-v2 --analyzer-arn "<ARN_DEL_ANALIZADOR>" --filt
 Los scripts `scripts/probar-api-transacciones.sh`, `probar-presupuestos.sh`, `probar-recurrentes.sh` y `probar-cupo.sh` necesitan **dos cuentas de prueba**. Desde el mantenimiento 02 no existen (se borraron), así que hay que recrearlas para la ocasión y borrarlas al terminar:
 
 1. Crear las dos cuentas sin email (`aws cognito-idp admin-create-user ... --message-action SUPPRESS`, con direcciones `@example.com`; el ejemplo está en `docs/comandos/mejora-04.sh`, paso 6). La contraseña la pone cada script, aleatoria y en una variable: no la apuntes en ningún archivo.
-2. Exportar `AWS_PROFILE`, `API_URL`, `COGNITO_USER_POOL_ID` y `COGNITO_CLIENTE_PRUEBAS_ID` y lanzar los scripts.
+2. Exportar `AWS_PROFILE`, `API_URL`, `COGNITO_USER_POOL_ID` y `COGNITO_CLIENTE_PRUEBAS_ID` y lanzar los scripts. Contra otro entorno (otra región o una cuenta nueva), también `AWS_REGION` y `WEB_ORIGEN=https://<dominio de su web>`: sin él, la prueba de CORS espera el dominio de la web de producción.
 3. **Borrar las cuentas**, y sus datos, con `scripts/borrar-usuario.sh <sub>` (simula) y `scripts/borrar-usuario.sh <sub> --confirmar` (**pide escribir BORRAR**; lo ejecutas tú). Repite la simulación pasado un rato (ver "Borrar a alguien").
 
 Los scripts limpian lo que crean, pero los eventos llegan después: por eso se borra la cuenta entera.
@@ -225,5 +229,5 @@ scripts/cors-desarrollo.sh desactivar  # al terminar
 ```
 
 Antes de desplegar: `make lint test contratos`. Despliegue: `scripts/empaquetar-lambda.sh <contexto>`
-y `aws lambda update-function-code`, y `scripts/deploy-frontend.sh` para la web. Cada cambio en
-AWS se anota en `docs/registro-recursos.md` y en `docs/comandos/` (ADR 0028).
+y `aws lambda update-function-code`, y `scripts/deploy-frontend.sh` para la web. Cada cambio de
+infraestructura se hace en `infra/terraform/` (plan revisado y `apply`, ADR 0038) y sus comandos se anotan en `docs/comandos/`.

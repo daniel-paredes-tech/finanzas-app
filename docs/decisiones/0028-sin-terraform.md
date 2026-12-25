@@ -1,6 +1,6 @@
 # 0028: Sin Terraform: la CLI y el registro como fuente de la infraestructura
 
-- **Estado:** aceptada
+- **Estado:** sustituida por el ADR 0038 (23/12/2026)
 - **Fecha:** 2026-12-13
 - **Decidida por:** el usuario (mantenimiento 02, cierre del proyecto)
 

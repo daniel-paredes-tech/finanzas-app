@@ -9,7 +9,7 @@
 *.tfstate
 *.tfstate.*
 .terraform/
-infra/generado.tf
+infra/terraform/generado.tf
 *.tfplan
 tfplan
 crash.log
