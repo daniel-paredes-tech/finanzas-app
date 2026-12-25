@@ -156,3 +156,37 @@ terraform -chdir=infra/terraform show -json plan-10-6.plan | jq -r '.resource_ch
 terraform -chdir=infra/terraform apply
 terraform -chdir=infra/terraform plan -detailed-exitcode
 aws resourcegroupstaggingapi get-resources --tag-filters Key=GestionadoPor,Values=cli --profile finanzas --query 'ResourceTagMappingList[].ResourceARN' --output text
+
+# ---------------------------------------------------------------------------
+# 10.7 Replica, 25/12/2026 (ADR 0039). Entorno por workspace (entorno.tf).
+# ---------------------------------------------------------------------------
+# Produccion tras el refactor: solo 10 moved (recursos de cuenta con count), 0 cambios.
+terraform -chdir=infra/terraform plan -out=p107.plan
+terraform -chdir=infra/terraform apply p107.plan            # 0 added, 0 changed (solo estado)
+# Replica: mismo backend, otro estado (env:/replica/...).
+terraform -chdir=infra/terraform workspace new replica
+terraform -chdir=infra/terraform plan -out=r1.plan          # 328 to add
+terraform -chdir=infra/terraform apply r1.plan              # cortado: CreateUserPool sin sms_message
+terraform -chdir=infra/terraform plan -out=r2.plan          # 226 to add, 1 to change (CSP con la API)
+terraform -chdir=infra/terraform apply r2.plan
+# Codigo y web de la replica (las 29 Lambdas con su zip, tabla de comprobar-deriva.sh).
+aws lambda update-function-code --function-name <LAMBDA> --zip-file fileb://dist/<CONTEXTO>.zip --region eu-west-1 --profile finanzas
+AWS_REGION=eu-west-1 scripts/comprobar-deriva.sh --sin-empaquetar   # 29 de 29
+VITE_API_URL=<API_REPLICA> VITE_COGNITO_USER_POOL_ID=<POOL_REPLICA> VITE_COGNITO_CLIENTE_ID=<CLIENTE_WEB_REPLICA> npm --prefix frontend run build
+aws s3 sync frontend/dist s3://finanzas-replica-web-79d2d087 --region eu-west-1 --profile finanzas
+aws cloudfront create-invalidation --distribution-id <DISTRIBUCION_REPLICA> --paths "/*" --profile finanzas
+# E2E con dos cuentas sin email en el pool de la replica (contraseña: la pone cada script).
+aws cognito-idp admin-create-user --user-pool-id <POOL_REPLICA> --username prueba-a@example.com \
+  --user-attributes Name=email,Value=prueba-a@example.com --message-action SUPPRESS --region eu-west-1 --profile finanzas
+AWS_PROFILE=finanzas AWS_REGION=eu-west-1 API_URL=<API_REPLICA> COGNITO_USER_POOL_ID=<POOL_REPLICA> \
+  COGNITO_CLIENTE_PRUEBAS_ID=<CLIENTE_PRUEBAS_REPLICA> WEB_ORIGEN=<WEB_REPLICA> scripts/probar-api-transacciones.sh
+# Destruir y comprobar que no queda nada.
+terraform -chdir=infra/terraform plan -destroy -out=rd.plan  # 328 to destroy, todo en eu-west-1
+terraform -chdir=infra/terraform apply rd.plan
+aws lambda list-functions --region eu-west-1 --profile finanzas --query 'length(Functions)'   # 0
+aws iam list-roles --profile finanzas --query 'Roles[?starts_with(RoleName, `finanzas-replica`)].RoleName'
+terraform -chdir=infra/terraform workspace select default
+terraform -chdir=infra/terraform workspace delete replica
+# Produccion: sms_message de la invitacion (1 change) y plan final sin cambios.
+terraform -chdir=infra/terraform apply p-sms.plan
+terraform -chdir=infra/terraform plan -detailed-exitcode     # 0
