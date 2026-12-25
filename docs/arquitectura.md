@@ -43,7 +43,7 @@ CI/CD:      push o PR ─► GitHub Actions ci.yml (make lint test contratos, fr
 | IA | Bedrock, modelo pequeño con visión mediante perfil de inferencia `eu.` (la inferencia no sale de la UE). ID por variable de entorno |
 | CI/CD | GitHub Actions (ADR 0032): CI en cada push y PR; la web se despliega a staging al fusionar en `main` y a producción con una etiqueta `vX.Y.Z`. Sin claves: OIDC y un rol por entorno (`finanzas-github-staging`, `finanzas-github-produccion`), cada uno limitado a su bucket y su distribución |
 | Staging | Bucket `finanzas-web-staging-5edb5483` y CloudFront `E13NVG9NCN8ZIB` (OAC propio) contra la API, Cognito y datos de producción (ADR 0033). Su origen está en el CORS de la API y de los buckets de importaciones y tickets. Se distingue por `VITE_ENTORNO=staging` (distintivo y título, solo en `index.html`; mismo JS y CSS que producción) y `deploy-frontend.sh` no sube a producción un `index.html` marcado |
-| IaC | Ninguna: AWS CLI, con el registro de recursos y `docs/comandos/` como fuente (ADR 0028) |
+| IaC | Terraform (`infra/terraform/`, ADR 0038): toda la infraestructura importada en la etapa 10, estado remoto en S3 con bloqueo nativo y un módulo propio, `modules/lambda`. Hasta la etapa 9 fue la AWS CLI (`docs/registro-recursos.md` y `docs/comandos/`, ahora historia) |
 
 ## Contextos y Lambdas
 
@@ -72,7 +72,7 @@ CI/CD:      push o PR ─► GitHub Actions ci.yml (make lint test contratos, fr
 | plataforma | `finanzas-pre-registro` | Trigger de Cognito (pre sign-up) | Dejar registrarse solo con el código de invitación y mientras queden plazas (tope de 8 cuentas). Código en `backend/plataforma/alta/` (ADR 0030) |
 | plataforma | `finanzas-tras-confirmar` | Trigger de Cognito (post confirmation) | Suscribir a la persona recién confirmada a los avisos (`finanzas-avisos`), con su filtro. Código en `backend/plataforma/alta/` (ADR 0030) |
 
-En total son **22 Lambdas**, cada una con su rol (los 22 roles de Lambda están en el corte de Budgets, ADR 0019). Lo desplegado se comprueba con `scripts/comprobar-deriva.sh` (ADR 0035, punto 8).
+En total son **29 Lambdas**, cada una con su rol: en Terraform, una llamada al módulo `modules/lambda` (`infra/terraform/lambdas.tf`), y los 29 roles entran solos en el corte de Budgets (ADR 0019). El código desplegado se comprueba con `scripts/comprobar-deriva.sh` (ADR 0035, punto 8) y la configuración con `terraform plan -detailed-exitcode`.
 
 Cada Lambda tiene **su propio rol IAM** con mínimo privilegio y **su propio grupo de logs** (retención 7 días).
 

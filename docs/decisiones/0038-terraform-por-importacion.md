@@ -26,7 +26,7 @@ La cuenta tiene **datos reales** (DynamoDB, Cognito, buckets), así que no se pu
 - **También fuera:** lo que no es del proyecto o lo crea AWS (el presupuesto `My Monthly Cost Budget`, el monitor de anomalías por defecto, que solo puede haber uno por cuenta y se referencia por ARN, y el bucket `tf-lab-website-15bc8625`) y la identidad humana `finanzas-admin`, con la que se ejecuta Terraform.
 - **Los bloques `import` se borran tras cada `apply`:** en una cuenta nueva el recurso no existe y el import fallaría; sin el bloque, Terraform lo crea.
 - **Etiquetas:** `GestionadoPor=cli` se mantiene durante la importación (para que el plan salga sin cambios) y pasa a `terraform` en un único `apply` de solo etiquetas (sub-bloque 10.6).
-- **Inventario:** el código y `terraform state list`. `docs/registro-recursos.md` y `docs/comandos/` quedan como historia y lista de importación; `scripts/comprobar-deriva.sh` se sustituye por `terraform plan -detailed-exitcode`.
+- **Inventario:** el código y `terraform state list`. `docs/registro-recursos.md` y `docs/comandos/` quedan como historia y lista de importación; `terraform plan -detailed-exitcode` vigila la deriva de configuración y `scripts/comprobar-deriva.sh` sigue vigilando la del código de las Lambdas, que Terraform ignora a propósito (son complementarios).
 - **Réplica:** al final se levanta una copia temporal en otra región, se prueba de extremo a extremo y se destruye: es el ensayo de la mudanza.
 
 ## Alternativas descartadas
@@ -37,6 +37,6 @@ La cuenta tiene **datos reales** (DynamoDB, Cognito, buckets), así que no se pu
 
 ## Consecuencias
 - 342 recursos importados en 7 rondas (10.1 a 10.5); al terminar, `terraform plan -detailed-exitcode` de toda la cuenta da 0 y lo único etiquetado `Proyecto=finanzas-app` fuera del estado es el bucket del estado y el parámetro SSM.
-- El hook guardián y los permisos deben admitir `terraform` (lo ajusta el usuario); `/registrar-recurso` se retira al cerrar la importación.
+- El hook guardián y los permisos deben admitir `terraform` (lo ajusta el usuario); `/registrar-recurso` se retira al cerrar la importación (10.6): el inventario es el código.
 - Se reabre el riesgo aceptado del ADR 0028 (permisos por atributo, `dynamodb:Attributes`): con los roles en código es más fácil valorarlo, pero queda fuera de esta etapa.
 - Pendiente: un job de CI con `terraform plan` en cada PR (rol OIDC de solo lectura).
