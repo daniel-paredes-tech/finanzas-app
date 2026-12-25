@@ -1,0 +1,4 @@
+# Plantilla. Cópiala como avisos.auto.tfvars (Git lo ignora) y pon los emails reales.
+# Terraform carga solo los *.auto.tfvars de esta carpeta en cada plan y apply.
+emails_presupuesto = ["avisos@example.com"]
+email_corte        = "avisos@example.com"

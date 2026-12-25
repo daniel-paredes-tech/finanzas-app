@@ -125,3 +125,21 @@ terraform -chdir=infra/terraform plan -detailed-exitcode
 terraform -chdir=infra/terraform plan
 terraform -chdir=infra/terraform apply
 terraform -chdir=infra/terraform plan -detailed-exitcode
+
+# ---------------------------------------------------------------------------
+# 10.5 Web y coste, 25/12/2026: borrador con -generate-config-out de las 27 piezas
+#   sueltas y pasado a for_each (distribuciones, OAC, roles de GitHub, alarmas de
+#   fallidos). Segundo ciclo API <-> CloudFront <-> CSP: URL de la API literal en
+#   la CSP. Emails de los avisos en el archivo local avisos.auto (lo crea el
+#   usuario; Git lo ignora): plan de prueba con -var y un email de ejemplo.
+#   "27 to import, 0 to add, 2 to change": etiquetas nuevas en la accion de corte
+#   y marca de sensible (sin cambio de valores, comprobado con show -json).
+#   Cruce resourcegroupstaggingapi / show -json: faltaba la suscripcion de
+#   anomalias de coste -> 1 import. Estado: 342 recursos; plan de toda la cuenta = 0.
+# ---------------------------------------------------------------------------
+terraform -chdir=infra/terraform plan -generate-config-out=generado.tf
+terraform -chdir=infra/terraform plan -out=plan-10-5.plan
+terraform -chdir=infra/terraform show -json plan-10-5.plan | jq '.resource_changes[] | select(.change.actions != ["no-op"])'
+terraform -chdir=infra/terraform apply
+aws resourcegroupstaggingapi get-resources --tag-filters Key=Proyecto,Values=finanzas-app --profile finanzas --query 'ResourceTagMappingList[].ResourceARN' --output text
+terraform -chdir=infra/terraform plan -detailed-exitcode

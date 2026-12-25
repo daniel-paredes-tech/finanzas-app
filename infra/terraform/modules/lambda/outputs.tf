@@ -13,3 +13,12 @@ output "invoke_arn" {
   description = "ARN que usa API Gateway para integrarse con la función."
   value       = aws_lambda_function.funcion.invoke_arn
 }
+
+output "rol_nombre" {
+  description = "Nombre del rol de ejecución (la acción de corte de Budgets le adjunta el Deny)."
+  value       = aws_iam_role.rol.name
+}
+
+output "rol_arn" {
+  value = aws_iam_role.rol.arn
+}

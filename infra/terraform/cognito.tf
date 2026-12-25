@@ -55,13 +55,12 @@ resource "aws_cognito_user_pool" "usuarios" {
     email_message        = "Hola. Tu código para confirmar tu email en finanzas-app es {####}. Si no te has registrado, ignora este mensaje."
   }
 
-  # scripts/invitar-persona.sh (admin-create-user). La URL de la web será una
-  # referencia a CloudFront en el 10.5.
+  # scripts/invitar-persona.sh (admin-create-user), con la URL de la web.
   admin_create_user_config {
     allow_admin_create_user_only = false
     invite_message_template {
       email_subject = "Tu acceso a finanzas-app"
-      email_message = "Hola. Tu usuario es {username} y tu contraseña temporal es {####}. Caduca en 3 días. Entra en https://d2p2v3xreq3qqe.cloudfront.net y elige una contraseña nueva la primera vez."
+      email_message = "Hola. Tu usuario es {username} y tu contraseña temporal es {####}. Caduca en 3 días. Entra en https://${aws_cloudfront_distribution.web["web"].domain_name} y elige una contraseña nueva la primera vez."
     }
   }
 

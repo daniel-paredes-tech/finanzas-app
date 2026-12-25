@@ -6,17 +6,17 @@
 locals {
   buckets = {
     # Datos: caducidad (días) de su regla de ciclo de vida. Los objetos son temporales.
-    "importaciones" = { nombre = "finanzas-importaciones-48109cfd", etapa = "6", contexto = "importacion", datos = true, regla = "borrar-csv-a-1-dia", dias = 1, sid = null, distribucion = null }
-    "portabilidad"  = { nombre = "finanzas-portabilidad-5b8e2c71", etapa = "v2-05", contexto = "portabilidad", datos = true, regla = "borrar-portabilidad-a-1-dia", dias = 1, sid = null, distribucion = null }
-    "tickets"       = { nombre = "finanzas-tickets-340cec2e", etapa = "8", contexto = "tickets", datos = true, regla = "borrar-fotos-a-30-dias", dias = 30, sid = null, distribucion = null }
-    # Web: solo su distribución de CloudFront lee (OAC). En el 10.5 será una referencia.
-    "web"         = { nombre = "finanzas-web-79d2d087", etapa = "4", contexto = "plataforma", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeLaWebLee", distribucion = "E11JG4XWC1ZG0Q" }
-    "web-staging" = { nombre = "finanzas-web-staging-5edb5483", etapa = "v2-02", contexto = "web", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeStagingLee", distribucion = "E13NVG9NCN8ZIB" }
+    "importaciones" = { nombre = "finanzas-importaciones-48109cfd", etapa = "6", contexto = "importacion", datos = true, regla = "borrar-csv-a-1-dia", dias = 1, sid = null }
+    "portabilidad"  = { nombre = "finanzas-portabilidad-5b8e2c71", etapa = "v2-05", contexto = "portabilidad", datos = true, regla = "borrar-portabilidad-a-1-dia", dias = 1, sid = null }
+    "tickets"       = { nombre = "finanzas-tickets-340cec2e", etapa = "8", contexto = "tickets", datos = true, regla = "borrar-fotos-a-30-dias", dias = 30, sid = null }
+    # Web: solo su distribución de CloudFront (misma clave en web.tf) lee, con OAC.
+    "web"         = { nombre = "finanzas-web-79d2d087", etapa = "4", contexto = "plataforma", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeLaWebLee" }
+    "web-staging" = { nombre = "finanzas-web-staging-5edb5483", etapa = "v2-02", contexto = "web", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeStagingLee" }
   }
 
   # Las dos webs (producción y staging) suben archivos directamente a los buckets de datos
-  # con POST prefirmado. En el 10.5 serán referencias a las distribuciones.
-  origenes_web = ["https://d2p2v3xreq3qqe.cloudfront.net", "https://ds81h50kdlr13.cloudfront.net"]
+  # con POST prefirmado; la API las admite en su CORS (api.tf).
+  origenes_web = [for clave in ["web", "web-staging"] : "https://${aws_cloudfront_distribution.web[clave].domain_name}"]
 
   buckets_de_datos = { for clave, b in local.buckets : clave => b if b.datos }
   buckets_web      = { for clave, b in local.buckets : clave => b if !b.datos }
@@ -126,7 +126,7 @@ resource "aws_s3_bucket_policy" "web" {
       Action    = "s3:GetObject"
       Resource  = "${aws_s3_bucket.bucket[each.key].arn}/*"
       Condition = {
-        StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::${local.cuenta}:distribution/${each.value.distribucion}" }
+        StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.web[each.key].arn }
       }
     }]
   })
