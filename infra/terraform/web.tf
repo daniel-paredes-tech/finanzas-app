@@ -24,21 +24,28 @@ locals {
 
   # A dónde puede conectarse la web (CSP connect-src): la API, Cognito y la
   # subida directa a los buckets de datos.
-  # La URL de la API es literal a propósito: con una referencia habría un ciclo
-  # (la API admite en su CORS el dominio de CloudFront, la distribución usa esta
-  # política y la política necesitaría la URL de la API). En una cuenta nueva,
-  # se cambia aquí tras el primer apply.
-  url_api = "https://z95mnpns7e.execute-api.eu-south-2.amazonaws.com"
+  # La URL de la API no puede ser una referencia: habría un ciclo (la API admite
+  # en su CORS el dominio de CloudFront, la distribución usa esta política y la
+  # política necesitaría la URL de la API). Se lee con un data source por nombre:
+  # en un entorno nuevo, el primer apply crea la API sin ella en la CSP y el
+  # segundo la añade (ADR 0039).
+  url_api = [for id in data.aws_apigatewayv2_apis.api.ids : "https://${id}.execute-api.${local.region}.amazonaws.com"]
   conexiones_web = concat(
-    [local.url_api, "https://cognito-idp.${var.region}.amazonaws.com"],
+    local.url_api,
+    ["https://cognito-idp.${local.region}.amazonaws.com"],
     [for clave in ["importaciones", "tickets", "portabilidad"] : "https://${aws_s3_bucket.bucket[clave].bucket_regional_domain_name}"],
   )
+}
+
+data "aws_apigatewayv2_apis" "api" {
+  name          = "finanzas-api"
+  protocol_type = "HTTP"
 }
 
 resource "aws_cloudfront_origin_access_control" "web" {
   for_each = local.webs
 
-  name                              = each.value.oac
+  name                              = replace(each.value.oac, "finanzas-", "${local.prefijo_global}-")
   description                       = each.value.oac_desc
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
@@ -46,7 +53,7 @@ resource "aws_cloudfront_origin_access_control" "web" {
 }
 
 resource "aws_cloudfront_response_headers_policy" "cabeceras" {
-  name    = "finanzas-cabeceras-seguridad"
+  name    = "${local.prefijo_global}-cabeceras-seguridad"
   comment = "Cabeceras de seguridad de la web de finanzas-app, ADR 0014"
 
   security_headers_config {

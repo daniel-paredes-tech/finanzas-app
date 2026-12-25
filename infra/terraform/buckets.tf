@@ -25,9 +25,9 @@ locals {
 resource "aws_s3_bucket" "bucket" {
   for_each = local.buckets
 
-  bucket = each.value.nombre
+  bucket = replace(each.value.nombre, "finanzas-", "${local.prefijo_global}-")
   # Con objetos dentro, S3 se niega a borrar el bucket; solo la réplica fuerza el borrado.
-  force_destroy = !var.proteger_datos
+  force_destroy = !local.proteger_datos
 
   tags = {
     Etapa    = each.value.etapa
@@ -134,6 +134,8 @@ resource "aws_s3_bucket_policy" "web" {
 
 # Bloqueo de acceso público de toda la cuenta (mejora 04).
 resource "aws_s3_account_public_access_block" "cuenta" {
+  count = local.recursos_de_cuenta
+
   block_public_acls       = true
   ignore_public_acls      = true
   block_public_policy     = true

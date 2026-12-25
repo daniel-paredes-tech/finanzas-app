@@ -6,7 +6,7 @@
 resource "aws_cognito_user_pool" "usuarios" {
   name                = "finanzas-usuarios"
   user_pool_tier      = "LITE"
-  deletion_protection = var.proteger_datos ? "ACTIVE" : "INACTIVE"
+  deletion_protection = local.proteger_datos ? "ACTIVE" : "INACTIVE"
 
   username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
@@ -60,6 +60,9 @@ resource "aws_cognito_user_pool" "usuarios" {
     allow_admin_create_user_only = false
     invite_message_template {
       email_subject = "Tu acceso a finanzas-app"
+      # El SMS no se usa (no hay teléfonos), pero CreateUserPool exige un texto de 6
+      # caracteres o más: sin él, el proveedor manda "" y crear el pool falla (10.7).
+      sms_message   = "finanzas-app: usuario {username}, contraseña temporal {####}"
       email_message = "Hola. Tu usuario es {username} y tu contraseña temporal es {####}. Caduca en 3 días. Entra en https://${aws_cloudfront_distribution.web["web"].domain_name} y elige una contraseña nueva la primera vez."
     }
   }
@@ -69,8 +72,8 @@ resource "aws_cognito_user_pool" "usuarios" {
   # aquí crearía un ciclo. El ARN de una Lambda se puede predecir por su
   # nombre; el ID del pool no (lo genera AWS), así que el ciclo se rompe aquí.
   lambda_config {
-    pre_sign_up       = "arn:aws:lambda:${var.region}:${local.cuenta}:function:finanzas-pre-registro"
-    post_confirmation = "arn:aws:lambda:${var.region}:${local.cuenta}:function:finanzas-tras-confirmar"
+    pre_sign_up       = "arn:aws:lambda:${local.region}:${local.cuenta}:function:finanzas-pre-registro"
+    post_confirmation = "arn:aws:lambda:${local.region}:${local.cuenta}:function:finanzas-tras-confirmar"
   }
 
   tags = {

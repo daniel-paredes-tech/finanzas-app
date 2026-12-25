@@ -4,7 +4,7 @@
 
 locals {
   # Capa pública de Powertools for AWS Lambda (la publica AWS en su cuenta 017000801446).
-  capa_powertools = "arn:aws:lambda:${var.region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-arm64:44"
+  capa_powertools = "arn:aws:lambda:${local.region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-arm64:44"
 
   id_user_pool = aws_cognito_user_pool.usuarios.id
   bus_eventos  = aws_cloudwatch_event_bus.eventos.name
@@ -21,7 +21,7 @@ locals {
   # Lo que se rellena en las plantillas de politicas/lambda/*.json.tftpl.
   variables_politicas = {
     cuenta               = local.cuenta
-    region               = var.region
+    region               = local.region
     id_user_pool         = local.id_user_pool
     bucket_portabilidad  = aws_s3_bucket.bucket["portabilidad"].bucket
     bucket_tickets       = aws_s3_bucket.bucket["tickets"].bucket
@@ -491,6 +491,7 @@ module "lambda" {
   for_each = local.lambdas
 
   nombre          = "finanzas-${each.key}"
+  nombre_rol      = "${local.prefijo_global}-${each.key}"
   descripcion     = each.value.descripcion
   descripcion_rol = each.value.descripcion_rol
   handler         = each.value.handler

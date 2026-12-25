@@ -17,6 +17,8 @@ variable "email_corte" {
 }
 
 resource "aws_budgets_budget" "mensual" {
+  count = local.recursos_de_cuenta
+
   name              = "finanzas-presupuesto-mensual"
   budget_type       = "COST"
   limit_amount      = "3.0"
@@ -62,6 +64,8 @@ resource "aws_budgets_budget" "mensual" {
 
 # El corte: un Deny de todo lo que gasta, para adjuntar a las Lambdas.
 resource "aws_iam_policy" "cortar_app" {
+  count = local.recursos_de_cuenta
+
   name        = "finanzas-cortar-app"
   description = "Corte de emergencia del gasto, Deny para las Lambdas, ADR 0019"
 
@@ -82,6 +86,8 @@ resource "aws_iam_policy" "cortar_app" {
 }
 
 resource "aws_iam_role" "budgets_accion" {
+  count = local.recursos_de_cuenta
+
   name        = "finanzas-budgets-accion"
   description = "Lo asume AWS Budgets para adjuntar finanzas-cortar-app, ADR 0019"
 
@@ -104,8 +110,10 @@ resource "aws_iam_role" "budgets_accion" {
 
 # Solo puede adjuntar o quitar finanzas-cortar-app, y solo a los roles de las Lambdas.
 resource "aws_iam_role_policy" "budgets_accion" {
+  count = local.recursos_de_cuenta
+
   name = "finanzas-budgets-accion"
-  role = aws_iam_role.budgets_accion.id
+  role = aws_iam_role.budgets_accion[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -114,17 +122,19 @@ resource "aws_iam_role_policy" "budgets_accion" {
       Effect    = "Allow"
       Action    = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
       Resource  = [for lambda in module.lambda : lambda.rol_arn]
-      Condition = { ArnEquals = { "iam:PolicyARN" = aws_iam_policy.cortar_app.arn } }
+      Condition = { ArnEquals = { "iam:PolicyARN" = aws_iam_policy.cortar_app[0].arn } }
     }]
   })
 }
 
 resource "aws_budgets_budget_action" "corte" {
-  budget_name        = aws_budgets_budget.mensual.name
+  count = local.recursos_de_cuenta
+
+  budget_name        = aws_budgets_budget.mensual[0].name
   action_type        = "APPLY_IAM_POLICY"
   approval_model     = "AUTOMATIC"
   notification_type  = "ACTUAL"
-  execution_role_arn = aws_iam_role.budgets_accion.arn
+  execution_role_arn = aws_iam_role.budgets_accion[0].arn
 
   action_threshold {
     action_threshold_type  = "ABSOLUTE_VALUE"
@@ -133,7 +143,7 @@ resource "aws_budgets_budget_action" "corte" {
 
   definition {
     iam_action_definition {
-      policy_arn = aws_iam_policy.cortar_app.arn
+      policy_arn = aws_iam_policy.cortar_app[0].arn
       roles      = [for lambda in module.lambda : lambda.rol_nombre]
     }
   }
@@ -159,6 +169,8 @@ locals {
 }
 
 resource "aws_ce_anomaly_subscription" "anomalias" {
+  count = local.recursos_de_cuenta
+
   name             = "finanzas-anomalias"
   frequency        = "DAILY"
   monitor_arn_list = [local.monitor_anomalias]

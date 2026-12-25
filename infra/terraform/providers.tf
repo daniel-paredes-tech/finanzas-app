@@ -1,6 +1,6 @@
 # El proveedor AWS: cómo se conecta Terraform a la cuenta.
 provider "aws" {
-  region  = var.region
+  region  = local.region
   profile = "finanzas" # el mismo perfil que la CLI (CLAUDE.md, sección 4)
 
   # Etiquetas que se añaden a todo recurso que las admita.

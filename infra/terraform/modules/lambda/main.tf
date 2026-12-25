@@ -13,7 +13,7 @@ terraform {
 
 # Rol de ejecución propio: cada Lambda solo puede lo suyo (mínimo privilegio).
 resource "aws_iam_role" "rol" {
-  name        = var.nombre
+  name        = coalesce(var.nombre_rol, var.nombre)
   description = var.descripcion_rol
 
   assume_role_policy = jsonencode({

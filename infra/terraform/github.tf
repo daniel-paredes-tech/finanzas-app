@@ -2,6 +2,8 @@
 # demuestra quién es con un token OIDC y asume un rol de vida corta.
 
 resource "aws_iam_openid_connect_provider" "github" {
+  count = local.recursos_de_cuenta
+
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
   # IAM ya no usa la huella para GitHub (confía en su CA), pero la API la guarda.
@@ -37,7 +39,7 @@ locals {
 }
 
 resource "aws_iam_role" "github" {
-  for_each = local.despliegues_github
+  for_each = { for clave, d in local.despliegues_github : clave => d if local.recursos_de_cuenta == 1 }
 
   name        = "finanzas-github-${each.key}"
   description = each.value.descripcion
@@ -47,7 +49,7 @@ resource "aws_iam_role" "github" {
     Statement = [{
       Sid       = each.value.sid
       Effect    = "Allow"
-      Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+      Principal = { Federated = aws_iam_openid_connect_provider.github[0].arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       # La audiencia siempre exacta; el sub, según el entorno.
       Condition = merge(
@@ -70,7 +72,7 @@ resource "aws_iam_role" "github" {
 
 # Solo subir y borrar su web e invalidar su distribución.
 resource "aws_iam_role_policy" "github" {
-  for_each = local.despliegues_github
+  for_each = { for clave, d in local.despliegues_github : clave => d if local.recursos_de_cuenta == 1 }
 
   name = "finanzas-github-${each.key}-despliegue"
   role = aws_iam_role.github[each.key].id

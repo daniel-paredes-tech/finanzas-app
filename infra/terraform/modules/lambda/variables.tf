@@ -78,3 +78,9 @@ variable "etiquetas" {
   description = "Etapa y Contexto. Proyecto y GestionadoPor llegan por default_tags del proveedor."
   type        = map(string)
 }
+
+variable "nombre_rol" {
+  description = "Nombre del rol de IAM (global en la cuenta). Por defecto, el de la función."
+  type        = string
+  default     = null
+}

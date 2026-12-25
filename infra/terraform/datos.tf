@@ -1,5 +1,5 @@
 # Tablas de DynamoDB (docs/modelo-datos.md, ADR 0007). Contexto: plataforma.
-# Protección contra borrado del lado de AWS (var.proteger_datos): prevent_destroy no admite
+# Protección contra borrado del lado de AWS (local.proteger_datos): prevent_destroy no admite
 # variables y la réplica tiene que poder destruirse (ADR 0038).
 
 resource "aws_dynamodb_table" "datos" {
@@ -7,7 +7,7 @@ resource "aws_dynamodb_table" "datos" {
   billing_mode                = "PAY_PER_REQUEST"
   hash_key                    = "PK"
   range_key                   = "SK"
-  deletion_protection_enabled = var.proteger_datos
+  deletion_protection_enabled = local.proteger_datos
 
   # Outbox (CLAUDE.md 3.2): el publicador de eventos lee este stream.
   stream_enabled   = true
@@ -76,7 +76,7 @@ resource "aws_dynamodb_table" "idempotencia" {
   name                        = "finanzas-idempotencia"
   billing_mode                = "PAY_PER_REQUEST"
   hash_key                    = "id"
-  deletion_protection_enabled = var.proteger_datos
+  deletion_protection_enabled = local.proteger_datos
 
   attribute {
     name = "id"

@@ -39,7 +39,7 @@ locals {
 resource "aws_iam_role" "scheduler" {
   for_each = local.programaciones
 
-  name        = each.value.rol
+  name        = replace(each.value.rol, "finanzas-", "${local.prefijo_global}-")
   description = each.value.rol_desc
 
   # Solo el Scheduler de esta cuenta y de este grupo puede asumirlo.
@@ -66,7 +66,7 @@ resource "aws_iam_role" "scheduler" {
 resource "aws_iam_role_policy" "scheduler" {
   for_each = local.programaciones
 
-  name = each.value.rol
+  name = replace(each.value.rol, "finanzas-", "${local.prefijo_global}-")
   role = aws_iam_role.scheduler[each.key].id
 
   policy = jsonencode({

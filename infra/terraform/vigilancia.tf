@@ -172,6 +172,8 @@ resource "aws_cloudwatch_metric_alarm" "lambda_errores" {
 
 # Avisa si algo de la cuenta queda accesible desde fuera (H-24 de la mejora 04).
 resource "aws_accessanalyzer_analyzer" "acceso_externo" {
+  count = local.recursos_de_cuenta
+
   analyzer_name = "finanzas-acceso-externo"
   type          = "ACCOUNT"
 
@@ -183,7 +185,9 @@ resource "aws_accessanalyzer_analyzer" "acceso_externo" {
 
 # Los roles de GitHub son acceso externo a propósito (OIDC): se archivan.
 resource "aws_accessanalyzer_archive_rule" "github_oidc" {
-  analyzer_name = aws_accessanalyzer_analyzer.acceso_externo.analyzer_name
+  count = local.recursos_de_cuenta
+
+  analyzer_name = aws_accessanalyzer_analyzer.acceso_externo[0].analyzer_name
   rule_name     = "github-oidc-esperado"
 
   filter {
