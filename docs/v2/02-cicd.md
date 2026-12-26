@@ -435,7 +435,7 @@ Comprobaciones de solo lectura:
 2. **Settings → Actions → General:**
    - token con permisos de solo lectura;
    - sin "Allow GitHub Actions to create and approve pull requests";
-   - acciones permitidas: solo `actions/*` y `aws-actions/configure-aws-credentials`.
+   - acciones permitidas: solo `actions/*`, `aws-actions/configure-aws-credentials` y, desde el mantenimiento 07, `hashicorp/setup-terraform`. Una acción fuera de esta lista impide arrancar el workflow entero (`Startup failure`).
 3. **2FA** activado en la cuenta de GitHub. Ningún colaborador con escritura.
 4. Tras el primer push de la rama: descargar el artefacto `pylock-linux` de `bloqueo-linux.yml`, revisarlo y commitearlo como `backend/pylock.linux.toml`.
 5. Tras la fusión (paso 9), en Git: etiqueta `v1.0.0` sobre el commit de fusión en `main` y push de la etiqueta. Tiene que ser **después** de la fusión, porque una etiqueta sobre un commit sin `cd-produccion.yml` no dispara nada.
