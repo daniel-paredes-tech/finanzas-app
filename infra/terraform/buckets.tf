@@ -4,14 +4,15 @@
 # Terraform no está aquí a propósito (lo creó la CLI y guarda este estado).
 
 locals {
+  # Clave = nombre sin prefijo ni sufijo; los dos salen de entorno.tf.
   buckets = {
     # Datos: caducidad (días) de su regla de ciclo de vida. Los objetos son temporales.
-    "importaciones" = { nombre = "finanzas-importaciones-48109cfd", etapa = "6", contexto = "importacion", datos = true, regla = "borrar-csv-a-1-dia", dias = 1, sid = null }
-    "portabilidad"  = { nombre = "finanzas-portabilidad-5b8e2c71", etapa = "v2-05", contexto = "portabilidad", datos = true, regla = "borrar-portabilidad-a-1-dia", dias = 1, sid = null }
-    "tickets"       = { nombre = "finanzas-tickets-340cec2e", etapa = "8", contexto = "tickets", datos = true, regla = "borrar-fotos-a-30-dias", dias = 30, sid = null }
+    "importaciones" = { etapa = "6", contexto = "importacion", datos = true, regla = "borrar-csv-a-1-dia", dias = 1, sid = null }
+    "portabilidad"  = { etapa = "v2-05", contexto = "portabilidad", datos = true, regla = "borrar-portabilidad-a-1-dia", dias = 1, sid = null }
+    "tickets"       = { etapa = "8", contexto = "tickets", datos = true, regla = "borrar-fotos-a-30-dias", dias = 30, sid = null }
     # Web: solo su distribución de CloudFront (misma clave en web.tf) lee, con OAC.
-    "web"         = { nombre = "finanzas-web-79d2d087", etapa = "4", contexto = "plataforma", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeLaWebLee" }
-    "web-staging" = { nombre = "finanzas-web-staging-5edb5483", etapa = "v2-02", contexto = "web", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeStagingLee" }
+    "web"         = { etapa = "4", contexto = "plataforma", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeLaWebLee" }
+    "web-staging" = { etapa = "v2-02", contexto = "web", datos = false, regla = null, dias = null, sid = "SoloLaDistribucionDeStagingLee" }
   }
 
   # Las dos webs (producción y staging) suben archivos directamente a los buckets de datos
@@ -25,7 +26,7 @@ locals {
 resource "aws_s3_bucket" "bucket" {
   for_each = local.buckets
 
-  bucket = replace(each.value.nombre, "finanzas-", "${local.prefijo_global}-")
+  bucket = "${local.prefijo_global}-${each.key}-${local.entorno.sufijos_buckets[each.key]}"
   # Con objetos dentro, S3 se niega a borrar el bucket; solo la réplica fuerza el borrado.
   force_destroy = !local.proteger_datos
 

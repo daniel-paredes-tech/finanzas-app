@@ -30,3 +30,4 @@ La importación (ADR 0038) demuestra que el código **describe** lo que existe (
   4. El parámetro SSM del código de invitación está fuera de Terraform: en la cuenta nueva hay que crearlo con `scripts/codigo-invitacion.sh` antes de abrir el registro.
 - Orden de la mudanza comprobado: `apply` (con el segundo `apply` para la CSP), código (`empaquetar-lambda.sh` y `update-function-code`), web, parámetro SSM, suscripciones de email, prueba de extremo a extremo.
 - Siempre hay que mirar el workspace activo (`terraform workspace show`) antes de un `plan` o un `apply`.
+- **Nota (26/12/2026, mantenimiento 07):** los sufijos de los buckets también salen de `entorno.tf`. La cuenta nueva usa el workspace `cuenta-nueva`, con sufijos propios, porque los nombres de S3 son únicos en todo el mundo y los actuales siguen ocupados mientras exista esta cuenta.
