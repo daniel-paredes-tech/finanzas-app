@@ -103,10 +103,13 @@ contratos: ## Tests de contrato (eventos y API contra sus esquemas)
 # Contexto que se empaqueta (nombre del paquete Python, con guion bajo).
 CONTEXTO ?= transacciones
 
-terraform: ## Formato y validación del código de Terraform (infra/terraform, sin tocar AWS)
+# Carpeta de datos propia: la normal está conectada al estado remoto y pediría credenciales.
+terraform: export TF_DATA_DIR = $(CURDIR)/infra/terraform/.terraform/pruebas
+terraform: ## Formato, validación y barreras de infra/terraform (proveedor simulado, sin credenciales)
 	terraform -chdir=infra/terraform fmt -check -recursive
 	terraform -chdir=infra/terraform init -backend=false -input=false >/dev/null
 	terraform -chdir=infra/terraform validate
+	terraform -chdir=infra/terraform test
 
 empaquetar: ## Zip reproducible de un contexto en dist/ (CONTEXTO=transacciones; plataforma = publicador)
 	scripts/empaquetar-lambda.sh $(CONTEXTO)
