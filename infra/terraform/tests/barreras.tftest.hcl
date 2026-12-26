@@ -234,6 +234,14 @@ run "infraestructura" {
     error_message = "Ha cambiado el nombre de un bucket de producción: Terraform lo borraría y crearía otro."
   }
 
+  # --- ADR 0041: el email no se cambia con el token de la persona ---
+  # Quien robara un token pondría su email y se quedaría la cuenta con "he olvidado mi contraseña".
+  # Lista exacta: vacía o sin definir, Cognito deja escribir todos los atributos estándar.
+  assert {
+    condition     = alltrue([for c in aws_cognito_user_pool_client.cliente : try(c.write_attributes == toset(["locale"]), false)])
+    error_message = "ADR 0041: un cliente de Cognito puede escribir algo más que locale (con email, un token robado basta para quedarse con la cuenta)."
+  }
+
   assert {
     condition     = length(setintersection(values(local.entornos["default"].sufijos_buckets), values(local.entornos["cuenta-nueva"].sufijos_buckets))) == 0
     error_message = "La cuenta nueva no puede reutilizar nombres de bucket de la actual."
