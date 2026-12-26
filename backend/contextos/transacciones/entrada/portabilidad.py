@@ -16,19 +16,20 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from compartido.ids import es_sub, es_uuid_v4
 from contextos.transacciones.aplicacion.exportar_transacciones import ExportarTransacciones
 from contextos.transacciones.entrada.dependencias import exportar_desde_entorno
+from plataforma.trazas.entrada.trazador import trazador
 
 CONTEXTO = "transacciones"
 FUENTE = "finanzas.portabilidad"
 
 logger = Logger(service="transacciones-portabilidad")
-tracer = Tracer(service="transacciones-portabilidad")
+tracer = trazador("transacciones-portabilidad")
 metrics = Metrics(service="transacciones-portabilidad")
 
 

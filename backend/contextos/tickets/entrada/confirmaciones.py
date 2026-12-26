@@ -16,7 +16,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -24,10 +24,11 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from contextos.tickets.aplicacion.marcar_confirmado import MarcarConfirmado
 from contextos.tickets.entrada.dependencias import marcar_confirmado_desde_entorno
 from contextos.tickets.entrada.eventos_de_transaccion import EventoNoValido, leer_confirmacion
+from plataforma.trazas.entrada.trazador import trazador
 
 # service fijo y distinto por Lambda: comparten paquete y sesión de pytest (ADR 0012).
 logger = Logger(service="tickets-eventos")
-tracer = Tracer(service="tickets-eventos")
+tracer = trazador("tickets-eventos")
 metrics = Metrics(service="tickets-eventos")
 
 

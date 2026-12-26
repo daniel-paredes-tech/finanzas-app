@@ -14,7 +14,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -24,10 +24,11 @@ from contextos.presupuestos.aplicacion.avisar_presupuestos_superados import (
 )
 from contextos.presupuestos.entrada.dependencias import avisar_desde_entorno
 from contextos.presupuestos.entrada.eventos_de_resumen import EventoNoValido, leer_resumen
+from plataforma.trazas.entrada.trazador import trazador
 
 # service fijo y distinto por Lambda: comparten paquete y sesión de pytest (ADR 0012).
 logger = Logger(service="alertas-presupuesto")
-tracer = Tracer(service="alertas-presupuesto")
+tracer = trazador("alertas-presupuesto")
 metrics = Metrics(service="alertas-presupuesto")
 
 

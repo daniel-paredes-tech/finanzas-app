@@ -7,6 +7,8 @@ CLAUDE.md 4, "Datos de otras personas": los datos financieros no se registran en
   (por defecto es `True`: la respuesta iría a X-Ray).
 - FF-26: ningún `logger.exception` en `entrada/`: la cadena de excepciones de botocore puede
   llevar claves o valores. Se registra el resumen del error (auditoría H-09).
+- FF-31: nadie crea un `Tracer` a mano, solo `plataforma/trazas` (`trazador`): el SDK de X-Ray
+  guardaría las claves de S3, que empiezan por el `sub` (ADR 0042).
 """
 
 import ast
@@ -16,6 +18,7 @@ from tests.arquitectura.analisis import (
     CONTEXTOS,
     PLATAFORMA,
     archivos_python,
+    codigo_de_produccion,
     relativo,
 )
 
@@ -203,3 +206,34 @@ def test_el_comprobador_de_logger_exception_admite_logger_error_con_resumen() ->
     )
 
     assert lineas_con_logger_exception(codigo) == []
+
+
+# --- FF-31 ---------------------------------------------------------------------------------
+
+UNICO_CON_TRACER = "plataforma/trazas/entrada/trazador.py"
+
+
+def crea_un_tracer(codigo: str) -> bool:
+    """True si llama a `Tracer(...)`, con o sin el módulo delante."""
+    return any(
+        isinstance(nodo, ast.Call)
+        and (
+            (isinstance(nodo.func, ast.Name) and nodo.func.id == "Tracer")
+            or (isinstance(nodo.func, ast.Attribute) and nodo.func.attr == "Tracer")
+        )
+        for nodo in ast.walk(ast.parse(codigo))
+    )
+
+
+def test_solo_el_trazador_comun_crea_un_tracer() -> None:
+    """FF-31 (privacidad; ADR 0042): las claves de S3 llevan el `sub` y no van a X-Ray."""
+    con_tracer = [
+        relativo(r) for r in codigo_de_produccion() if crea_un_tracer(r.read_text(encoding="utf-8"))
+    ]
+    assert con_tracer == [UNICO_CON_TRACER]
+
+
+def test_ff_31_detecta_un_tracer_a_mano() -> None:
+    assert crea_un_tracer('tracer = Tracer(service="x")')
+    assert crea_un_tracer('tracer = powertools.Tracer(service="x")')
+    assert not crea_un_tracer('tracer = trazador("x")')

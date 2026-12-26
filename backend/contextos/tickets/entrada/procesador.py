@@ -23,7 +23,7 @@ from urllib.parse import unquote_plus
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -32,9 +32,10 @@ from compartido.errores_en_logs import resumen_del_error
 from contextos.tickets.aplicacion.clave_de_foto import leer_clave
 from contextos.tickets.aplicacion.procesar_foto import ProcesarFoto
 from contextos.tickets.entrada.dependencias import procesar_foto_desde_entorno
+from plataforma.trazas.entrada.trazador import trazador
 
 logger = Logger(service="procesador-tickets")
-tracer = Tracer(service="procesador-tickets")
+tracer = trazador("procesador-tickets")
 metrics = Metrics(service="procesador-tickets")
 
 

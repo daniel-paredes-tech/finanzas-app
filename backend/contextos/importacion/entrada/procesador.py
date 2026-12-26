@@ -17,7 +17,7 @@ from urllib.parse import unquote_plus
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -25,9 +25,10 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from contextos.importacion.aplicacion.clave_de_archivo import leer_clave
 from contextos.importacion.aplicacion.procesar_archivo import ProcesarArchivo
 from contextos.importacion.entrada.dependencias import procesar_archivo_desde_entorno
+from plataforma.trazas.entrada.trazador import trazador
 
 logger = Logger(service="procesador-importacion")
-tracer = Tracer(service="procesador-importacion")
+tracer = trazador("procesador-importacion")
 metrics = Metrics(service="procesador-importacion")
 
 

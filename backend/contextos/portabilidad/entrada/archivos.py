@@ -21,7 +21,7 @@ from urllib.parse import unquote_plus
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
@@ -30,9 +30,10 @@ from contextos.portabilidad.entrada.dependencias import (
     CasosDeArchivos,
     casos_de_archivos_desde_entorno,
 )
+from plataforma.trazas.entrada.trazador import trazador
 
 logger = Logger(service="portabilidad-archivos")
-tracer = Tracer(service="portabilidad-archivos")
+tracer = trazador("portabilidad-archivos")
 metrics = Metrics(service="portabilidad-archivos")
 
 

@@ -14,17 +14,18 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Tracer
+from aws_lambda_powertools import Logger
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from contextos.resumen_ia.aplicacion.guardar_copia_del_resumen import GuardarCopiaDelResumen
 from contextos.resumen_ia.entrada.dependencias import guardar_copia_desde_entorno
 from contextos.resumen_ia.entrada.eventos_de_resumen import EventoNoValido, leer_resumen
+from plataforma.trazas.entrada.trazador import trazador
 
 # service fijo y distinto por Lambda: comparten paquete y sesión de pytest (ADR 0012).
 logger = Logger(service="copia-resumen-ia")
-tracer = Tracer(service="copia-resumen-ia")
+tracer = trazador("copia-resumen-ia")
 
 
 @cache

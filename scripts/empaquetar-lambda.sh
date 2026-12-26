@@ -4,8 +4,8 @@
 #   scripts/empaquetar-lambda.sh transacciones   → dist/transacciones.zip
 #   scripts/empaquetar-lambda.sh plataforma      → dist/plataforma.zip (publicador y alta)
 #
-# El zip de un contexto lleva solo compartido/, el contexto y plataforma/cupo/ (el cupo diario
-# de las APIs, ADR 0019): sin dependencias (boto3 lo trae el runtime y Powertools, la capa
+# El zip de un contexto lleva solo compartido/, el contexto, plataforma/cupo/ (el cupo diario
+# de las APIs, ADR 0019) y plataforma/trazas/ (X-Ray, ADR 0042): sin dependencias (boto3 lo trae el runtime y Powertools, la capa
 # gestionada), sin tests, sin migraciones y sin otros contextos.
 #
 # El de plataforma (ADR 0015) lleva compartido/, plataforma/ y cada contexto que tenga un
@@ -64,10 +64,10 @@ if [ "$contexto" = plataforma ]; then
   rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '/plataforma/borrado' \
     "$backend/plataforma" "$temporal/paquete/"
 else
-  # Solo el cupo de plataforma/ (ADR 0019): el publicador no hace falta en las APIs.
+  # Solo el cupo (ADR 0019) y las trazas (ADR 0042) de plataforma/: el publicador no hace falta en las APIs.
   mkdir -p "$temporal/paquete/plataforma"
   cp "$backend/plataforma/__init__.py" "$temporal/paquete/plataforma/"
-  rsync -a --exclude '__pycache__' --exclude '*.pyc' "$backend/plataforma/cupo" \
+  rsync -a --exclude '__pycache__' --exclude '*.pyc' "$backend/plataforma/cupo" "$backend/plataforma/trazas" \
     "$temporal/paquete/plataforma/"
 fi
 

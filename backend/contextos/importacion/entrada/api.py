@@ -17,7 +17,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, Response
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
@@ -49,9 +49,10 @@ from contextos.importacion.entrada import peticion
 from contextos.importacion.entrada.dependencias import PREFIJO_IDEMPOTENCIA, Dependencias
 from contextos.importacion.entrada.respuestas import importacion_a_json, url_a_json
 from plataforma.cupo.entrada.cupo_http import instalar_cupo
+from plataforma.trazas.entrada.trazador import trazador
 
 logger = Logger(service="importacion-api")
-tracer = Tracer(service="importacion-api")
+tracer = trazador("importacion-api")
 metrics = Metrics(service="importacion-api")
 
 

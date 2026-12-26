@@ -17,7 +17,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, Response
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from aws_lambda_powertools.logging import correlation_paths
@@ -50,9 +50,10 @@ from contextos.presupuestos.entrada.respuestas import (
     ruta_de,
 )
 from plataforma.cupo.entrada.cupo_http import instalar_cupo
+from plataforma.trazas.entrada.trazador import trazador
 
 logger = Logger(service="presupuestos")
-tracer = Tracer(service="presupuestos")
+tracer = trazador("presupuestos")
 metrics = Metrics(service="presupuestos")
 
 
