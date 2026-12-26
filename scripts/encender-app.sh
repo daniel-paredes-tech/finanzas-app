@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Deshace scripts/apagar-app.sh (ADR 0019, 0020 y 0023): vuelve a activar el endpoint de la API,
 # la notificación de S3 de la importación (desde infra/s3/importaciones/notificacion.json), el
-# mapeo de la cola de solicitudes, el de la cola de fotos de tickets, la programación de los recurrentes (desde
-# infra/scheduler/ejecutor-recurrentes.json) y la del resumen con IA (infra/scheduler/generador-resumen-ia.json).
+# mapeo de la cola de solicitudes, el de la cola de fotos de tickets, la programación de los recurrentes
+# y la del resumen con IA (solo su estado: scripts/programaciones.sh).
 #
 #   scripts/encender-app.sh      pide confirmación [s/N]
 #
@@ -17,8 +17,8 @@ BUCKET_IMPORTACIONES="finanzas-importaciones-48109cfd"
 FUNCION_SOLICITUDES="finanzas-solicitudes-transacciones"
 FUNCION_FOTOS="finanzas-procesador-tickets"
 NOTIFICACION="$(cd "$(dirname "$0")/.." && pwd)/infra/s3/importaciones/notificacion.json"
-PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
-PROGRAMACION_RESUMEN="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/generador-resumen-ia.json"
+# shellcheck source=scripts/programaciones.sh
+. "$(dirname "$0")/programaciones.sh"
 # Registro con código de invitación (ADR 0030): se quita el prefijo que puso apagar-app.sh.
 PARAMETRO_CODIGO="/finanzas/alta/hash-codigo"
 PREFIJO_APAGADO="apagado:"
@@ -53,8 +53,8 @@ aws apigatewayv2 update-api --api-id "$API_ID" --no-disable-execute-api-endpoint
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --notification-configuration "file://$NOTIFICACION" --profile finanzas
 aws lambda update-event-source-mapping --uuid "$mapeo" --enabled --profile finanzas >/dev/null
 aws lambda update-event-source-mapping --uuid "$mapeo_fotos" --enabled --profile finanzas >/dev/null
-aws scheduler update-schedule --cli-input-json "file://$PROGRAMACION" --profile finanzas >/dev/null
-aws scheduler update-schedule --cli-input-json "file://$PROGRAMACION_RESUMEN" --profile finanzas >/dev/null
+cambiar_estado finanzas-ejecutor-recurrentes ENABLED
+cambiar_estado finanzas-generador-resumen-ia ENABLED
 hash_codigo="$(aws ssm get-parameter --name "$PARAMETRO_CODIGO" --profile finanzas --query Parameter.Value --output text 2>/dev/null || true)"
 if [ "${hash_codigo#"$PREFIJO_APAGADO"}" != "$hash_codigo" ]; then
   aws ssm put-parameter --name "$PARAMETRO_CODIGO" --value "${hash_codigo#"$PREFIJO_APAGADO"}" --type String --overwrite --profile finanzas >/dev/null

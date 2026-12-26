@@ -11,6 +11,7 @@
 .terraform/
 infra/terraform/generado.tf
 *.tfplan
+*.plan
 tfplan
 crash.log
 crash.*.log

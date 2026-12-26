@@ -195,7 +195,7 @@ El harness es lo que convierte a Claude Code en un colaborador fiable: reglas (e
 | Hook de contexto | `.claude/hooks/contexto-sesion.sh` | Al empezar, reanudar o compactar: inyecta `docs/estado.md` |
 | Skill | `/empezar-etapa` | Lee el estado, propone el plan de la etapa y espera aprobación (solo la lanzo yo) |
 | Skill | `/cerrar-etapa` | Ejecuta la *Definition of Done* completa (solo la lanzo yo) |
-| Terraform | `infra/terraform/` | `make terraform` (`fmt -check` y `validate`); `terraform plan -detailed-exitcode` da 0 si AWS coincide con el código (deriva de configuración) y `scripts/comprobar-deriva.sh`, si el código de las Lambdas coincide con el repositorio (deriva de código) |
+| Terraform | `infra/terraform/` | `make terraform` (`fmt -check`, `validate` y las barreras de `tests/` con `terraform test`, ADR 0040); `terraform plan -detailed-exitcode` da 0 si AWS coincide con el código (deriva de configuración) y `scripts/comprobar-deriva.sh`, si el código de las Lambdas coincide con el repositorio (deriva de código) |
 
 ### Bucle de trabajo por tarea (ADR 0037)
 Lo haces todo en el hilo principal, sin subagentes.

@@ -30,8 +30,8 @@ API_ID="z95mnpns7e"   # finanzas-api (docs/registro-recursos.md)
 BUCKET_IMPORTACIONES="finanzas-importaciones-48109cfd"
 FUNCION_SOLICITUDES="finanzas-solicitudes-transacciones"
 FUNCION_FOTOS="finanzas-procesador-tickets"
-PROGRAMACION="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/ejecutor-recurrentes.json"
-PROGRAMACION_RESUMEN="$(cd "$(dirname "$0")/.." && pwd)/infra/scheduler/generador-resumen-ia.json"
+# shellcheck source=scripts/programaciones.sh
+. "$(dirname "$0")/programaciones.sh"
 # Registro con código de invitación (ADR 0030): con el prefijo, el valor deja de ser un hash y
 # finanzas-pre-registro rechaza todo. encender-app.sh lo quita (el mismo código vuelve a valer).
 PARAMETRO_CODIGO="/finanzas/alta/hash-codigo"
@@ -68,13 +68,8 @@ aws apigatewayv2 update-api --api-id "$API_ID" --disable-execute-api-endpoint --
 aws s3api put-bucket-notification-configuration --bucket "$BUCKET_IMPORTACIONES" --notification-configuration '{}' --profile finanzas
 aws lambda update-event-source-mapping --uuid "$mapeo" --no-enabled --profile finanzas >/dev/null
 aws lambda update-event-source-mapping --uuid "$mapeo_fotos" --no-enabled --profile finanzas >/dev/null
-# update-schedule exige la definición completa: la de infra/, con State DISABLED.
-temporal="$(mktemp)"
-jq '.State = "DISABLED"' "$PROGRAMACION" > "$temporal"
-aws scheduler update-schedule --cli-input-json "file://$temporal" --profile finanzas >/dev/null
-jq '.State = "DISABLED"' "$PROGRAMACION_RESUMEN" > "$temporal"
-aws scheduler update-schedule --cli-input-json "file://$temporal" --profile finanzas >/dev/null
-rm -f "$temporal"
+cambiar_estado finanzas-ejecutor-recurrentes DISABLED
+cambiar_estado finanzas-generador-resumen-ia DISABLED
 hash_codigo="$(aws ssm get-parameter --name "$PARAMETRO_CODIGO" --profile finanzas --query Parameter.Value --output text 2>/dev/null || true)"
 if [ -n "$hash_codigo" ] && [ "${hash_codigo#"$PREFIJO_APAGADO"}" = "$hash_codigo" ]; then
   aws ssm put-parameter --name "$PARAMETRO_CODIGO" --value "$PREFIJO_APAGADO$hash_codigo" --type String --overwrite --profile finanzas >/dev/null

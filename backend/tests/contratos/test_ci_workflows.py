@@ -30,6 +30,7 @@ ACCIONES: dict[str, tuple[str, str]] = {
     "actions/setup-node": ("8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "v7.2.0"),
     "actions/upload-artifact": ("cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"),
     "actions/download-artifact": ("9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8.0.2"),
+    "hashicorp/setup-terraform": ("dfe3c3f87815947d99a8997f908cb6525fc44e9e", "v4.0.1"),
     "aws-actions/configure-aws-credentials": (
         "dc15517bef6b1d2dbba9c6871a971c61ecfbc08e",
         "v6.3.2",

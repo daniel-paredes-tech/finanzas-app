@@ -14,6 +14,10 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 - Etapa 10, sub-bloque 10.6: **`GestionadoPor=terraform`** en los 159 recursos etiquetables (un único `apply` de solo etiquetas, comprobado con el plan en JSON). CLAUDE.md, README, arquitectura y la guía de uso pasan a "todo con Terraform": el inventario es el código y `docs/registro-recursos.md` queda como historia.
 - Etapa 10, sub-bloque 10.7 (ADR 0039): **réplica completa en `eu-west-1`** con un workspace de Terraform (328 recursos), probada de extremo a extremo y destruida. El código deriva el entorno del workspace (`entorno.tf`), prefija solo los nombres globales y crea los recursos de cuenta solo en producción (`count` y `moved`). La URL de la API en la CSP sale de un data source. Arreglos que solo aparecían al crear desde cero: el SMS de la invitación de Cognito y el origen web fijo en `probar-api-transacciones.sh` (ahora `WEB_ORIGEN`).
 - **Etapa 10 cerrada** (25/12/2026): `terraform plan -detailed-exitcode` = 0 en toda la cuenta y deriva de código 29 de 29.
+- Mantenimiento 07 (ADR 0040): **las barreras de arquitectura vigilan Terraform** y no los JSON congelados: `terraform test` con proveedor simulado, dentro de `make terraform` y de la CI. La cuenta nueva tiene sus propios nombres de bucket en `entorno.tf`.
+
+### Corregido
+- Mantenimiento 07: `apagar-app.sh` y `encender-app.sh` ya no restauran la programación antigua, solo cambian su estado; los planes guardados (`*.plan`) quedan fuera de Git; una Lambda nueva espera a los permisos de su rol.
 
 ## [2.3.0] (22/12/2026)
 Mejora 06: editar movimientos desde la lista del mes. Solo frontend; la API no cambia.

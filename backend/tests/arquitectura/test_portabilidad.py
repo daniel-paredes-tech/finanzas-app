@@ -16,8 +16,15 @@ from typing import Any
 
 import pytest
 
-from tests.arquitectura.analisis import BACKEND, CONTRATOS, INFRA, PLATAFORMA, RAIZ, leer_json
-from tests.arquitectura.test_infra_web import directivas
+from tests.arquitectura.analisis import (
+    BACKEND,
+    CONTRATOS,
+    INFRA,
+    PLATAFORMA,
+    RAIZ,
+    leer_json,
+    politicas_de_lambda,
+)
 from tests.arquitectura.test_versionado_de_datos import tipos_de_las_cadenas
 
 Documento = dict[str, Any]
@@ -97,27 +104,13 @@ def problemas_de_s3_por_contexto(roles: dict[str, Documento]) -> list[str]:
     return problemas
 
 
-def _politicas_reales() -> dict[str, Documento]:
-    carpetas = sorted((INFRA / "politicas").iterdir())
-    return {
-        c.name: leer_json(c / "permisos.json") for c in carpetas if (c / "permisos.json").exists()
-    }
-
-
 def test_existen_los_permisos_de_los_siete_roles_nuevos() -> None:
-    """Plan 9.1 y 13.1: cada rol con su `confianza.json` y su `permisos.json`."""
-    faltan = [
-        f"infra/politicas/{rol}/{archivo}"
-        for rol in LOS_SIETE_ROLES
-        for archivo in ("confianza.json", "permisos.json")
-        if not (INFRA / "politicas" / rol / archivo).exists()
-    ]
-
-    assert not faltan, "\n".join(faltan)
+    """Plan 9.1 y 13.1: cada rol con su plantilla de permisos en Terraform."""
+    assert set(LOS_SIETE_ROLES) <= set(politicas_de_lambda())
 
 
 def test_ff27_los_roles_reales_respetan_s3_por_contexto() -> None:
-    politicas = _politicas_reales()
+    politicas = politicas_de_lambda()
     assert len(politicas) > 10  # se han leído las políticas existentes
 
     assert problemas_de_s3_por_contexto(politicas) == []
@@ -127,7 +120,7 @@ def test_ff27_cada_rol_de_contexto_solo_escribe_su_parte_y_su_resultado() -> Non
     """Más fuerte que el comprobador genérico: los permisos reales de los cuatro roles de
     contexto nombran su `.parte.json`, su `.import.json` o su `.resultado.json` y nada más."""
     for rol in ROLES_DE_CONTEXTO:
-        politica = leer_json(INFRA / "politicas" / rol / "permisos.json")
+        politica = politicas_de_lambda()[rol]
         contexto = rol.removeprefix("finanzas-").removesuffix("-portabilidad")
         recursos = [
             r
@@ -424,19 +417,3 @@ def test_ff12_el_cupo_de_portabilidad_sin_tipo_entidad_no_necesita_excepcion() -
     assert carpeta.is_dir(), "falta contextos/portabilidad/infraestructura/"
     codigo = "\n".join(a.read_text(encoding="utf-8") for a in sorted(carpeta.glob("*.py")))
     assert "PORTCUPO#" in codigo
-
-
-# --- FF-22: la CSP con el bucket nuevo --------------------------------------------------------
-
-
-def test_ff22_connect_src_incluye_el_origen_concreto_del_bucket_de_portabilidad() -> None:
-    """La subida del ZIP es un `fetch` desde la web: necesita su origen en `connect-src`. Añadir un
-    origen concreto no relaja la CSP (`*` o `https:` sí)."""
-    politica = leer_json(INFRA / "cloudfront" / "cabeceras-seguridad.json")
-    csp = politica["SecurityHeadersConfig"]["ContentSecurityPolicy"]["ContentSecurityPolicy"]
-    origenes = directivas(csp)["connect-src"]
-
-    portabilidad = [o for o in origenes if o.startswith("https://finanzas-portabilidad-")]
-    assert len(portabilidad) == 1
-    assert portabilidad[0].endswith(".s3.eu-south-2.amazonaws.com")
-    assert "*" not in "".join(origenes) and "https:" not in origenes

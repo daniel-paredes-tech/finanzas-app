@@ -21,9 +21,38 @@ COMPARTIDO = BACKEND / "compartido"
 MIGRACIONES = BACKEND / "migraciones"
 CONTRATOS = RAIZ / "contratos"
 INFRA = RAIZ / "infra"
+PLANTILLAS_LAMBDA = INFRA / "terraform" / "politicas" / "lambda"
 DOCS = RAIZ / "docs"
 
 CAPAS = ("dominio", "aplicacion", "infraestructura", "entrada", "publicacion")
+
+
+# Valores de ejemplo de `local.variables_politicas` (infra/terraform/lambdas.tf).
+VARIABLES_DE_PLANTILLA = {
+    "cuenta": "123456789012",
+    "region": "eu-south-2",
+    "id_user_pool": "eu-south-2_prueba",
+    "bucket_portabilidad": "finanzas-portabilidad-abc123",
+    "bucket_tickets": "finanzas-tickets-abc123",
+    "bucket_importaciones": "finanzas-importaciones-abc123",
+}
+
+
+def politicas_de_lambda() -> dict[str, dict[str, Any]]:
+    """Rol -> política de cada Lambda, desde las plantillas que aplica Terraform (ADR 0040).
+
+    Una variable desconocida es un `KeyError`: hay que añadirla a `VARIABLES_DE_PLANTILLA`.
+    """
+    return {
+        f"finanzas-{ruta.name.removesuffix('.json.tftpl')}": json.loads(
+            re.sub(
+                r"\$\{(\w+)\}",
+                lambda m: VARIABLES_DE_PLANTILLA[m[1]],
+                ruta.read_text(encoding="utf-8"),
+            )
+        )
+        for ruta in sorted(PLANTILLAS_LAMBDA.glob("*.json.tftpl"))
+    }
 
 
 def archivos_python(carpeta: Path) -> list[Path]:

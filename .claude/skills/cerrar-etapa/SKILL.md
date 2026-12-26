@@ -11,7 +11,7 @@ Recorre la Definition of Done de la sección 6 de CLAUDE.md sin saltarte ningún
 3. Comprueba que la infraestructura coincide con el código (ADR 0038):
 - `terraform -chdir=infra/terraform plan -detailed-exitcode` debe dar 0; si da 2, muestra qué cambia y por qué.
 - `scripts/comprobar-deriva.sh` debe dar "N de N": el código desplegado en las Lambdas es el de la rama.
-- Cruza `aws resourcegroupstaggingapi get-resources --tag-filters Key=Proyecto,Values=finanzas-app --profile finanzas` con `terraform show -json` y señala todo lo que no esté en el estado, salvo las exclusiones del ADR 0038 (bucket del estado, parámetro SSM del código de invitación, suscripciones de email).
+- Cruza `aws resourcegroupstaggingapi get-resources --tag-filters Key=Proyecto,Values=finanzas-app --profile finanzas` con `terraform -chdir=infra/terraform show -json | jq -r '.. | .arn? // empty' | sort -u` y señala todo lo que no esté en el estado, salvo las exclusiones del ADR 0038 (bucket del estado, parámetro SSM del código de invitación, suscripciones de email).
 4. Comprueba que `docs/comandos/<bloque>.sh` y `infra/terraform/` no contienen secretos ni datos personales (contraseñas, tokens, claves, emails): solo marcadores o variables. Los emails van en `infra/terraform/avisos.auto.tfvars`, que no debe aparecer en `git status` ni en ningún commit.
 5. Comprueba que existen los ADRs de las decisiones nuevas.
 6. Haz la autorrevisión de todos los cambios del bloque (git diff --merge-base main y lo que no esté commiteado) con tres listas: arquitectura, seguridad e interfaz. Si hay bloqueantes, la etapa no se cierra: corrígelos (añadiendo el test que falte) y repite la revisión.

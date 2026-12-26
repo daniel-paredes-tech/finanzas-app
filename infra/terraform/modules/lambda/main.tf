@@ -66,7 +66,9 @@ resource "aws_lambda_function" "funcion" {
 
   tags = var.etiquetas
 
-  depends_on = [aws_cloudwatch_log_group.logs]
+  # La función se da por creada solo cuando su rol ya tiene permisos: lo que
+  # cuelga de ella (mapeos de SQS y Streams) los necesita desde el primer momento.
+  depends_on = [aws_cloudwatch_log_group.logs, aws_iam_role_policy.permisos]
 
   lifecycle {
     # El código lo despliega scripts/empaquetar-lambda.sh, no Terraform:
