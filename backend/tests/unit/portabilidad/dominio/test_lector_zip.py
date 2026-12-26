@@ -97,6 +97,14 @@ def test_bytes_que_no_son_un_zip() -> None:
     rechaza(b"")
 
 
+def test_datos_json_con_la_compresion_danada_es_rechazado_y_no_una_excepcion() -> None:
+    """El directorio del ZIP está bien, pero los bytes comprimidos no: `zlib.error`."""
+    contenido = bytearray(zip_de({"datos.json": datos_json(archivo_completo())}))
+    inicio = 30 + len("datos.json")  # tras la cabecera local (30 bytes) y el nombre
+    contenido[inicio] = 0xFF  # tipo de bloque DEFLATE reservado: no es válido
+    rechaza(bytes(contenido))
+
+
 def test_zip_sin_datos_json() -> None:
     rechaza(zip_de({"otro.json": datos_json()}))
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+import zlib
 from typing import Any
 
 from contextos.portabilidad.dominio.errores import ArchivoNoValido
@@ -41,7 +42,14 @@ def leer_datos(contenido: bytes) -> dict[str, Any]:
         with zipfile.ZipFile(io.BytesIO(contenido)) as zf:
             entrada = _entrada_de_datos(zf.infolist())
             texto = _leer_acotado(zf, entrada)
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, OSError, EOFError):
+    except (
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        zlib.error,  # el directorio está bien, pero los datos comprimidos no
+        NotImplementedError,
+        OSError,
+        EOFError,
+    ):
         raise ArchivoNoValido(MOTIVO_NO_ES_ZIP) from None
     return _json(texto)
 
