@@ -1,18 +1,19 @@
-// La lista del mes agrupada por día, de la más reciente a la más antigua, con filtros por etiqueta y método de
-// pago (docs/api.md). Borrar pide confirmación (DialogoConfirmacion, un <dialog> nativo). Editar abre el
+// La lista del mes agrupada por día, de la más reciente a la más antigua, con filtros por categoría y método de
+// pago. El método lo filtra la API; la categoría, la web, sobre el mes ya descargado (ADR 0043).
+// Borrar pide confirmación (DialogoConfirmacion, un <dialog> nativo). Editar abre el
 // formulario rápido en el sitio del movimiento (mejora 06).
 //
 // El texto de las personas (nota, etiquetas) se pinta siempre como texto: React lo escapa, y
 // ESLint prohíbe dangerouslySetInnerHTML (revisión de seguridad de la etapa 2, R8).
 
-import { Fragment, type SubmitEvent, useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import type { ClienteApi } from "../api/cliente";
 import { ErrorDeApi } from "../api/errores";
 import { DialogoConfirmacion } from "../comun/DialogoConfirmacion";
 import { mensajeDeErrorDeApi } from "../api/mensajes";
-import { eliminar, type FiltrosDelMes, type ListaDeTransacciones, listarMes, type Transaccion } from "../api/transacciones";
-import { type MetodoPago, METODOS_PAGO, nombreDe } from "../dominio/catalogos";
+import { eliminar, type ListaDeTransacciones, listarMes, type Transaccion } from "../api/transacciones";
+import { type Categoria, CATEGORIAS_GASTO, CATEGORIAS_INGRESO, type MetodoPago, METODOS_PAGO, nombreDe } from "../dominio/catalogos";
 import { formatearImporte } from "../dominio/dinero";
 import { fechaCorta, fechaLocal, mesAnterior, mesSiguiente, nombreDelMes, tituloDelDia } from "../fechas";
 import { FormularioRapido } from "../registro/FormularioRapido";
@@ -30,14 +31,6 @@ interface Props {
 // (Así no hace falta poner "cargando" dentro del efecto, que pintaría dos veces.)
 type Resultado = { consulta: string } & ({ estado: "lista"; lista: ListaDeTransacciones } | { estado: "error"; mensaje: string });
 
-/** Solo los filtros con valor: sin etiqueta o sin método, no se mandan a la API. */
-function filtrosDe(etiqueta: string | undefined, metodoPago: MetodoPago | undefined): FiltrosDelMes {
-  return {
-    ...(etiqueta !== undefined && { etiqueta }),
-    ...(metodoPago !== undefined && { metodoPago }),
-  };
-}
-
 /**
  * Agrupa por día, del más reciente al más antiguo. Dentro de cada día se respeta el orden en que
  * los entrega la API (sort es estable y los grupos se crean en ese orden).
@@ -54,47 +47,34 @@ function agruparPorDia(transacciones: Transaccion[]): [string, Transaccion[]][] 
 
 export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
   const [mes, setMes] = useState(mesInicial);
-  const [filtros, setFiltros] = useState<FiltrosDelMes>({});
-  const [etiquetaEscrita, setEtiquetaEscrita] = useState("");
+  const [categoria, setCategoria] = useState<Categoria | "">("");
+  const [metodoPago, setMetodoPago] = useState<MetodoPago | "">("");
   const [recargas, setRecargas] = useState(0);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [aBorrar, setABorrar] = useState<Transaccion | null>(null);
   const [editando, setEditando] = useState<Transaccion | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
-  const consulta = JSON.stringify([mes, filtros, version, recargas]);
+  const consulta = JSON.stringify([mes, metodoPago, version, recargas]);
   const datos = resultado?.consulta === consulta ? resultado : { estado: "cargando" as const };
+  const visibles =
+    datos.estado === "lista" ? datos.lista.transacciones.filter((t) => categoria === "" || t.categoria === categoria) : [];
 
   useEffect(() => {
     let vigente = true;
-    listarMes(cliente, mes, filtros).then(
+    listarMes(cliente, mes, metodoPago === "" ? {} : { metodoPago }).then(
       (lista) => {
         if (vigente) setResultado({ consulta, estado: "lista", lista });
       },
       (error: unknown) => {
         if (!vigente) return;
-        const etiquetaMal = error instanceof ErrorDeApi && error.tipo === "validacion" && filtros.etiqueta !== undefined;
-        setResultado({
-          consulta,
-          estado: "error",
-          mensaje: etiquetaMal ? "La etiqueta del filtro no es válida." : mensajeDeErrorDeApi(error),
-        });
+        setResultado({ consulta, estado: "error", mensaje: mensajeDeErrorDeApi(error) });
       },
     );
     return () => {
       vigente = false;
     };
-  }, [cliente, mes, filtros, consulta]);
-
-  function filtrar(evento: SubmitEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const etiqueta = etiquetaEscrita.trim();
-    setFiltros((actuales) => filtrosDe(etiqueta === "" ? undefined : etiqueta, actuales.metodoPago));
-  }
-
-  function cambiarMetodo(valor: string) {
-    setFiltros((actuales) => filtrosDe(actuales.etiqueta, valor === "" ? undefined : (valor as MetodoPago)));
-  }
+  }, [cliente, mes, metodoPago, consulta]);
 
   async function decidirBorrado(confirmado: boolean) {
     const transaccion = aBorrar;
@@ -139,19 +119,27 @@ export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
       </nav>
 
       <search>
-        <form aria-label="Filtrar movimientos" onSubmit={filtrar} className="filtros">
-          <label htmlFor="filtro-etiqueta">Etiqueta</label>
-          <input
-            id="filtro-etiqueta"
-            type="search"
-            autoComplete="off"
-            autoCapitalize="none"
-            enterKeyHint="search"
-            value={etiquetaEscrita}
-            onChange={(e) => { setEtiquetaEscrita(e.target.value); }}
-          />
+        <form aria-label="Filtrar movimientos" className="filtros">
+          <label htmlFor="filtro-categoria">Categoría</label>
+          <select id="filtro-categoria" value={categoria} onChange={(e) => { setCategoria(e.target.value as Categoria | ""); }}>
+            <option value="">Todas</option>
+            <optgroup label="Gastos">
+              {CATEGORIAS_GASTO.map((c) => (
+                <option key={c.valor} value={c.valor}>
+                  {c.nombre}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Ingresos">
+              {CATEGORIAS_INGRESO.map((c) => (
+                <option key={c.valor} value={c.valor}>
+                  {c.nombre}
+                </option>
+              ))}
+            </optgroup>
+          </select>
           <label htmlFor="filtro-metodo">Método de pago</label>
-          <select id="filtro-metodo" value={filtros.metodoPago ?? ""} onChange={(e) => { cambiarMetodo(e.target.value); }}>
+          <select id="filtro-metodo" value={metodoPago} onChange={(e) => { setMetodoPago(e.target.value as MetodoPago | ""); }}>
             <option value="">Todos</option>
             {METODOS_PAGO.map((m) => (
               <option key={m.valor} value={m.valor}>
@@ -159,7 +147,6 @@ export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
               </option>
             ))}
           </select>
-          <button type="submit">Filtrar</button>
         </form>
       </search>
 
@@ -180,10 +167,10 @@ export function ListaDelMes({ cliente, mesInicial, hoy, version = 0 }: Props) {
               Este mes tiene más de 500 movimientos: solo se muestran los más recientes (y los filtros solo buscan entre ellos).
             </p>
           )}
-          {datos.lista.transacciones.length === 0 ? (
-            <p>No hay movimientos {filtros.etiqueta !== undefined || filtros.metodoPago !== undefined ? "con estos filtros" : "este mes"}.</p>
+          {visibles.length === 0 ? (
+            <p>No hay movimientos {categoria !== "" || metodoPago !== "" ? "con estos filtros" : "este mes"}.</p>
           ) : (
-            agruparPorDia(datos.lista.transacciones).map(([fecha, delDia]) => (
+            agruparPorDia(visibles).map(([fecha, delDia]) => (
               <Fragment key={fecha}>
                 <h3 className="dia">{tituloDelDia(fecha, hoy)}</h3>
                 <ul className="movimientos">

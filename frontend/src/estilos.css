@@ -721,7 +721,7 @@
 
   @media (min-width: 36rem) {
     .filtros {
-      grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+      grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
       align-items: center;
     }
   }
@@ -912,13 +912,58 @@
     gap: var(--e2);
   }
 
-  .barras li {
+  .barras-fila {
     display: grid;
     /* minmax(0, 1fr): un <svg> al 100 % tiene un ancho mínimo propio (300 px) y, con 1fr a
        secas, la rejilla no lo deja encoger y la página se sale del móvil. */
     grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--e2);
+  }
+
+  /* La fila que despliega sus movimientos (mejora 07): un botón con aspecto de fila. */
+  button.barras-fila {
+    inline-size: 100%;
+    min-height: var(--alto-toque);
+    padding-inline: 0;
+    background: none;
+    color: var(--texto);
+    font-weight: 400;
+    text-align: start;
+  }
+
+  button.barras-fila .barras-valor::after {
+    content: " ▸" / "";
+    font-size: 1.3em;
+    line-height: 1;
+  }
+
+  button.barras-fila[aria-expanded="true"] .barras-valor::after {
+    content: " ▾" / "";
+  }
+
+  button.barras-fila[aria-expanded="true"] .barras-nombre {
+    font-weight: 700;
+  }
+
+  .barras-detalle {
+    list-style: none;
+    margin: 0 0 var(--e2);
+    padding: 0 0 0 var(--e3);
+    border-inline-start: 2px solid var(--linea);
+    font-size: 0.9rem;
+  }
+
+  .barras-detalle li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--e3);
+    padding-block: var(--e1);
+  }
+
+  .barras-detalle-texto {
+    color: var(--texto-2);
+    overflow-wrap: anywhere;
   }
 
   .barras-pista {

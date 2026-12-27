@@ -3,6 +3,8 @@
 // los últimos 6 meses (con su tabla). En el mes en curso, la proyección a fin de mes y cuánto se
 // puede gastar hoy; en cualquier mes, la comparativa con los anteriores (ADR 0021).
 //
+// Al pulsar una categoría se despliegan sus movimientos (mejora 07).
+//
 // El resumen se calcula con los eventos de transacciones: tarda unos segundos en reflejar un
 // cambio. Por eso dice cuándo se calculó y tiene un botón para volver a leerlo.
 
@@ -29,6 +31,7 @@ import { ComparativaDelMes } from "./ComparativaDelMes";
 import { formatearTasa } from "./formato";
 import { GraficoIngresosGastos } from "./GraficoIngresosGastos";
 import { GraficoTasa } from "./GraficoTasa";
+import { MovimientosDeCategoria } from "./MovimientosDeCategoria";
 import { ProyeccionDelMes } from "./ProyeccionDelMes";
 
 interface Props {
@@ -62,6 +65,7 @@ export function PantallaResumen({ cliente, mesInicial, hoy }: Props) {
   const [mes, setMes] = useState(mesInicial);
   const [recargas, setRecargas] = useState(0);
   const [resultado, setResultado] = useState<Resultado | null>(null);
+  const [categoriaAbierta, setCategoriaAbierta] = useState<string | null>(null);
 
   const consulta = JSON.stringify([mes, recargas]);
   const datos = resultado?.consulta === consulta ? resultado : { estado: "cargando" as const };
@@ -88,6 +92,15 @@ export function PantallaResumen({ cliente, mesInicial, hoy }: Props) {
       vigente = false;
     };
   }, [cliente, mes, hoy, consulta]);
+
+  const desplegable = mostrado.estado === "listo" && {
+    abierta: categoriaAbierta,
+    alPulsar: (codigo: string) => { setCategoriaAbierta((actual) => (actual === codigo ? null : codigo)); },
+    // La clave lo monta de nuevo al cambiar de mes o al actualizar: así vuelve a pedir los datos.
+    detalle: (codigo: string) => (
+      <MovimientosDeCategoria key={mostrado.consulta} cliente={cliente} mes={mostrado.resumen.mes} categoria={codigo} />
+    ),
+  };
 
   return (
     <section aria-labelledby="titulo-resumen" aria-busy={datos.estado === "cargando"}>
@@ -124,6 +137,7 @@ export function PantallaResumen({ cliente, mesInicial, hoy }: Props) {
             etiquetadaPor="titulo-gastos-categoria"
             partes={partes(mostrado.resumen.porCategoria, (c) => !INGRESOS.has(c))}
             vacio="Sin gastos este mes."
+            {...(desplegable && { desplegable })}
           />
 
           <h3 id="titulo-metodo">Gastos por método de pago</h3>
@@ -138,6 +152,7 @@ export function PantallaResumen({ cliente, mesInicial, hoy }: Props) {
             etiquetadaPor="titulo-ingresos-categoria"
             partes={partes(mostrado.resumen.porCategoria, (c) => INGRESOS.has(c))}
             vacio="Sin ingresos este mes."
+            {...(desplegable && { desplegable })}
           />
 
           <ComparativaDelMes comparativa={mostrado.comparativa} />

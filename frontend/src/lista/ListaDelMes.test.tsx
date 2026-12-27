@@ -107,30 +107,50 @@ describe("ListaDelMes", () => {
     });
   });
 
-  it("filtra por método (al elegirlo) y por etiqueta (al buscar)", async () => {
-    const { api } = preparar();
-    await screen.findAllByRole("listitem");
+  it("filtra por una categoría de gasto o de ingreso al elegirla, y Todas quita el filtro", async () => {
+    preparar();
+    expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+    const categoria = screen.getByLabelText("Categoría");
 
-    await userEvent.selectOptions(screen.getByLabelText("Método de pago"), "EFECTIVO");
-    await userEvent.type(screen.getByLabelText("Etiqueta"), " viaje ");
-    await userEvent.click(screen.getByRole("button", { name: "Filtrar" }));
+    await userEvent.selectOptions(categoria, "Restaurantes");
+    let filas = screen.getAllByRole("listitem");
+    expect(filas).toHaveLength(1);
+    expect(fila(filas, 0)).toHaveTextContent("Restaurantes");
 
-    await waitFor(() => {
-      expect(rutasGet(api)).toContain("/v1/transacciones?mes=2026-12&etiqueta=viaje&metodoPago=EFECTIVO");
-    });
-    expect(rutasGet(api)).toContain("/v1/transacciones?mes=2026-12&metodoPago=EFECTIVO");
-    expect(await screen.findByText("No hay movimientos con estos filtros.")).toBeInTheDocument();
+    await userEvent.selectOptions(categoria, "Nómina");
+    filas = screen.getAllByRole("listitem");
+    expect(filas).toHaveLength(1);
+    expect(fila(filas, 0)).toHaveTextContent("Nómina");
+
+    await userEvent.selectOptions(categoria, "Todas");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("una etiqueta de filtro no válida se explica", async () => {
+  it("combina la categoría con el método de pago", async () => {
+    const enEfectivo = transaccion({ id: "7c6b5a4f-3e2d-4c1b-8a0f-9e8d7c6b5a4f", importeCentimos: 700, metodoPago: "EFECTIVO" });
+    const { api } = preparar([CENA, enEfectivo, NOMINA]);
+    await screen.findAllByRole("listitem");
+
+    await userEvent.selectOptions(screen.getByLabelText("Categoría"), "Restaurantes");
+    await userEvent.selectOptions(screen.getByLabelText("Método de pago"), "EFECTIVO");
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    });
+    expect(screen.getByRole("listitem")).toHaveTextContent("7,00");
+    expect(rutasGet(api)).toContain("/v1/transacciones?mes=2026-12&metodoPago=EFECTIVO");
+  });
+
+  it("la categoría se mantiene al cambiar de mes y, sin coincidencias, lo dice", async () => {
     const { api } = preparar();
     await screen.findAllByRole("listitem");
-    api.preparar("GET", /etiqueta=/, () => problemaFalso(400, "validacion"));
 
-    await userEvent.type(screen.getByLabelText("Etiqueta"), "mal_formada");
-    await userEvent.click(screen.getByRole("button", { name: "Filtrar" }));
+    await userEvent.selectOptions(screen.getByLabelText("Categoría"), "Restaurantes");
+    await userEvent.click(screen.getByRole("button", { name: /Mes anterior/ }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("La etiqueta del filtro no es válida.");
+    expect(await screen.findByText("No hay movimientos con estos filtros.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Categoría")).toHaveValue("RESTAURANTES");
+    expect(rutasGet(api)).toContain("/v1/transacciones?mes=2026-11");
   });
 
   it("avisa si el mes viene truncado", async () => {
@@ -328,13 +348,17 @@ describe("agrupada por día (G)", () => {
     expect(within(fila(filas, 0)).getByRole("button", { name: /^Borrar Restaurantes 12,50/ })).toBeInTheDocument();
   });
 
-  it("los filtros siguen siendo los mismos controles: Etiqueta (búsqueda) y Método de pago (un select)", async () => {
+  it("los filtros son dos desplegables, y el de Categoría separa gastos e ingresos", async () => {
     preparar();
     await screen.findAllByRole("listitem");
 
     expect(screen.getByLabelText("Método de pago").tagName).toBe("SELECT");
-    expect(screen.getByRole("searchbox", { name: "Etiqueta" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Filtrar" })).toBeInTheDocument();
+    const categoria = screen.getByLabelText("Categoría");
+    const gastos = within(categoria).getByRole("group", { name: "Gastos" });
+    const ingresos = within(categoria).getByRole("group", { name: "Ingresos" });
+    expect(within(gastos).getByRole("option", { name: "Alimentación" })).toBeInTheDocument();
+    expect(within(ingresos).getByRole("option", { name: "Otros ingresos" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Etiqueta")).toBeNull();
   });
 
   it("al borrar el único movimiento de un día, el grupo desaparece con su título", async () => {
