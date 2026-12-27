@@ -4,6 +4,9 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
+## [2.4.0] (27/12/2026)
+Mejora 07. Solo cambia la web.
+
 ### Añadido
 - Mejora 07: en Resumen, al pulsar una categoría de gasto o de ingreso se despliegan sus movimientos del mes, con fecha, importe, método de pago y nota.
 
