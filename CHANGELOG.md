@@ -4,6 +4,12 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
+### Añadido
+- Mejora 07: en Resumen, al pulsar una categoría de gasto o de ingreso se despliegan sus movimientos del mes, con fecha, importe, método de pago y nota.
+
+### Cambiado
+- Mejora 07 (ADR 0043): la lista del mes se filtra por **categoría** (gastos e ingresos) en lugar de por etiqueta. Las etiquetas se siguen guardando y viendo. Solo frontend.
+
 ## [2.3.1] (27/12/2026)
 Etapa 10 y mantenimientos 07 y 08. En la web solo cambia lo que envía el alta.
 
