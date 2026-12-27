@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-- **En curso: mantenimiento 08, seguridad** (rama `mantenimiento/08-seguridad`, ADR 0041 y 0042). Lambdas desplegadas y probadas (26/12/2026). **Falta, en este orden:** fusionar el PR, probar staging, etiqueta de versión a producción y `terraform apply` (cierra el cambio de email con un token, que sigue abierto). Ver "Mantenimiento 08".
+- **Último mantenimiento cerrado: 08, seguridad** (27/12/2026, rama `mantenimiento/08-seguridad`, ADR 0041 y 0042; PR #35 fusionado en `main`, merge `9e3a1e9`; publicado como `v2.3.1`). El email de una cuenta ya no se puede cambiar con un token. **Sin probar:** un alta real con la web nueva. Ver "Mantenimiento 08". Siguiente: la mudanza a la cuenta nueva (hacia 03/2027) o candidatos en "Pendiente".
 - **Último mantenimiento cerrado: 07, barreras sobre Terraform** (26/12/2026, rama `mantenimiento/07-barreras-terraform`, ADR 0040; PR #33 fusionado en `main`, merge `cc8163e`, y un PR de cierre desde la misma rama para arreglar la CI). Los tests de arquitectura vigilan `infra/terraform/` y no los JSON congelados. Sin recursos nuevos ni ningún `apply`. Ver "Mantenimiento 07". Siguiente: la mudanza a la cuenta nueva (hacia 03/2027) o candidatos en "Pendiente".
 - **Última etapa cerrada: 10, Terraform por importación** (25/12/2026, rama `etapa/10-terraform`, ADR 0038 y 0039; PR #32 fusionado en `main`, merge `d34ee0c`). Toda la infraestructura (342 recursos) importada sin recrear nada, `GestionadoPor=terraform`, y una réplica completa en `eu-west-1` creada, probada de extremo a extremo y destruida. Desde ahora la infraestructura se cambia solo con Terraform (CLAUDE.md). Ver "Etapa 10". Siguiente: la mudanza a la cuenta nueva (hacia 03/2027) o candidatos en "Pendiente".
 - **Proyecto terminado (13/12/2026) y en uso.** Etapas 0 a 9 cerradas; la 10 (Terraform) se descartó (ADR 0028) y se retomó el 23/12/2026 (ADR 0038). Mantenimientos 01 (PR #12), 02 (PR #13), 03, registro con código de invitación (PR #15), y 04, CLAUDE.md por bloques (PR #22). Versión 2 terminada (17/12/2026): mejoras 01 (PR #16), 02 (PR #17 y #18) y 03 (PR #20). Mejora 04, actualización v2.1 (PR #23, 20/12/2026): producción en la `v2.1.0`. Operación diaria: `docs/uso.md`. Los arreglos se trabajan como bloques de mantenimiento (rama `mantenimiento/NN-nombre`) y las mejoras de la versión 2 como bloques de mejora (rama `mejoras/NN-nombre`).
@@ -467,16 +467,17 @@ Plan aprobado el 23/12/2026 (`docs/etapas.md`, ADR 0038). El usuario no conoce T
 - **Cierre:** lint, `make terraform` y todos los tests en verde (backend 3.220, contratos 1.088, frontend 1.070); deriva de configuración 0 y de código 29 de 29; fuera del estado, solo las exclusiones del ADR 0038. Autorrevisión sin bloqueantes.
 - **Lecciones:** (1) al cambiar la fuente de verdad hay que mover también sus tests: en verde sobre archivos congelados no protegen nada. (2) Una barrera se da por buena cuando se la ha visto fallar. (3) Una API que reemplaza el recurso entero (`update-schedule`) pide leer, modificar y escribir, no enviar una copia guardada. (4) Una acción nueva en un workflow también hay que permitirla en los ajustes del repositorio (Settings, Actions): sin eso GitHub rechaza el workflow entero (`Startup failure`), y ningún test local lo ve. El PR #33 se fusionó sin CI: hay que esperar a los tres trabajos en verde antes de fusionar.
 
-## Mantenimiento 08: arreglos de la revisión de seguridad (en curso desde el 26/12/2026)
+## Mantenimiento 08: arreglos de la revisión de seguridad (cerrado el 27/12/2026)
 - [x] 1. Revisión de toda la aplicación: 1 fallo medio (email) y 2 bajos (ZIP y JSON mal formados; `sub` en X-Ray).
 - [x] 2. ZIP con la compresión dañada: `RECHAZADA` con motivo. JSON demasiado anidado: 400.
 - [x] 3. Claves de S3 fuera de X-Ray con `plataforma/trazas` (ADR 0042, FF-31).
-- [x] 4. Email no modificable con el token (ADR 0041): código, test y barrera. **Sin desplegar.**
+- [x] 4. Email no modificable con el token (ADR 0041): código, test y barrera.
 - [x] 5. 29 Lambdas desplegadas (deriva 29 de 29) y E2E con dos cuentas de prueba ya borradas: importación 32 comprobaciones y 0 fallos, JSON y ZIP correctos, 0 de 1.395 documentos de X-Ray con el `sub`, 0 errores y colas de fallidos vacías. 13 de las 29 se invocaron en la prueba.
-- [ ] 6. Fusionar el PR, probar la web en staging y publicar la etiqueta de versión.
-- [ ] 7. `terraform apply` (1 cambio en `finanzas-web`), **solo después del 6**: la web antigua envía `email` en el alta y Cognito la rechazaría.
-- [ ] 8. E2E del alta: código de invitación, confirmación, entrada y avisos; cambiar el email con el token debe fallar. `terraform plan -detailed-exitcode` = 0.
-- **Entre el 4 y el 7,** `terraform plan` muestra ese cambio: es lo esperado, no una deriva.
+- [x] 6. PR #35 fusionado y `v2.3.1` en producción (27/12/2026). Comprobado en el JS publicado que el alta no envía atributos. Staging no se probó, por decisión del usuario.
+- [x] 7. `terraform apply` (27/12/2026): 1 cambio, 0 borrados. `finanzas-web` solo escribe `locale`, comprobado en Cognito. Fue después del 6 porque la web antigua envía `email` en el alta y Cognito la habría rechazado.
+- [ ] 8. **No hecho, por decisión del usuario:** alta real en producción e intento de cambiar el email con un token. Solo se probó en el pool temporal, omitiendo los atributos; la web envía la lista vacía. Pasa a "Pendiente".
+- **Cierre:** lint, `make terraform` y todos los tests en verde (backend 3.225, contratos 1.088, frontend 1.071); deriva de configuración 0 y de código 29 de 29; fuera del estado, solo las exclusiones del ADR 0038. Autorrevisión sin bloqueantes.
+- **Lecciones:** (1) un token no debe poder cambiar aquello con lo que se recupera la cuenta. (2) El orden del despliegue es parte del arreglo: primero el cliente que deja de usar un permiso, después quitar el permiso. (3) Una biblioteca de observabilidad también registra datos: hay que mirar qué guarda por defecto. (4) Un filtro vacío coincide con todo: comprobar el patrón antes de creerse el recuento.
 
 ## Lo aprendido
 - Root solo para el arranque. Los humanos usan IAM con MFA y credenciales temporales (`aws login`). Un `Deny` explícito gana a cualquier `Allow`.
@@ -586,7 +587,7 @@ Plan aprobado el 23/12/2026 (`docs/etapas.md`, ADR 0038). El usuario no conoce T
 - (Mejora 04) **Un script de control debe fallar cuando debe:** `comprobar-deriva.sh` se probó con una mutación (un zip alterado debe dar `DERIVA` y salida 1). Un `$?` leído después de una tubería engaña: da la salida del último comando, no la del script que importa.
 
 ## Pendiente
-- **Del mantenimiento 08:** `pip-audit` en la CI (las dependencias de Python no se han auditado; las de la web, 0 avisos); MFA (0 de 6 cuentas lo tenían el 26/12/2026, riesgo aceptado en el ADR 0011: conviene activarlo al menos en la propia); revisar `.agents/` antes de decidir si va al repositorio.
+- **Del mantenimiento 08:** **probar un alta real en producción** (código de invitación, confirmación, entrada y avisos) antes de invitar a alguien; si falla, devolver `email` a `escritura` en `cognito.tf` y relanzar `cd-produccion` con la `v2.3.0`. `pip-audit` en la CI (las dependencias de Python no se han auditado; las de la web, 0 avisos); MFA (0 de 6 cuentas lo tenían el 26/12/2026, riesgo aceptado en el ADR 0011: conviene activarlo al menos en la propia); revisar `.agents/` antes de decidir si va al repositorio.
 - **Del mantenimiento 07:** pasar a Terraform lo que aún lee JSON congelados: `test_ci_politicas_github.py` (roles de despliegue) y las partes de S3 y del filtro del publicador de `test_portabilidad.py`. `cors-desarrollo.sh` sigue enviando los JSON de `infra/`: el de la API lo vigila `terraform test`; los de los buckets, no.
 - **De la etapa 10 (Terraform):**
   - **Job de CI con `terraform plan`** en cada PR (rol OIDC de solo lectura) para ver la deriva sin depender de ejecutarlo a mano.
