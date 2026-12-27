@@ -4,6 +4,9 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 
 ## [Sin publicar]
 
+### Añadido
+- Licencia MIT y README nuevo, para hacer público el repositorio.
+
 ## [2.4.0] (27/12/2026)
 Mejora 07. Solo cambia la web.
 

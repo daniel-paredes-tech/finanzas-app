@@ -200,7 +200,7 @@ El script decide solo, según el destino, y no hay que pasarle nada:
 
 ## Publicar una versión
 
-La web de producción se despliega con una etiqueta `vX.Y.Z` sobre `main` (`cd-produccion.yml`). La primera es `v1.0.0`; después, `v2.0.0` (interfaz nueva), y la última, `v2.3.1` (27/12/2026). Comprueba después que producción sirve los mismos assets que staging y que su `index.html` no lleva `data-entorno`.
+La web de producción se despliega con una etiqueta `vX.Y.Z` sobre `main` (`cd-produccion.yml`). La primera es `v1.0.0`; después, `v2.0.0` (interfaz nueva), y la última, `v2.4.0` (27/12/2026). Comprueba después que producción sirve los mismos assets que staging y que su `index.html` no lleva `data-entorno`.
 
 1. Comprueba que no hay etiquetas `v*` inesperadas: `git ls-remote --tags origin`.
 2. Asegúrate de que el commit está en `main` y el CI en verde.
