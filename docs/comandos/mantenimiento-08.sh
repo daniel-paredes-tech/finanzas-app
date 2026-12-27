@@ -26,7 +26,8 @@ aws cognito-idp admin-create-user --profile finanzas --user-pool-id eu-south-2_E
 scripts/probar-importacion.sh
 scripts/borrar-usuario.sh "<SUB>" --confirmar   # las dos, lo ejecutó el usuario
 
-# 4. Pendiente, EN ESTE ORDEN: web a staging (al fusionar), etiqueta de versión para producción y,
-#    al final, el permiso del cliente. Al revés, la web antigua no podría registrar a nadie.
-# terraform -chdir=infra/terraform plan    # 1 cambio: finanzas-web pierde `email`
-# terraform -chdir=infra/terraform apply
+# 4. El permiso del cliente (27/12/2026), al final: con la v2.3.1 ya en producción y tras comprobar
+#    en su JS que el alta no envía atributos. Al revés, la web antigua no podría registrar a nadie.
+terraform -chdir=infra/terraform plan -out=m08.plan    # 1 cambio: finanzas-web pierde `email`
+terraform -chdir=infra/terraform apply m08.plan
+terraform -chdir=infra/terraform plan -detailed-exitcode   # 0
