@@ -109,11 +109,13 @@ export const servicioAmplify: ServicioAuth = {
   },
 
   async registrar(email, contrasena, codigoInvitacion) {
+    // Sin atributos: el usuario es el email y Cognito lo guarda solo. Este cliente no puede
+    // escribir el email, para que un token robado no sirva para cambiarlo (ADR 0041).
     await signUp({
       username: email.trim(),
       password: contrasena,
       options: {
-        userAttributes: { email: email.trim() },
+        userAttributes: {},
         validationData: { codigoInvitacion: codigoInvitacion.trim() },
       },
     });

@@ -2,6 +2,7 @@
 
 - **Estado:** aceptada e implementada (mantenimiento 03)
 - **Fecha:** 2026-12-13
+- **Enmendada por:** ADR 0041 (el alta ya no envía el atributo `email` y el cliente web no puede escribirlo)
 - **Decidida por:** el usuario (un solo enlace y un solo código; tope de 8 personas), con el diseño propuesto por Claude
 - **Modifica:** CLAUDE.md, sección 4 ("Cognito con auto-registro desactivado; usuarios con `admin-create-user`"). El usuario actualiza CLAUDE.md.
 

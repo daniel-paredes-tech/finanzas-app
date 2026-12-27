@@ -16,7 +16,12 @@ Todos los cambios notables de finanzas-app. Formato [Keep a Changelog](https://k
 - **Etapa 10 cerrada** (25/12/2026): `terraform plan -detailed-exitcode` = 0 en toda la cuenta y deriva de código 29 de 29.
 - Mantenimiento 07 (ADR 0040): **las barreras de arquitectura vigilan Terraform** y no los JSON congelados: `terraform test` con proveedor simulado, dentro de `make terraform` y de la CI. La cuenta nueva tiene sus propios nombres de bucket en `entorno.tf`.
 
+### Seguridad
+- Mantenimiento 08 (ADR 0041): **el email de una cuenta ya no se puede cambiar con el token de la persona**. Un token robado bastaba para poner otro email y quedarse con la cuenta. El alta deja de enviar el atributo y el cliente web pierde el permiso de escribirlo; lo vigila una barrera de `terraform test`.
+- Mantenimiento 08 (ADR 0042): **las trazas de X-Ray ya no guardan las claves de S3**, que empiezan por el `sub` de la persona. Todas las Lambdas crean su `Tracer` con `plataforma/trazas`; lo vigila FF-31.
+
 ### Corregido
+- Mantenimiento 08: un ZIP con la compresión dañada se rechaza con su motivo, y un JSON con miles de niveles responde 400 en vez de 500.
 - Mantenimiento 07: `apagar-app.sh` y `encender-app.sh` ya no restauran la programación antigua, solo cambian su estado; los planes guardados (`*.plan`) quedan fuera de Git; una Lambda nueva espera a los permisos de su rol.
 
 ## [2.3.0] (22/12/2026)

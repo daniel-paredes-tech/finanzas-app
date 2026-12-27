@@ -19,7 +19,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -27,11 +27,12 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from plataforma.publicador.aplicacion.publicar_cambios import PublicarCambios
 from plataforma.publicador.entrada.dependencias import publicar_cambios_desde_entorno
 from plataforma.publicador.entrada.registros_stream import a_cambios_hasta_el_primer_ilegible
+from plataforma.trazas.entrada.trazador import trazador
 
 # service fijo en el código (como en plantillas, ADR 0012): los handlers comparten la sesión de
 # pytest, y con el nombre por variable de entorno dos loggers serían el mismo.
 logger = Logger(service="publicador")
-tracer = Tracer(service="publicador")
+tracer = trazador("publicador")
 metrics = Metrics(service="publicador")
 
 

@@ -84,11 +84,13 @@ resource "aws_cognito_user_pool" "usuarios" {
 
 locals {
   # Lo que cambia entre los dos clientes (sin secreto: son clientes públicos).
+  # "escritura" nunca lleva email: con él, un token robado bastaría para quedarse con la
+  # cuenta (ADR 0041). El alta no lo necesita: el usuario ya es el email.
   clientes_cognito = {
     web = {
       nombre     = "finanzas-web"
       flujos     = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"]
-      escritura  = ["email", "locale"]
+      escritura  = ["locale"]
       validez    = { acceso = 60, id = 60, refresco = 30 }
       unidad_ref = "days"
     }

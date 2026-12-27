@@ -21,7 +21,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools.event_handler import APIGatewayHttpResolver, Response
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from aws_lambda_powertools.logging import correlation_paths
@@ -61,12 +61,13 @@ from contextos.transacciones.entrada.respuestas import (
     transaccion_a_json,
 )
 from plataforma.cupo.entrada.cupo_http import instalar_cupo
+from plataforma.trazas.entrada.trazador import trazador
 
 # El servicio, en el código como en plantillas (ADR 0012, decisión 6): con los dos handlers en la
 # misma sesión de pytest, por variable de entorno los dos loggers serían el mismo.
 
 logger = Logger(service="transacciones")
-tracer = Tracer(service="transacciones")
+tracer = trazador("transacciones")
 metrics = Metrics(service="transacciones")
 
 

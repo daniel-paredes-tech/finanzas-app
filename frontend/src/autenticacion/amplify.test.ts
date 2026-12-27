@@ -137,8 +137,16 @@ describe("registro con código de invitación (ADR 0030)", () => {
     expect(auth.signUp).toHaveBeenCalledWith({
       username: "yo@example.com",
       password: "Clave2026x",
-      options: { userAttributes: { email: "yo@example.com" }, validationData: { codigoInvitacion: "pino-azul" } },
+      options: { userAttributes: {}, validationData: { codigoInvitacion: "pino-azul" } },
     });
+  });
+
+  it("el alta no envía atributos: el cliente no puede escribir el email (ADR 0041)", async () => {
+    await servicioAmplify.registrar("yo@example.com", "Clave2026x", "pino-azul");
+
+    expect(auth.signUp).toHaveBeenCalledWith(
+      expect.objectContaining({ options: expect.objectContaining({ userAttributes: {} }) as unknown }),
+    );
   });
 
   it("si falla el trigger tras confirmar, la cuenta ya está confirmada: no es un error", async () => {

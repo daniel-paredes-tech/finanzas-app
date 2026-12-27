@@ -56,7 +56,8 @@ def cuerpo_json(texto: str | None) -> dict[str, Any]:
         raise PeticionInvalida(("cuerpo", f"Como máximo {MAX_BYTES_CUERPO // 1024} KB."))
     try:
         cuerpo = json.loads(texto) if texto else None
-    except ValueError:  # JSONDecodeError, o un número de miles de cifras
+    # JSONDecodeError, un número de miles de cifras o un JSON con miles de niveles
+    except (ValueError, RecursionError):
         cuerpo = None
     if not isinstance(cuerpo, dict):
         raise PeticionInvalida(("cuerpo", "Debe ser un objeto JSON."))

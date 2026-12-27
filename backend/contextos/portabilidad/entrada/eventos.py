@@ -17,7 +17,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -27,12 +27,13 @@ from contextos.portabilidad.entrada.dependencias import (
     CasosDeEventos,
     casos_de_eventos_desde_entorno,
 )
+from plataforma.trazas.entrada.trazador import trazador
 
 FUENTE = "finanzas.portabilidad"
 VERSIONES_ACEPTADAS = frozenset({1})
 
 logger = Logger(service="portabilidad-eventos")
-tracer = Tracer(service="portabilidad-eventos")
+tracer = trazador("portabilidad-eventos")
 metrics = Metrics(service="portabilidad-eventos")
 
 

@@ -1,6 +1,7 @@
 # 0011: Autenticación con Cognito
 
 - **Estado:** aceptada
+- **Ver también:** ADR 0041 (la regla "ningún cliente puede escribir el email" se perdió con el ADR 0030 y se recuperó)
 - **Fecha:** 2026-12-03
 - **Sustituye:** la decisión 7 del ADR 0008 (identidad temporal `x-usuario-prueba`)
 

@@ -66,6 +66,13 @@ def test_cuerpo_que_no_es_un_objeto(texto: str | None) -> None:
     assert campos_con_error(error) == ["cuerpo"]
 
 
+def test_cuerpo_demasiado_anidado_es_un_400_y_no_una_excepcion() -> None:
+    texto = '{"a": ' + "[" * (MAX_BYTES_CUERPO - 100)  # cabe en el límite de tamaño
+    with pytest.raises(PeticionInvalida) as error:
+        cuerpo_json(texto)
+    assert campos_con_error(error) == ["cuerpo"]
+
+
 def test_cuerpo_demasiado_grande_se_rechaza_sin_leerlo() -> None:
     # Se mide en bytes UTF-8: "€" ocupa 3.
     texto = '{"nota": "' + "€" * (MAX_BYTES_CUERPO // 3) + '"}'

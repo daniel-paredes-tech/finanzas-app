@@ -22,7 +22,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -34,12 +34,13 @@ from contextos.transacciones.aplicacion.crear_transaccion_solicitada import (
 )
 from contextos.transacciones.entrada.dependencias import crear_solicitadas_desde_entorno
 from contextos.transacciones.entrada.evento_solicitud import SolicitudNoValida, leer_solicitud
+from plataforma.trazas.entrada.trazador import trazador
 
 PAUSA_ENTRE_CREACIONES = 0.5  # segundos
 
 # service fijo y distinto por Lambda: comparten paquete y sesión de pytest (ADR 0012).
 logger = Logger(service="solicitudes-transacciones")
-tracer = Tracer(service="solicitudes-transacciones")
+tracer = trazador("solicitudes-transacciones")
 metrics = Metrics(service="solicitudes-transacciones")
 
 # Se sustituye en los tests para no esperar de verdad.

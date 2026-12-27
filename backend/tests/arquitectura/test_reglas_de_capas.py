@@ -160,15 +160,18 @@ def test_los_traductores_publicos_no_cargan_aws() -> None:
     assert resultado.stdout.strip() == ""
 
 
-# --- El cupo diario de las APIs: plataforma/cupo/ (ADR 0019) ------------------------------
+# --- Lo que un contexto puede usar de plataforma/: cupo (ADR 0019) y trazas (ADR 0042) -----
+
+DE_PLATAFORMA_PARA_LOS_CONTEXTOS = ("plataforma.cupo.entrada", "plataforma.trazas.entrada")
 
 
 def _importa_plataforma(modulo: str) -> bool:
     return modulo == "plataforma" or modulo.startswith("plataforma.")
 
 
-def test_los_contextos_solo_importan_el_cupo_de_plataforma_y_solo_desde_entrada() -> None:
-    """La entrada de cada API instala el cupo (`plataforma.cupo.entrada`). Ni el dominio, ni los
+def test_los_contextos_solo_importan_cupo_y_trazas_de_plataforma_y_solo_desde_entrada() -> None:
+    """La entrada de cada API instala el cupo (`plataforma.cupo.entrada`) y la de cada Lambda crea
+    su trazador (`plataforma.trazas.entrada`). Ni el dominio, ni los
     casos de uso, ni los adaptadores, ni la publicación de un contexto dependen de plataforma/,
     y ningún contexto usa el publicador."""
     infracciones = []
@@ -178,7 +181,7 @@ def test_los_contextos_solo_importan_el_cupo_de_plataforma_y_solo_desde_entrada(
         for modulo in modulos_importados(archivo.read_text(encoding="utf-8")):
             if not _importa_plataforma(modulo):
                 continue
-            permitido = es_entrada and modulo.startswith("plataforma.cupo.entrada")
+            permitido = es_entrada and modulo.startswith(DE_PLATAFORMA_PARA_LOS_CONTEXTOS)
             if not permitido:
                 infracciones.append(f"{relativo} importa {modulo}")
 

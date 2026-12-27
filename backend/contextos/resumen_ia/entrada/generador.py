@@ -16,7 +16,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -28,9 +28,10 @@ from contextos.resumen_ia.aplicacion.generar_resumenes_del_mes import (
 )
 from contextos.resumen_ia.entrada.dependencias import generar_desde_entorno
 from contextos.resumen_ia.entrada.peticion_del_generador import PeticionNoValida, leer_mes
+from plataforma.trazas.entrada.trazador import trazador
 
 logger = Logger(service="generador-resumen-ia")
-tracer = Tracer(service="generador-resumen-ia")
+tracer = trazador("generador-resumen-ia")
 metrics = Metrics(service="generador-resumen-ia")
 
 

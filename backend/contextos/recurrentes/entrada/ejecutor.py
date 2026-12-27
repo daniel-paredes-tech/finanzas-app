@@ -29,7 +29,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -44,10 +44,11 @@ from contextos.recurrentes.dominio.calendario import (
     dia_de_la_invocacion as dia_de_la_invocacion,  # reexportado: el test comprueba que delega
 )
 from contextos.recurrentes.entrada.dependencias import generar_desde_entorno
+from plataforma.trazas.entrada.trazador import trazador
 
 # service fijo y distinto por Lambda: comparten paquete y sesión de pytest (ADR 0012).
 logger = Logger(service="ejecutor-recurrentes")
-tracer = Tracer(service="ejecutor-recurrentes")
+tracer = trazador("ejecutor-recurrentes")
 metrics = Metrics(service="ejecutor-recurrentes")
 
 

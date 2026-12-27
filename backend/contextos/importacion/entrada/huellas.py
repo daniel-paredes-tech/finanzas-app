@@ -13,7 +13,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -21,9 +21,10 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from contextos.importacion.aplicacion.proyectar_huella import ProyectarHuella
 from contextos.importacion.entrada.dependencias import proyectar_huella_desde_entorno
 from contextos.importacion.entrada.eventos_de_transaccion import EventoNoValido, leer_cambio
+from plataforma.trazas.entrada.trazador import trazador
 
 logger = Logger(service="proyector-huellas-importacion")
-tracer = Tracer(service="proyector-huellas-importacion")
+tracer = trazador("proyector-huellas-importacion")
 metrics = Metrics(service="proyector-huellas-importacion")
 
 

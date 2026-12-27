@@ -15,7 +15,7 @@ from typing import Any
 
 import boto3
 import botocore
-from aws_lambda_powertools import Logger, Metrics, Tracer
+from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools import __version__ as powertools_version
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
@@ -23,10 +23,11 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from contextos.plantillas.aplicacion.actualizar_usos_de_plantilla import ActualizarUsosDePlantilla
 from contextos.plantillas.entrada.dependencias import actualizar_usos_desde_entorno
 from contextos.plantillas.entrada.eventos_de_uso import EventoNoValido, leer_uso
+from plataforma.trazas.entrada.trazador import trazador
 
 # service fijo y distinto por Lambda: comparten paquete y sesión de pytest (ADR 0012).
 logger = Logger(service="contador-usos-plantillas")
-tracer = Tracer(service="contador-usos-plantillas")
+tracer = trazador("contador-usos-plantillas")
 metrics = Metrics(service="contador-usos-plantillas")
 
 
